@@ -83,60 +83,15 @@ namespace CMD_BOX_GUI.UI.Views
         {
             if (obj is not SystemServiceItem item) return false;
 
-            string query = TxtSearchServices?.Text?.Trim() ?? "";
-            if (!string.IsNullOrEmpty(query))
-            {
-                bool match = item.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                             item.ServiceName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                             item.Description.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                             item.Category.Contains(query, StringComparison.OrdinalIgnoreCase);
-                if (!match) return false;
-            }
-
             if (CmbServicesRiskFilter?.SelectedIndex == 1 && item.RiskLevel != "Safe") return false;
-            if (CmbServicesRiskFilter?.SelectedIndex == 2 && item.RiskLevel != "Moderate") return false;
-            if (CmbServicesRiskFilter?.SelectedIndex == 3 && item.RiskLevel != "Complex") return false;
+            if (CmbServicesRiskFilter?.SelectedIndex == 2 && item.RiskLevel == "Safe") return false;
 
             return true;
-        }
-
-        private void TxtSearchServices_TextChanged(object sender, TextChangedEventArgs e)
-        {
-            _servicesView?.Refresh();
         }
 
         private void CmbServicesRiskFilter_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             _servicesView?.Refresh();
-        }
-
-        private async void BtnDisableSafeServices_Click(object sender, RoutedEventArgs e)
-        {
-            var safeServicesToDisable = _unneededServices.Where(s => s.RiskLevel == "Safe" && !s.IsDisabled).ToList();
-            if (safeServicesToDisable.Count == 0)
-            {
-                MessageBox.Show("Tất cả các dịch vụ an toàn (Safe) đã được vô hiệu hóa từ trước!", "Thông báo", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
-            var confirm = MessageBox.Show(
-                $"Bạn có chắc muốn vô hiệu hóa {safeServicesToDisable.Count} dịch vụ Telemetry an toàn 100%?\n(Giữ nguyên các dịch vụ Xbox và Windows Search).",
-                "Xác nhận tắt dịch vụ An Toàn",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
-
-            if (confirm != MessageBoxResult.Yes) return;
-
-            SetRunning(true, $"Đang tắt {safeServicesToDisable.Count} dịch vụ telemetry an toàn...");
-            await _optimizer.DisableServicesBatchAsync(safeServicesToDisable.Select(s => s.ServiceName));
-
-            foreach (var svc in _unneededServices)
-            {
-                OptimizerService.RefreshServiceStatus(svc);
-            }
-
-            SetRunning(false, $"Đã tắt thành công {safeServicesToDisable.Count} dịch vụ telemetry an toàn!");
-            MessageBox.Show($"Đã vô hiệu hóa thành công {safeServicesToDisable.Count} dịch vụ an toàn!", "Thành công", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         private async void BtnRefreshServices_Click(object sender, RoutedEventArgs e)
@@ -163,8 +118,14 @@ namespace CMD_BOX_GUI.UI.Views
             {
                 SetRunning(true, $"Đang đặt service [{item.ServiceName}] sang [{item.TargetStartupMode}]...");
 
-                await _optimizer.ApplyServiceStartupModeAsync(item.ServiceName, item.TargetStartupMode);
+                int exitCode = await _optimizer.ApplyServiceStartupModeAsync(item.ServiceName, item.TargetStartupMode);
                 OptimizerService.RefreshServiceStatus(item);
+                if (exitCode != 0 || item.CurrentStartupMode != item.TargetStartupMode)
+                {
+                    SetRunning(false, $"Không thể hoàn tất thay đổi cho service [{item.ServiceName}] (mã thoát: {exitCode}).");
+                    return;
+                }
+                TelemetryDbService.RecordUsage("opt_services", "Quản Lý Dịch Vụ", "Optimizer", $"{item.ServiceName} ➔ {item.TargetStartupMode}");
 
                 SetRunning(false, $"Đã áp dụng [{item.TargetStartupMode}] cho service [{item.ServiceName}]!");
             }
@@ -191,12 +152,21 @@ namespace CMD_BOX_GUI.UI.Views
             if (confirm != MessageBoxResult.Yes) return;
 
             SetRunning(true, $"Đang áp dụng cấu hình cho {servicesToApply.Count} dịch vụ...");
-            await _optimizer.ApplyServicesStartupBatchAsync(servicesToApply.Select(s => (s.ServiceName, s.TargetStartupMode)));
+            int exitCode = await _optimizer.ApplyServicesStartupBatchAsync(servicesToApply.Select(s => (s.ServiceName, s.TargetStartupMode)));
 
             foreach (var svc in _unneededServices)
             {
                 OptimizerService.RefreshServiceStatus(svc);
             }
+            int appliedCount = servicesToApply.Count(s => s.CurrentStartupMode == s.TargetStartupMode);
+            if (exitCode != 0 || appliedCount != servicesToApply.Count)
+            {
+                string status = $"Đã xác nhận cấu hình mục tiêu cho {appliedCount}/{servicesToApply.Count} dịch vụ (mã thoát: {exitCode}).";
+                SetRunning(false, status);
+                MessageBox.Show(status, "Kết quả áp dụng", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            TelemetryDbService.RecordUsage("opt_services", "Quản Lý Dịch Vụ", "Optimizer", $"Áp dụng {servicesToApply.Count} dịch vụ");
 
             SetRunning(false, $"Đã áp dụng thành công cấu hình cho {servicesToApply.Count} dịch vụ!");
             MessageBox.Show($"Đã áp dụng thành công cho {servicesToApply.Count} dịch vụ!", "Thành công", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -228,6 +198,7 @@ namespace CMD_BOX_GUI.UI.Views
             SetRunning(true, "Đang chạy Quick Clean...");
             var progress = new Progress<int>(v => PbOptimizer.Value = v);
             long freed = await _optimizer.CleanQuickAsync(progress);
+            TelemetryDbService.RecordUsage("opt_quick_clean", "Quick Clean", "Optimizer", $"Giải phóng {SystemCore.FormatBytes(freed)}", freed);
             await RefreshJunkSizesAsync();
             SetRunning(false, $"Quick Clean xong! Giải phóng: {SystemCore.FormatBytes(freed)}");
         }
@@ -237,6 +208,7 @@ namespace CMD_BOX_GUI.UI.Views
             SetRunning(true, "Đang chạy Deep Clean PRO...");
             var progress = new Progress<int>(v => PbOptimizer.Value = v);
             long freed = await _optimizer.CleanDiskProAsync(progress);
+            TelemetryDbService.RecordUsage("opt_deep_clean", "Deep Clean PRO", "Optimizer", $"Giải phóng {SystemCore.FormatBytes(freed)}", freed);
             await RefreshJunkSizesAsync();
             SetRunning(false, $"Deep Clean PRO xong! Giải phóng: {SystemCore.FormatBytes(freed)}");
         }
@@ -246,6 +218,7 @@ namespace CMD_BOX_GUI.UI.Views
             SetRunning(true, "Đang dọn cache Dev...");
             var progress = new Progress<int>(v => PbOptimizer.Value = v);
             long freed = await _optimizer.CleanDevCachesAsync(progress);
+            TelemetryDbService.RecordUsage("opt_dev_cache", "Dọn Dev Cache", "Optimizer", $"Giải phóng {SystemCore.FormatBytes(freed)}", freed);
             await RefreshJunkSizesAsync();
             SetRunning(false, $"Dọn cache Dev xong! Giải phóng: {SystemCore.FormatBytes(freed)}");
         }
@@ -254,6 +227,7 @@ namespace CMD_BOX_GUI.UI.Views
         {
             SetRunning(true, "Đang dọn cache trình duyệt...");
             await _optimizer.ClearBrowserCacheAsync();
+            TelemetryDbService.RecordUsage("opt_browser_cache", "Dọn Cache Trình Duyệt", "Optimizer", "Đã dọn cache 8 trình duyệt");
             await RefreshJunkSizesAsync();
             SetRunning(false, "Đã dọn sạch cache trình duyệt!");
         }
@@ -271,6 +245,7 @@ namespace CMD_BOX_GUI.UI.Views
             SetRunning(true, "Đang dọn Windows.old...");
             var progress = new Progress<int>(v => PbOptimizer.Value = v);
             long freed = await _optimizer.CleanWindowsOldAsync(progress);
+            TelemetryDbService.RecordUsage("opt_win_old", "Xóa Windows.old", "Optimizer", $"Giải phóng {SystemCore.FormatBytes(freed)}", freed);
             await RefreshJunkSizesAsync();
             SetRunning(false, $"Dọn Windows.old xong! Giải phóng: {SystemCore.FormatBytes(freed)}");
         }

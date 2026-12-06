@@ -42,7 +42,6 @@ namespace CMD_BOX_GUI.UI.Views
 
         private const string MediaFilter = "Video & Ảnh|*.mp4;*.mkv;*.avi;*.mov;*.wmv;*.webm;*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.ico;*.gif;*.heic;*.heif;*.avif;*.jfif|Video Files|*.mp4;*.mkv;*.avi;*.mov;*.wmv;*.webm;*.flv;*.m4v|Image Files|*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.ico;*.tiff;*.gif;*.heic;*.heif;*.avif;*.jfif|All Files (*.*)|*.*";
         private const string VideoFilter = "Video Files|*.mp4;*.mkv;*.avi;*.mov;*.wmv;*.webm;*.flv;*.m4v;*.ts;*.3gp|All Files (*.*)|*.*";
-        private const string AudioOrVideoFilter = "Audio & Video|*.mp3;*.wav;*.flac;*.aac;*.m4a;*.ogg;*.mp4;*.mkv;*.avi;*.mov;*.webm|All Files (*.*)|*.*";
 
         public MediaView()
         {
@@ -166,24 +165,6 @@ namespace CMD_BOX_GUI.UI.Views
 
             RegisterCard(new MediaCardConfig
             {
-                Key = "volume_audio",
-                Title = "Chỉnh Âm Lượng",
-                DialogFilter = AudioOrVideoFilter,
-                FileFilter = p => MediaService.IsAudioFile(p) || MediaService.IsVideoFile(p),
-                CountLabel = TxtCount_volume_audio,
-                CardBorder = Card_volume_audio,
-                ProcessFileAsync = (input, outDir, ct) =>
-                {
-                    string tag = (CmbAudioVolume.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "1.5";
-                    double mult = ParseDoubleOrDefault(tag, 1.5);
-                    string ext = Path.GetExtension(input);
-                    string outPath = BuildUniqueOutputPath(outDir, input, $"_vol{mult:0.#}x", ext);
-                    return _mediaService.AdjustAudioVolumeAsync(input, outPath, mult, ct);
-                }
-            });
-
-            RegisterCard(new MediaCardConfig
-            {
                 Key = "trim_video",
                 Title = "Cắt Video Nhanh",
                 DialogFilter = VideoFilter,
@@ -197,6 +178,22 @@ namespace CMD_BOX_GUI.UI.Views
                     string ext = Path.GetExtension(input);
                     string outPath = BuildUniqueOutputPath(outDir, input, $"_cut_{start:0}s", ext);
                     return _mediaService.TrimVideoAsync(input, outPath, start, dur, ct);
+                }
+            });
+
+            RegisterCard(new MediaCardConfig
+            {
+                Key = "extract_frame",
+                Title = "Cắt Ảnh Từ Video",
+                DialogFilter = VideoFilter,
+                FileFilter = MediaService.IsVideoFile,
+                CountLabel = TxtCount_extract_frame,
+                CardBorder = Card_extract_frame,
+                ProcessFileAsync = (input, outDir, ct) =>
+                {
+                    int count = Math.Clamp((int)Math.Round(ParseDoubleOrDefault(TxtFrameCount.Text, 5)), 1, 200);
+                    string fmt = (CmbFrameFormat.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? ".png";
+                    return _mediaService.ExtractMultipleFramesAsync(input, outDir, count, fmt, ct);
                 }
             });
         }
@@ -299,7 +296,6 @@ namespace CMD_BOX_GUI.UI.Views
             if (files == null || files.Length == 0) return;
 
             var media = files.Where(f => File.Exists(f) && (MediaService.IsVideoFile(f) || MediaService.IsImageFile(f))).ToArray();
-            var audios = files.Where(f => File.Exists(f) && MediaService.IsAudioFile(f)).ToArray();
 
             if (media.Length > 0 && _cards.TryGetValue("compress_media", out var mediaCard))
             {
@@ -307,16 +303,6 @@ namespace CMD_BOX_GUI.UI.Views
                 TabGeneral.IsChecked = true;
                 TabMedia_Click(TabGeneral, new RoutedEventArgs());
                 SetActiveCard("compress_media");
-            }
-            if (audios.Length > 0 && _cards.TryGetValue("volume_audio", out var audioCard))
-            {
-                AddFilesToCard(audioCard, audios);
-                if (media.Length == 0)
-                {
-                    TabAudioTrim.IsChecked = true;
-                    TabMedia_Click(TabAudioTrim, new RoutedEventArgs());
-                    SetActiveCard("volume_audio");
-                }
             }
         }
 
@@ -419,11 +405,8 @@ namespace CMD_BOX_GUI.UI.Views
                 {
                     foreach (var inputPath in card.Files.ToList())
                     {
-                        if (_cts.Token.IsCancellationRequested || SystemCore.CheckEmergencyStop())
-                        {
-                            Logger.Warning("[Media] Đã dừng tác vụ theo yêu cầu người dùng.");
-                            break;
-                        }
+                        if (SystemCore.CheckEmergencyStop()) _cts.Cancel();
+                        _cts.Token.ThrowIfCancellationRequested();
 
                         processed++;
                         string fileName = Path.GetFileName(inputPath);
@@ -431,16 +414,19 @@ namespace CMD_BOX_GUI.UI.Views
 
                         try
                         {
-                            string baseDir = Path.GetDirectoryName(inputPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-                            string outDir = Path.Combine(baseDir, "CMD_BOX_Output");
+                            string outDir = GetDefaultOutputDirectory();
                             Directory.CreateDirectory(outDir);
                             _lastOutputDirectory = outDir;
 
                             bool ok = await card.ProcessFileAsync(inputPath, outDir, _cts.Token);
-                            if (ok) successCount++;
+                            if (ok)
+                            {
+                                successCount++;
+                                TelemetryDbService.RecordUsage($"media_{card.Key}", card.Title, "Media", fileName);
+                            }
                             else failCount++;
                         }
-                        catch (Exception ex)
+                        catch (Exception ex) when (ex is not OperationCanceledException || !_cts.IsCancellationRequested)
                         {
                             failCount++;
                             Logger.Error($"[Media] [{card.Title}] Lỗi xử lý {fileName}: {ex.Message}");
@@ -452,6 +438,11 @@ namespace CMD_BOX_GUI.UI.Views
 
                 TxtStatus.Text = $"Hoàn tất! Thành công: {successCount} tệp | Thất bại: {failCount} tệp.";
                 Logger.Success($"[Media] Hoàn tất xử lý {processed} tệp (Thành công: {successCount}, Lỗi: {failCount}).");
+            }
+            catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+            {
+                TxtStatus.Text = $"Đã dừng. Thành công: {successCount} tệp | Thất bại: {failCount} tệp.";
+                Logger.Warning("[Media] Đã dừng tác vụ theo yêu cầu người dùng.");
             }
             finally
             {
@@ -473,26 +464,25 @@ namespace CMD_BOX_GUI.UI.Views
 
         private void BtnOpenLastOutput_Click(object sender, RoutedEventArgs e)
         {
-            if (!string.IsNullOrWhiteSpace(_lastOutputDirectory) && Directory.Exists(_lastOutputDirectory))
+            string target = !string.IsNullOrWhiteSpace(_lastOutputDirectory) && Directory.Exists(_lastOutputDirectory)
+                ? _lastOutputDirectory
+                : GetDefaultOutputDirectory();
+
+            if (Directory.Exists(target))
             {
-                Process.Start(new ProcessStartInfo { FileName = _lastOutputDirectory, UseShellExecute = true });
+                Process.Start(new ProcessStartInfo { FileName = target, UseShellExecute = true });
                 return;
             }
 
-            var firstFile = _cards.Values.SelectMany(c => c.Files).FirstOrDefault();
-            if (!string.IsNullOrWhiteSpace(firstFile))
-            {
-                string dir = Path.GetDirectoryName(firstFile) ?? string.Empty;
-                string outDir = Path.Combine(dir, "CMD_BOX_Output");
-                string target = Directory.Exists(outDir) ? outDir : dir;
-                if (Directory.Exists(target))
-                {
-                    Process.Start(new ProcessStartInfo { FileName = target, UseShellExecute = true });
-                    return;
-                }
-            }
+            MessageBox.Show("Chưa tìm thấy thư mục Tải xuống (Downloads).", "Thông Báo", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
 
-            MessageBox.Show("Chưa có thư mục kết quả nào được tạo trong phiên làm việc này.", "Thông Báo", MessageBoxButton.OK, MessageBoxImage.Information);
+        private static string GetDefaultOutputDirectory()
+        {
+            string downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            return Directory.Exists(downloads)
+                ? downloads
+                : Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
         }
 
         // =========================================================================

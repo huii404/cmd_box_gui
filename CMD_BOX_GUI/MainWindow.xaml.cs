@@ -22,6 +22,7 @@ namespace CMD_BOX_GUI
         private readonly OptimizerView _optimizerView = new();
         private readonly UtilitiesView _utilitiesView = new();
         private readonly MediaView _mediaView = new();
+        private readonly ReviewView _reviewView = new();
 
         private readonly ObservableCollection<WorkspaceTabItem> _openTabs = new();
         private string _currentModule = "Optimizer";
@@ -77,8 +78,14 @@ namespace CMD_BOX_GUI
             {
                 "Utilities" => _utilitiesView,
                 "Media" => _mediaView,
+                "Review" => _reviewView,
                 _ => _optimizerView
             };
+
+            if (string.Equals(moduleId, "Review", StringComparison.OrdinalIgnoreCase))
+            {
+                _reviewView.RefreshData();
+            }
 
             MainContentHost.Visibility = Visibility.Visible;
 
@@ -163,7 +170,6 @@ namespace CMD_BOX_GUI
             }
 
             UpdateTabVisibility();
-            UpdateTabCountStatus();
         }
 
         private void CloseTab(WorkspaceTabItem? tab)
@@ -190,7 +196,6 @@ namespace CMD_BOX_GUI
             else
             {
                 UpdateTabVisibility();
-                UpdateTabCountStatus();
             }
         }
 
@@ -208,14 +213,7 @@ namespace CMD_BOX_GUI
             if (NavOptimizer != null) NavOptimizer.IsChecked = string.Equals(activeId, "Optimizer", StringComparison.OrdinalIgnoreCase);
             if (NavUtilities != null) NavUtilities.IsChecked = string.Equals(activeId, "Utilities", StringComparison.OrdinalIgnoreCase);
             if (NavMedia != null) NavMedia.IsChecked = string.Equals(activeId, "Media", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private void UpdateTabCountStatus()
-        {
-            if (TxtStatusTabCount != null)
-            {
-                TxtStatusTabCount.Text = $"{_openTabs.Count} Tab";
-            }
+            if (NavReview != null) NavReview.IsChecked = string.Equals(activeId, "Review", StringComparison.OrdinalIgnoreCase);
         }
 
         // ================= SỰ KIỆN TAB BAR & SIDEBAR =================
@@ -282,23 +280,6 @@ namespace CMD_BOX_GUI
                 {
                     OpenFileInTab(file);
                 }
-            }
-        }
-
-        private void MenuImportToMedia_Click(object sender, RoutedEventArgs e)
-        {
-            var dlg = new OpenFileDialog
-            {
-                Title = "Chọn các tệp Ảnh / Video đưa vào Xử Lý Media",
-                Filter = "Media Files|*.mp4;*.mkv;*.avi;*.mov;*.webm;*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.gif|All Files (*.*)|*.*",
-                Multiselect = true
-            };
-
-            if (dlg.ShowDialog() == true && dlg.FileNames.Length > 0)
-            {
-                _mediaView.ImportExternalFiles(dlg.FileNames);
-                OpenOrActivateModuleTab("Media");
-                Logger.Success($"🎬 Đã nhập {dlg.FileNames.Length} tệp vào bảng Xử Lý Media.");
             }
         }
 
@@ -657,11 +638,6 @@ namespace CMD_BOX_GUI
         {
             string icon = ThemeService.IsDarkMode ? "🌙" : "☀️";
             if (TxtTopThemeIcon != null) TxtTopThemeIcon.Text = icon;
-
-            if (TxtStatusTheme != null)
-            {
-                TxtStatusTheme.Text = ThemeService.IsDarkMode ? "🌙 Dark+" : "☀️ Light+";
-            }
         }
 
         private void BtnClearLog_Click(object sender, RoutedEventArgs e)

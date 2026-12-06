@@ -261,39 +261,7 @@
                         </Grid>
                     </Border>
 
-                    <!-- Card 2: Chỉnh Âm Lượng -->
-                    <Border x:Name="Card_volume_audio" Style="{StaticResource MediaFeatureCard}" Tag="volume_audio" Drop="Card_Drop" MouseLeftButtonDown="Card_MouseLeftButtonDown">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" MinWidth="260"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-
-                            <Button Grid.Column="0" Style="{StaticResource CardPickerZone}" Tag="volume_audio" Click="CardPickFiles_Click" ToolTip="Nhấn để chọn Audio hoặc Video">
-                                <DockPanel>
-                                    <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="10,3" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
-                                        <TextBlock x:Name="TxtCount_volume_audio" Text="0 tệp" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
-                                    </Border>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="🔊 Chỉnh Âm Lượng" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                        <TextBlock Text="Tăng hoặc giảm độ lớn Audio / Video" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0"/>
-                                    </StackPanel>
-                                </DockPanel>
-                            </Button>
-
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
-                                <TextBlock Text="Mức âm:" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                <ComboBox x:Name="CmbAudioVolume" Width="185" Height="30" FontSize="11">
-                                    <ComboBoxItem Content="Giảm 50% (0.5x)" Tag="0.5"/>
-                                    <ComboBoxItem Content="Tăng +50% (1.5x)" Tag="1.5" IsSelected="True"/>
-                                    <ComboBoxItem Content="Tăng gấp đôi (2.0x)" Tag="2.0"/>
-                                    <ComboBoxItem Content="Tăng cực đại (3.0x)" Tag="3.0"/>
-                                </ComboBox>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-
-                    <!-- Card 3: Cắt Video Nhanh -->
+                    <!-- Card 2: Cắt Video Nhanh -->
                     <Border x:Name="Card_trim_video" Style="{StaticResource MediaFeatureCard}" Tag="trim_video" Drop="Card_Drop" MouseLeftButtonDown="Card_MouseLeftButtonDown">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -318,6 +286,39 @@
                                 <TextBox x:Name="TxtTrimStart" Style="{StaticResource FlatTextBox}" Text="0" Width="62" Height="30" Padding="6,5" FontSize="11" VerticalContentAlignment="Center" Margin="0,0,10,0"/>
                                 <TextBlock Text="Độ dài (s):" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                 <TextBox x:Name="TxtTrimDuration" Style="{StaticResource FlatTextBox}" Text="15" Width="62" Height="30" Padding="6,5" FontSize="11" VerticalContentAlignment="Center"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Card 3: Cắt Ảnh Từ Video -->
+                    <Border x:Name="Card_extract_frame" Style="{StaticResource MediaFeatureCard}" Tag="extract_frame" Drop="Card_Drop" MouseLeftButtonDown="Card_MouseLeftButtonDown">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" MinWidth="260"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Button Grid.Column="0" Style="{StaticResource CardPickerZone}" Tag="extract_frame" Click="CardPickFiles_Click" ToolTip="Nhấn để chọn Video cần cắt ảnh">
+                                <DockPanel>
+                                    <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="10,3" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
+                                        <TextBlock x:Name="TxtCount_extract_frame" Text="0 tệp" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="📸 Cắt Ảnh Từ Video" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                        <TextBlock Text="Cắt đều N ảnh tự động từ đầu đến cuối video" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Button>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                                <TextBlock Text="Số ảnh:" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBox x:Name="TxtFrameCount" Style="{StaticResource FlatTextBox}" Text="5" Width="64" Height="30" Padding="6,5" FontSize="11" VerticalContentAlignment="Center" Margin="0,0,10,0" ToolTip="Nhập số lượng ảnh muốn cắt đều từ video (vd: 5)"/>
+                                <TextBlock Text="Xuất:" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <ComboBox x:Name="CmbFrameFormat" Width="82" Height="30" FontSize="11">
+                                    <ComboBoxItem Content=".png" IsSelected="True"/>
+                                    <ComboBoxItem Content=".jpg"/>
+                                    <ComboBoxItem Content=".webp"/>
+                                </ComboBox>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -353,7 +354,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                 <TextBlock Text="📁 NƠI LƯU TỆP ĐẦU RA" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,4"/>
-                                <TextBlock Text="Mỗi tệp xử lý xong được lưu tự động vào thư mục con 'CMD_BOX_Output' ngay cạnh tệp gốc." FontSize="11" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                                <TextBlock Text="Mỗi tệp xử lý xong được lưu mặc định vào thư mục Tải xuống (Downloads) của Windows." FontSize="11" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Content="📂 Mở Thư Mục Kết Quả Gần Nhất" Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="11" Click="BtnOpenLastOutput_Click"/>

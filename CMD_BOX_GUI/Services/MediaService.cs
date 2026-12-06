@@ -27,11 +27,6 @@ namespace CMD_BOX_GUI.Services
             ".mp4", ".mkv", ".avi", ".mov", ".wmv", ".webm", ".flv", ".m4v", ".ts", ".3gp"
         };
 
-        private static readonly HashSet<string> AudioExtensions = new(StringComparer.OrdinalIgnoreCase)
-        {
-            ".mp3", ".wav", ".flac", ".aac", ".m4a", ".ogg", ".wma", ".opus"
-        };
-
         private string? _cachedFfmpegPath;
         private (bool isAvailable, string path, string versionInfo)? _cachedFfmpegStatus;
 
@@ -45,12 +40,6 @@ namespace CMD_BOX_GUI.Services
         {
             if (string.IsNullOrWhiteSpace(path)) return false;
             return VideoExtensions.Contains(Path.GetExtension(path));
-        }
-
-        public static bool IsAudioFile(string path)
-        {
-            if (string.IsNullOrWhiteSpace(path)) return false;
-            return AudioExtensions.Contains(Path.GetExtension(path));
         }
 
         public static string GetDefaultTargetExtension(string path)
@@ -626,9 +615,11 @@ namespace CMD_BOX_GUI.Services
             if (IsImageFile(inputPath)) return false;
 
             string ffmpeg = FindFFmpegPath();
-            Logger.Info($"[FFmpeg] Trích xuất frame tại {timeSec}s từ [{Path.GetFileName(inputPath)}] ra PNG...");
+            string timeArg = Math.Max(0, timeSec).ToString("0.###", CultureInfo.InvariantCulture);
+            string extLabel = Path.GetExtension(outputPath).TrimStart('.').ToUpperInvariant();
+            Logger.Info($"[FFmpeg] Trích xuất ảnh tại {timeArg}s từ [{Path.GetFileName(inputPath)}] ra {extLabel}...");
 
-            string args = $"-y -ss {timeSec} -i \"{inputPath}\" -vframes 1 -q:v 2 \"{outputPath}\"";
+            string args = $"-y -ss {timeArg} -i \"{inputPath}\" -frames:v 1 -update 1 -q:v 2 \"{outputPath}\"";
             int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
 
             if (code == 0 && File.Exists(outputPath))
@@ -642,32 +633,61 @@ namespace CMD_BOX_GUI.Services
             return false;
         }
 
-        public async Task<bool> AdjustAudioVolumeAsync(
+        public async Task<bool> ExtractMultipleFramesAsync(
             string inputPath,
-            string outputPath,
-            double volumeMultiplier = 1.5,
+            string outDir,
+            int frameCount,
+            string formatExt = ".png",
             CancellationToken cancellationToken = default)
         {
             if (IsImageFile(inputPath)) return false;
 
+            frameCount = Math.Clamp(frameCount, 1, 200);
             string ffmpeg = FindFFmpegPath();
-            string volArg = volumeMultiplier.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-            Logger.Info($"[FFmpeg] Điều chỉnh âm lượng x{volArg} cho [{Path.GetFileName(inputPath)}]...");
+            string fileName = Path.GetFileName(inputPath);
+            string baseName = Path.GetFileNameWithoutExtension(inputPath);
+            string ext = formatExt.StartsWith('.') ? formatExt : "." + formatExt;
 
-            string args = IsAudioFile(inputPath)
-                ? $"-y -i \"{inputPath}\" -map_metadata 0 -filter:a \"volume={volArg}\" \"{outputPath}\""
-                : $"-y -i \"{inputPath}\" -map_metadata 0 -c:v copy -filter:a \"volume={volArg}\" \"{outputPath}\"";
+            var (durationSec, _) = await ProbeMediaInfoAsync(inputPath, ffmpeg);
+            Logger.Info($"[FFmpeg] Cắt đều {frameCount} ảnh từ [{fileName}] (Thời lượng: {durationSec:0.#}s)...");
 
-            int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
-
-            if (code == 0 && File.Exists(outputPath))
+            string framesDir = Path.Combine(outDir, $"{baseName}_frames");
+            int dirDup = 1;
+            while (Directory.Exists(framesDir))
             {
-                long newSize = new FileInfo(outputPath).Length;
-                Logger.Success($"[FFmpeg] Điều chỉnh âm lượng thành công: {Path.GetFileName(outputPath)} ({SystemCore.FormatBytes(newSize)})");
+                framesDir = Path.Combine(outDir, $"{baseName}_frames_{dirDup}");
+                dirDup++;
+            }
+            Directory.CreateDirectory(framesDir);
+
+            int success = 0;
+            for (int i = 0; i < frameCount; i++)
+            {
+                if (cancellationToken.IsCancellationRequested) break;
+
+                double ts = durationSec > 0
+                    ? (durationSec / (frameCount + 1)) * (i + 1)
+                    : 0;
+
+                string outPath = Path.Combine(framesDir, $"{baseName}_frame_{i + 1}{ext}");
+
+                string timeArg = Math.Max(0, ts).ToString("0.###", CultureInfo.InvariantCulture);
+                string args = $"-y -ss {timeArg} -i \"{inputPath}\" -frames:v 1 -update 1 -q:v 2 \"{outPath}\"";
+                int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
+
+                if (code == 0 && File.Exists(outPath))
+                {
+                    success++;
+                }
+            }
+
+            if (success > 0)
+            {
+                Logger.Success($"[FFmpeg] Đã cắt thành công {success}/{frameCount} ảnh vào thư mục [{Path.GetFileName(framesDir)}].");
                 return true;
             }
 
-            Logger.Error($"[FFmpeg] Điều chỉnh âm lượng thất bại cho {Path.GetFileName(inputPath)}");
+            Logger.Error($"[FFmpeg] Cắt ảnh thất bại cho [{fileName}].");
             return false;
         }
 
@@ -751,14 +771,15 @@ namespace CMD_BOX_GUI.Services
             int frameStyle = 0,
             CancellationToken cancellationToken = default)
         {
-            var tcs = new TaskCompletionSource<bool>();
+            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var thread = new Thread(() =>
             {
+                string? tempFallbackPath = null;
                 try
                 {
                     if (cancellationToken.IsCancellationRequested)
                     {
-                        tcs.SetResult(false);
+                        tcs.SetCanceled(cancellationToken);
                         return;
                     }
 
@@ -766,7 +787,6 @@ namespace CMD_BOX_GUI.Services
                     Logger.Info($"[ExifFrame] Đang trích xuất metadata & render khung ảnh [{fileName}]...");
 
                     string decodePath = inputPath;
-                    string? tempFallbackPath = null;
                     BitmapFrame? rawFrame = null;
 
                     try
@@ -799,14 +819,12 @@ namespace CMD_BOX_GUI.Services
                         rawFrame = LoadBitmapFrame(decodePath);
                     }
 
-                    try
+                    if (rawFrame == null)
                     {
-                        if (rawFrame == null)
-                        {
-                            Logger.Error($"[ExifFrame] Không đọc được frame ảnh: {fileName}");
-                            tcs.SetResult(false);
-                            return;
-                        }
+                        Logger.Error($"[ExifFrame] Không đọc được frame ảnh: {fileName}");
+                        tcs.SetResult(false);
+                        return;
+                    }
 
                         var metadata = rawFrame.Metadata as BitmapMetadata;
                         ExifPhotoInfo exif = ExtractExifInfo(metadata, inputPath);
@@ -930,6 +948,7 @@ namespace CMD_BOX_GUI.Services
                         : new JpegBitmapEncoder { QualityLevel = 95 };
                     encoder.Frames.Add(BitmapFrame.Create(rtb));
 
+                    cancellationToken.ThrowIfCancellationRequested();
                     using (var outFs = new FileStream(outputPath, FileMode.Create, FileAccess.Write))
                     {
                         encoder.Save(outFs);
@@ -937,19 +956,22 @@ namespace CMD_BOX_GUI.Services
 
                     Logger.Success($"[ExifFrame] Đã tạo khung EXIF: {Path.GetFileName(outputPath)} ({canvasW}×{canvasH})");
                     tcs.SetResult(true);
-                    }
-                    finally
-                    {
-                        if (!string.IsNullOrEmpty(tempFallbackPath) && File.Exists(tempFallbackPath))
-                        {
-                            try { File.Delete(tempFallbackPath); } catch { }
-                        }
-                    }
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    tcs.SetCanceled(cancellationToken);
                 }
                 catch (Exception ex)
                 {
                     Logger.Error($"[ExifFrame] Lỗi tạo khung EXIF: {ex.Message}");
                     tcs.SetResult(false);
+                }
+                finally
+                {
+                    if (tempFallbackPath != null)
+                    {
+                        try { File.Delete(tempFallbackPath); } catch { }
+                    }
                 }
             });
             thread.SetApartmentState(ApartmentState.STA);

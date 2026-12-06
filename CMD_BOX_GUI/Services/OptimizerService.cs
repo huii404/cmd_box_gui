@@ -63,14 +63,8 @@ namespace CMD_BOX_GUI.Services
         // ================= 2. DEEP CLEAN PRO =================
         public async Task<long> CleanDiskProAsync(IProgress<int>? progress = null)
         {
-            Logger.Info("[Optimizer] Running Deep Clean PRO...");
+            Logger.Info("[Optimizer] Running Deep Clean PRO (chỉ dọn các mục chuyên sâu, không trùng Quick Clean)...");
             long initialFree = GetDriveFreeSpace();
-
-            await CleanQuickAsync();
-            progress?.Report(15);
-
-            await ClearBrowserCacheAsync();
-            progress?.Report(30);
 
             await Task.Run(async () =>
             {
@@ -93,14 +87,12 @@ namespace CMD_BOX_GUI.Services
                     Path.Combine(winDir, "Logs", "WindowsUpdate"),
                     Path.Combine(winDir, "Panther"),
                     Path.Combine(winDir, "Minidump"),
-                    Path.Combine(localApp, "CrashDumps"),
                     Path.Combine(localApp, "Microsoft", "Windows", "WER", "ReportArchive"),
                     Path.Combine(localApp, "Microsoft", "Windows", "WER", "ReportQueue"),
                     Path.Combine(localApp, "Microsoft", "Windows", "WER", "ERC"),
                     Path.Combine(programData, "Microsoft", "Windows", "WER", "ReportArchive"),
                     Path.Combine(programData, "Microsoft", "Windows", "WER", "ReportQueue"),
                     Path.Combine(programData, "Microsoft", "Windows", "WER", "Temp"),
-                    Path.Combine(localApp, "D3DSCache"),
                     Path.Combine(localApp, "NVIDIA", "DXCache"),
                     Path.Combine(localApp, "NVIDIA", "GLCache"),
                     Path.Combine(localApp, "NVIDIA Corporation", "NV_Cache"),
@@ -113,14 +105,13 @@ namespace CMD_BOX_GUI.Services
                     Path.Combine(programData, "Microsoft", "Windows Defender", "Scans", "History", "Results", "Quick"),
                     Path.Combine(programData, "Microsoft", "Windows Defender", "Support"),
                     Path.Combine(winDir, "Installer", "$PatchCache$"),
-                    Path.Combine(winDir, "Downloaded Program Files"),
-                    Path.Combine(localApp, "Temp")
+                    Path.Combine(winDir, "Downloaded Program Files")
                 };
 
                 for (int i = 0; i < deepPaths.Length; i++)
                 {
                     WipeDirectory(deepPaths[i]);
-                    progress?.Report(30 + (int)((i + 1) * 35.0 / deepPaths.Length));
+                    progress?.Report(10 + (int)((i + 1) * 55.0 / deepPaths.Length));
                 }
 
                 string memoryDmp = Path.Combine(winDir, "MEMORY.DMP");
@@ -135,18 +126,11 @@ namespace CMD_BOX_GUI.Services
                 }
                 catch { }
 
-                progress?.Report(75);
+                progress?.Report(80);
 
                 try
                 {
                     await ProcessRunner.RunProcessAsync("dism.exe", "/online /cleanup-image /startcomponentcleanup", runAsAdmin: true);
-                }
-                catch { }
-
-                try
-                {
-                    NativeMethods.SHEmptyRecycleBin(IntPtr.Zero, null, NativeMethods.SHERB_NOCONFIRMATION | NativeMethods.SHERB_NOPROGRESSUI | NativeMethods.SHERB_NOSOUND);
-                    NativeMethods.DnsFlushResolverCache();
                 }
                 catch { }
 
@@ -469,7 +453,7 @@ namespace CMD_BOX_GUI.Services
                 return new Models.JunkScanSummary
                 {
                     QuickCleanBytes = quick,
-                    DeepCleanProBytes = quick + proExtra,
+                    DeepCleanProBytes = proExtra,
                     WindowsOldBytes = winOld,
                     DevCacheBytes = devCache,
                     BrowserCacheBytes = browser

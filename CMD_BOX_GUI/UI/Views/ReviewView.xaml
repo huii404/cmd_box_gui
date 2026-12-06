@@ -1,0 +1,143 @@
+<UserControl x:Class="CMD_BOX_GUI.UI.Views.ReviewView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             mc:Ignorable="d"
+             d:DesignHeight="720" d:DesignWidth="920"
+             Loaded="ReviewView_Loaded">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- 0. Top Sub-Tabs & Action Bar -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,12" LastChildFill="False">
+            <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                <RadioButton x:Name="TabReviewOverview" Content="📊 Tổng Quan Thống Kê" Style="{StaticResource SubTabButton}" IsChecked="True" Click="TabReview_Click" Margin="0,0,6,4"/>
+                <RadioButton x:Name="TabReviewHistory" Content="📜 Lịch Sử Chi Tiết" Style="{StaticResource SubTabButton}" Click="TabReview_Click" Margin="0,0,6,4"/>
+            </WrapPanel>
+
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
+                <Button Content="🔄 Làm Mới" Style="{StaticResource SecondaryButton}" Padding="10,6" FontSize="11" Margin="0,0,6,0" Click="BtnRefresh_Click"/>
+                <Button Content="🗑️ Đặt Lại" Style="{StaticResource DangerButton}" Padding="10,6" FontSize="11" Click="BtnResetStats_Click" ToolTip="Xóa toàn bộ dữ liệu thống kê trong SQLite"/>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- 1. Main Content -->
+        <Grid Grid.Row="1">
+
+            <!-- TAB 1: TỔNG QUAN (KPI + TẦN SUẤT SỬ DỤNG GỌN ĐẸP) -->
+            <Grid x:Name="PnlReviewOverview" Visibility="Visible">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- KPI Summary Cards -->
+                <UniformGrid Grid.Row="0" Columns="3" Margin="0,0,0,12">
+                    <Border Style="{StaticResource CardPanel}" Padding="12" Margin="0,0,8,0">
+                        <StackPanel>
+                            <TextBlock Text="⚡ TỔNG LƯỢT DÙNG" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}"/>
+                            <TextBlock x:Name="TxtTotalUses" Text="0" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource AccentCyan}" Margin="0,4,0,2"/>
+                            <TextBlock Text="Lần thực thi tính năng" FontSize="10.5" Foreground="{DynamicResource TextSecondary}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CardPanel}" Padding="12" Margin="0,0,8,0">
+                        <StackPanel>
+                            <TextBlock Text="💾 ĐÃ GIẢI PHÓNG" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}"/>
+                            <TextBlock x:Name="TxtTotalFreed" Text="0 B" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource AccentSuccess}" Margin="0,4,0,2"/>
+                            <TextBlock Text="Dung lượng rác đã dọn" FontSize="10.5" Foreground="{DynamicResource TextSecondary}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CardPanel}" Padding="12">
+                        <StackPanel>
+                            <TextBlock Text="🕒 GẦN NHẤT" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}"/>
+                            <TextBlock x:Name="TxtLastActivity" Text="—" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" Margin="0,7,0,5"/>
+                            <TextBlock Text="Lần ghi nhận mới nhất" FontSize="10.5" Foreground="{DynamicResource TextSecondary}"/>
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <!-- Feature Ranking -->
+                <Border Grid.Row="1" Style="{StaticResource CardPanel}" Padding="14">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Text="📈 TẦN SUẤT SỬ DỤNG TÍNH NĂNG" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentCyan}" Margin="0,0,0,10"/>
+
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                            <Grid>
+                                <ItemsControl x:Name="IcFeatureStats">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource BgInput}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="12,9" Margin="0,0,0,8">
+                                                <StackPanel>
+                                                    <DockPanel Margin="0,0,0,6">
+                                                        <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="9,2" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding UseCountLabel}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentCyan}"/>
+                                                        </Border>
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding FeatureName}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                                            <TextBlock Text="{Binding ModuleName, StringFormat=' • {0}'}" FontSize="10.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                    <ProgressBar Value="{Binding BarPercent, Mode=OneWay}" Maximum="100" Height="5" Style="{StaticResource FlatProgressBar}"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock x:Name="TxtEmptyFeatures" Text="Chưa có dữ liệu. Hãy dùng thử các tính năng để SQLite ghi nhận thống kê!" FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                            </Grid>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- TAB 2: LỊCH SỬ CHI TIẾT (ẨN GỌN, BẬT KHI CẦN) -->
+            <Border x:Name="PnlReviewHistory" Style="{StaticResource CardPanel}" Padding="14" Visibility="Collapsed">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                        <TextBlock Text="📜 LỊCH SỬ HOẠT ĐỘNG GẦN ĐÂY (TỐI ĐA 200 BẢN GHI MỚI NHẤT)" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentCyan}" DockPanel.Dock="Left" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TxtLogCount" Text="0 bản ghi" FontSize="10.5" Foreground="{DynamicResource TextMuted}" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+                    </DockPanel>
+
+                    <Border Grid.Row="1" Background="{DynamicResource BgInput}" CornerRadius="4">
+                        <Grid>
+                            <DataGrid x:Name="DgRecentLogs" Style="{StaticResource FlatDataGrid}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="THỜI GIAN" Binding="{Binding CreatedAt}" Width="140"/>
+                                    <DataGridTextColumn Header="PHÂN HỆ" Binding="{Binding ModuleName}" Width="105"/>
+                                    <DataGridTextColumn Header="TÍNH NĂNG" Binding="{Binding ActionName}" FontWeight="SemiBold" Width="180"/>
+                                    <DataGridTextColumn Header="CHI TIẾT" Binding="{Binding Detail}" Width="*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <TextBlock x:Name="TxtEmptyLogs" Text="Chưa có lịch sử hoạt động nào được lưu." FontSize="11.5" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- 2. Footer DB Info -->
+        <Border Grid.Row="2" Background="{DynamicResource BgCard}" CornerRadius="6" Padding="12,8" Margin="0,10,0,0">
+            <DockPanel>
+                <TextBlock x:Name="TxtDbPath" Text="SQLite: ..." FontSize="10.5" Foreground="{DynamicResource TextMuted}" DockPanel.Dock="Left" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="Lưu trữ cục bộ bằng Microsoft.Data.Sqlite" FontSize="10.5" Foreground="{DynamicResource TextMuted}" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>

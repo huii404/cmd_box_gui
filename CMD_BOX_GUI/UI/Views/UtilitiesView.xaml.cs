@@ -60,7 +60,11 @@ namespace CMD_BOX_GUI.UI.Views
             if (!int.TryParse(TxtClickDelay.Text, out int delay) || delay < 0) delay = 100;
 
             BtnStartAutoClick.IsEnabled = false;
-            try { await _utility.StartAutoClickAsync(x, y, count, delay); }
+            try
+            {
+                TelemetryDbService.RecordUsage("util_autoclick", "Auto Clicker", "Tiện Ích", $"({x}, {y}) × {count} lần");
+                await _utility.StartAutoClickAsync(x, y, count, delay);
+            }
             finally { BtnStartAutoClick.IsEnabled = true; }
         }
 
@@ -78,7 +82,11 @@ namespace CMD_BOX_GUI.UI.Views
             if (!int.TryParse(TxtSpamDelay.Text, out int delay) || delay < 0) delay = 200;
 
             BtnStartSpam.IsEnabled = false;
-            try { await _utility.SpamTextAsync(content, count, delay); }
+            try
+            {
+                TelemetryDbService.RecordUsage("util_spam_text", "Spam Text", "Tiện Ích", $"{count} lần");
+                await _utility.SpamTextAsync(content, count, delay);
+            }
             finally { BtnStartSpam.IsEnabled = true; }
         }
 
@@ -88,7 +96,11 @@ namespace CMD_BOX_GUI.UI.Views
             if (string.IsNullOrEmpty(content)) return;
 
             BtnAutoPasteLines.IsEnabled = false;
-            try { await _utility.AutoPasteMultiLinesAsync(content, 250); }
+            try
+            {
+                TelemetryDbService.RecordUsage("util_auto_paste", "Auto Paste Dòng", "Tiện Ích", "Dán nhiều dòng");
+                await _utility.AutoPasteMultiLinesAsync(content, 250);
+            }
             finally { BtnAutoPasteLines.IsEnabled = true; }
         }
 
@@ -112,6 +124,7 @@ namespace CMD_BOX_GUI.UI.Views
                 bool ok = await _utility.ExportBatteryReportHtmlAsync(dlg.FileName);
                 if (ok)
                 {
+                    TelemetryDbService.RecordUsage("util_battery_export", "Xuất Báo Cáo Pin", "Tiện Ích", Path.GetFileName(dlg.FileName));
                     SetRunning(false, $"Đã xuất báo cáo pin: {Path.GetFileName(dlg.FileName)}");
                     string? folder = Path.GetDirectoryName(dlg.FileName);
                     if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
@@ -139,6 +152,7 @@ namespace CMD_BOX_GUI.UI.Views
             try
             {
                 await _utility.OpenBatteryReportHtmlAsync();
+                TelemetryDbService.RecordUsage("util_battery_web", "Mở Báo Cáo Pin Web", "Tiện Ích", "Xem trên trình duyệt");
                 SetRunning(false, "Đã mở báo cáo pin trên trình duyệt.");
             }
             finally

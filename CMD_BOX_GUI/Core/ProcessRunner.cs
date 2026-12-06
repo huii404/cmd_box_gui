@@ -17,6 +17,7 @@ namespace CMD_BOX_GUI.Core
             CancellationToken cancellationToken = default,
             bool runAsAdmin = false)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             bool allowAdmin = SettingsService.Current.AllowAdminCmd;
             bool elevate = runAsAdmin && allowAdmin && !SystemCore.IsAdministrator();
 
@@ -71,7 +72,8 @@ namespace CMD_BOX_GUI.Core
 
             try
             {
-                process.Start();
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!process.Start()) return -1;
 
                 if (!psi.UseShellExecute)
                 {
@@ -79,16 +81,23 @@ namespace CMD_BOX_GUI.Core
                     process.BeginErrorReadLine();
                 }
 
-                await process.WaitForExitAsync(cancellationToken);
+                await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
                 return process.ExitCode;
             }
             catch (OperationCanceledException)
             {
                 try
                 {
-                    if (!process.HasExited) process.Kill(entireProcessTree: true);
+                    if (!process.HasExited)
+                    {
+                        process.Kill(entireProcessTree: true);
+                        await process.WaitForExitAsync().ConfigureAwait(false);
+                    }
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Logger.Warning($"Không thể dừng tiến trình [{fileName}]: {ex.Message}");
+                }
                 throw;
             }
             catch (Exception ex)
@@ -101,11 +110,16 @@ namespace CMD_BOX_GUI.Core
         public static async Task<string> RunCommandAndGetOutputAsync(string command, string arguments = "")
         {
             var sb = new StringBuilder();
+            void AppendLine(string line)
+            {
+                lock (sb) sb.AppendLine(line);
+            }
+
             await RunProcessAsync(
                 command,
                 arguments,
-                line => sb.AppendLine(line),
-                line => sb.AppendLine(line));
+                AppendLine,
+                AppendLine).ConfigureAwait(false);
             return sb.ToString().Trim();
         }
     }

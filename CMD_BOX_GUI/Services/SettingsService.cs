@@ -50,36 +50,55 @@ namespace CMD_BOX_GUI.Services
         {
             lock (_lock)
             {
+                string tempPath = $"{ConfigFilePath}.{Guid.NewGuid():N}.tmp";
+                DateTime previousSaveTime = Current.LastSavedTime;
                 try
                 {
                     Current.LastSavedTime = DateTime.Now;
                     var options = new JsonSerializerOptions { WriteIndented = true };
                     string json = JsonSerializer.Serialize(Current, options);
-                    File.WriteAllText(ConfigFilePath, json);
+                    File.WriteAllText(tempPath, json);
+                    File.Move(tempPath, ConfigFilePath, overwrite: true);
                 }
                 catch (Exception ex)
                 {
+                    Current.LastSavedTime = previousSaveTime;
                     Logger.Error($"Lỗi khi ghi tệp config.json: {ex.Message}");
+                }
+                finally
+                {
+                    try { File.Delete(tempPath); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
                 }
             }
         }
 
         public static void UpdateTheme(bool isDark)
         {
-            Current.IsDarkMode = isDark;
-            SaveSettings();
+            lock (_lock)
+            {
+                Current.IsDarkMode = isDark;
+                SaveSettings();
+            }
         }
 
         public static void UpdateAllowAdminCmd(bool allow)
         {
-            Current.AllowAdminCmd = allow;
-            SaveSettings();
+            lock (_lock)
+            {
+                Current.AllowAdminCmd = allow;
+                SaveSettings();
+            }
         }
 
         public static void UpdateIpMasked(bool masked)
         {
-            Current.IsIpMasked = masked;
-            SaveSettings();
+            lock (_lock)
+            {
+                Current.IsIpMasked = masked;
+                SaveSettings();
+            }
         }
 
         public static void ResetToDefaults()

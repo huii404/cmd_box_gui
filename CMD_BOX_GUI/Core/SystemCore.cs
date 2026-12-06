@@ -92,6 +92,10 @@ namespace CMD_BOX_GUI.Core
                     runAsAdmin: true
                 );
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 Logger.Error($"Lỗi khi chạy batch script [{scriptName}]: {ex.Message}");
@@ -126,6 +130,10 @@ namespace CMD_BOX_GUI.Core
                     cancellationToken: cancellationToken,
                     runAsAdmin: true
                 );
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {

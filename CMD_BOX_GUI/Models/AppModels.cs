@@ -148,32 +148,12 @@ namespace CMD_BOX_GUI.Models
         public string Impact { get; set; } = "Tiết kiệm RAM / CPU";
         public string RiskLevel { get; set; } = "Safe"; // "Safe", "Moderate", "Complex"
 
-        public string RiskDisplay => RiskLevel switch
+        public string RiskDotColor => RiskLevel == "Safe" ? "#10B981" : "#EF4444";
+        public string RiskDotToolTip => RiskLevel switch
         {
-            "Safe" => "🟢 An Toàn",
-            "Moderate" => "🟡 Cân Nhắc",
-            _ => "🟠 Ảnh Hưởng Hệ Thống"
-        };
-
-        public string RiskBadgeBg => RiskLevel switch
-        {
-            "Safe" => "#142E1C",
-            "Moderate" => "#332600",
-            _ => "#3B1A14"
-        };
-
-        public string RiskBadgeBorder => RiskLevel switch
-        {
-            "Safe" => "#10B981",
-            "Moderate" => "#F59E0B",
-            _ => "#F97316"
-        };
-
-        public string RiskBadgeFg => RiskLevel switch
-        {
-            "Safe" => "#34D399",
-            "Moderate" => "#FBBF24",
-            _ => "#FB923C"
+            "Safe" => "An toàn (Chấm xanh)",
+            "Moderate" => "Cần cân nhắc (Chấm đỏ)",
+            _ => "Ảnh hưởng hệ thống (Chấm đỏ)"
         };
 
         private ServiceStartupMode _currentStartupMode = ServiceStartupMode.Manual;
