@@ -115,6 +115,8 @@
                             <RadioButton x:Name="NavOptimizer" Content="🧹  System Optimizer" Style="{StaticResource SidebarNavButton}" IsChecked="True" Tag="Optimizer" Click="SidebarModule_Click" Margin="0,0,0,3"/>
                             <RadioButton x:Name="NavUtilities" Content="⚡  Tiện Ích &amp; Tự Động" Style="{StaticResource SidebarNavButton}" Tag="Utilities" Click="SidebarModule_Click" Margin="0,0,0,3"/>
                             <RadioButton x:Name="NavMedia" Content="🎬  Xử Lý Media" Style="{StaticResource SidebarNavButton}" Tag="Media" Click="SidebarModule_Click" Margin="0,0,0,3"/>
+                            <RadioButton x:Name="NavFile" Content="📁  Xử Lý File" Style="{StaticResource SidebarNavButton}" Tag="File" Click="SidebarModule_Click" Margin="0,0,0,3"/>
+                            <RadioButton x:Name="NavDiagnostics" Content="❔  Hỏi đáp" Style="{StaticResource SidebarNavButton}" Tag="Diagnostics" Click="SidebarModule_Click" Margin="0,0,0,3"/>
                             <RadioButton x:Name="NavReview" Content="📊  Thống Kê (SQL)" Style="{StaticResource SidebarNavButton}" Tag="Review" Click="SidebarModule_Click"/>
                         </StackPanel>
                     </ScrollViewer>

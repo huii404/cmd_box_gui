@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
@@ -22,6 +23,8 @@ namespace CMD_BOX_GUI
         private readonly OptimizerView _optimizerView = new();
         private readonly UtilitiesView _utilitiesView = new();
         private readonly MediaView _mediaView = new();
+        private readonly FileToolsView _fileToolsView = new();
+        private readonly DiagnosticsView _diagnosticsView = new();
         private readonly ReviewView _reviewView = new();
 
         private readonly ObservableCollection<WorkspaceTabItem> _openTabs = new();
@@ -32,10 +35,10 @@ namespace CMD_BOX_GUI
         private bool _isTerminalVisible = true;
         private bool _isTerminalExpanded = false;
 
-        private readonly StringBuilder _logHistory = new();
+        private readonly Queue<string> _logHistory = new();
         private readonly DispatcherTimer _logBatchTimer;
         private const int MaxLogLines = 500;
-        private int _lineCount = 0;
+        private const int MaxLogBatchSize = 100;
 
         public MainWindow()
         {
@@ -78,6 +81,8 @@ namespace CMD_BOX_GUI
             {
                 "Utilities" => _utilitiesView,
                 "Media" => _mediaView,
+                "File" => _fileToolsView,
+                "Diagnostics" => _diagnosticsView,
                 "Review" => _reviewView,
                 _ => _optimizerView
             };
@@ -213,6 +218,8 @@ namespace CMD_BOX_GUI
             if (NavOptimizer != null) NavOptimizer.IsChecked = string.Equals(activeId, "Optimizer", StringComparison.OrdinalIgnoreCase);
             if (NavUtilities != null) NavUtilities.IsChecked = string.Equals(activeId, "Utilities", StringComparison.OrdinalIgnoreCase);
             if (NavMedia != null) NavMedia.IsChecked = string.Equals(activeId, "Media", StringComparison.OrdinalIgnoreCase);
+            if (NavFile != null) NavFile.IsChecked = string.Equals(activeId, "File", StringComparison.OrdinalIgnoreCase);
+            if (NavDiagnostics != null) NavDiagnostics.IsChecked = string.Equals(activeId, "Diagnostics", StringComparison.OrdinalIgnoreCase);
             if (NavReview != null) NavReview.IsChecked = string.Equals(activeId, "Review", StringComparison.OrdinalIgnoreCase);
         }
 
@@ -304,7 +311,7 @@ namespace CMD_BOX_GUI
             {
                 try
                 {
-                    File.WriteAllText(sfd.FileName, _logHistory.ToString(), Encoding.UTF8);
+                    File.WriteAllText(sfd.FileName, string.Concat(_logHistory), Encoding.UTF8);
                     Logger.Success($"Đã xuất log ra: {sfd.FileName}");
                 }
                 catch (Exception ex)
@@ -480,6 +487,14 @@ namespace CMD_BOX_GUI
             if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
             if (e.Data.GetData(DataFormats.FileDrop) is not string[] paths) return;
 
+            if (string.Equals(_currentModule, "File", StringComparison.OrdinalIgnoreCase) &&
+                paths.Any(p => DocumentService.IsWordDocument(p) || Directory.Exists(p)))
+            {
+                _fileToolsView.ImportExternalFiles(paths);
+                e.Handled = true;
+                return;
+            }
+
             foreach (var path in paths)
             {
                 if (File.Exists(path))
@@ -564,40 +579,28 @@ namespace CMD_BOX_GUI
 
         private void FlushLogQueue(object? sender, EventArgs e)
         {
-            var batch = Logger.DequeueAll();
+            var batch = Logger.DequeueBatch(MaxLogBatchSize);
             if (batch.Count == 0) return;
 
-            var sb = new StringBuilder();
+            var appended = new StringBuilder();
             foreach (var entry in batch)
             {
-                string line = entry.ToString();
-                sb.AppendLine(line);
-                _logHistory.AppendLine(line);
-                _lineCount++;
+                string line = entry + Environment.NewLine;
+                _logHistory.Enqueue(line);
+                appended.Append(line);
             }
 
-            // Chống tràn bộ nhớ & lag UI: Giới hạn dòng cho cả TextBox và bộ đệm lịch sử
-            if (_lineCount > MaxLogLines)
+            if (_logHistory.Count > MaxLogLines)
             {
-                string currentText = TxtTerminal.Text;
-                int newlineIndex = currentText.Length > 0 ? currentText.IndexOf('\n', currentText.Length / 2) : -1;
-                if (newlineIndex >= 0)
-                {
-                    string trimmed = currentText.Substring(newlineIndex + 1);
-                    TxtTerminal.Text = trimmed;
-                    _logHistory.Clear();
-                    _logHistory.Append(trimmed);
-                    _lineCount = trimmed.Count(c => c == '\n');
-                }
-                else
-                {
-                    TxtTerminal.Clear();
-                    _logHistory.Clear();
-                    _lineCount = 0;
-                }
+                while (_logHistory.Count > MaxLogLines)
+                    _logHistory.Dequeue();
+                TxtTerminal.Text = string.Concat(_logHistory);
+            }
+            else
+            {
+                TxtTerminal.AppendText(appended.ToString());
             }
 
-            TxtTerminal.AppendText(sb.ToString());
             TxtTerminal.ScrollToEnd();
         }
 
@@ -642,16 +645,16 @@ namespace CMD_BOX_GUI
 
         private void BtnClearLog_Click(object sender, RoutedEventArgs e)
         {
+            Logger.ClearPending();
             _logHistory.Clear();
             TxtTerminal.Clear();
-            _lineCount = 0;
         }
 
         private void BtnCopyLog_Click(object sender, RoutedEventArgs e)
         {
             try
             {
-                Clipboard.SetDataObject(_logHistory.ToString(), false);
+                Clipboard.SetDataObject(string.Concat(_logHistory), false);
                 Logger.Info("📋 Đã sao chép Log vào Clipboard!");
             }
             catch (Exception ex)
