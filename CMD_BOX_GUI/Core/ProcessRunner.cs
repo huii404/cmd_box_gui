@@ -50,6 +50,7 @@ namespace CMD_BOX_GUI.Core
             }
 
             using var process = new Process { StartInfo = psi };
+            bool started = false;
 
             if (!psi.UseShellExecute)
             {
@@ -73,7 +74,8 @@ namespace CMD_BOX_GUI.Core
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!process.Start()) return -1;
+                started = process.Start();
+                if (!started) return -1;
 
                 if (!psi.UseShellExecute)
                 {
@@ -88,7 +90,7 @@ namespace CMD_BOX_GUI.Core
             {
                 try
                 {
-                    if (!process.HasExited)
+                    if (started && !process.HasExited)
                     {
                         process.Kill(entireProcessTree: true);
                         await process.WaitForExitAsync().ConfigureAwait(false);
@@ -107,7 +109,7 @@ namespace CMD_BOX_GUI.Core
             }
         }
 
-        public static async Task<string> RunCommandAndGetOutputAsync(string command, string arguments = "")
+        public static async Task<string> RunCommandAndGetOutputAsync(string command, string arguments = "", CancellationToken cancellationToken = default)
         {
             var sb = new StringBuilder();
             void AppendLine(string line)
@@ -119,7 +121,8 @@ namespace CMD_BOX_GUI.Core
                 command,
                 arguments,
                 AppendLine,
-                AppendLine).ConfigureAwait(false);
+                AppendLine,
+                cancellationToken).ConfigureAwait(false);
             return sb.ToString().Trim();
         }
     }

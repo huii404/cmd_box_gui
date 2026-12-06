@@ -165,11 +165,11 @@ namespace CMD_BOX_GUI.Services
             return _cachedFfmpegStatus.Value;
         }
 
-        public async Task<(double durationSec, int bitrateKbps)> ProbeMediaInfoAsync(string inputPath, string ffmpegPath)
+        public async Task<(double durationSec, int bitrateKbps)> ProbeMediaInfoAsync(string inputPath, string ffmpegPath, CancellationToken cancellationToken = default)
         {
             try
             {
-                string output = await ProcessRunner.RunCommandAndGetOutputAsync(ffmpegPath, $"-i \"{inputPath}\"");
+                string output = await ProcessRunner.RunCommandAndGetOutputAsync(ffmpegPath, $"-i \"{inputPath}\"", cancellationToken);
                 double duration = 0;
                 int bitrate = 0;
 
@@ -196,6 +196,10 @@ namespace CMD_BOX_GUI.Services
 
                 return (duration, bitrate);
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch
             {
                 return (0, 0);
@@ -206,7 +210,7 @@ namespace CMD_BOX_GUI.Services
         {
             string ffmpeg = FindFFmpegPath();
             long oldSize = new FileInfo(inputPath).Length;
-            var (durationSec, origBitrateKbps) = await ProbeMediaInfoAsync(inputPath, ffmpeg);
+            var (durationSec, origBitrateKbps) = await ProbeMediaInfoAsync(inputPath, ffmpeg, cancellationToken);
 
             // Mức CRF chuẩn điện ảnh: CRF 23 là mốc "Visually Lossless" (mắt thường không phân biệt được với bản gốc)
             int crf = compressionLevel switch
@@ -446,7 +450,7 @@ namespace CMD_BOX_GUI.Services
                 string tempPng = Path.Combine(Path.GetTempPath(), "CmdBox_Enhance_" + Guid.NewGuid().ToString("N") + ".png");
                 try
                 {
-                    bool ok = await NativeImageEnhancer.EnhanceImageAsync(inputPath, tempPng, enhanceLevel);
+                    bool ok = await NativeImageEnhancer.EnhanceImageAsync(inputPath, tempPng, enhanceLevel, cancellationToken);
                     if (ok && File.Exists(tempPng))
                     {
                         string ffmpeg = FindFFmpegPath();
@@ -468,7 +472,7 @@ namespace CMD_BOX_GUI.Services
             }
             else
             {
-                bool ok = await NativeImageEnhancer.EnhanceImageAsync(inputPath, outputPath, enhanceLevel);
+                bool ok = await NativeImageEnhancer.EnhanceImageAsync(inputPath, outputPath, enhanceLevel, cancellationToken);
                 if (ok && File.Exists(outputPath))
                 {
                     long oldSize = new FileInfo(inputPath).Length;
@@ -648,7 +652,7 @@ namespace CMD_BOX_GUI.Services
             string baseName = Path.GetFileNameWithoutExtension(inputPath);
             string ext = formatExt.StartsWith('.') ? formatExt : "." + formatExt;
 
-            var (durationSec, _) = await ProbeMediaInfoAsync(inputPath, ffmpeg);
+            var (durationSec, _) = await ProbeMediaInfoAsync(inputPath, ffmpeg, cancellationToken);
             Logger.Info($"[FFmpeg] Cắt đều {frameCount} ảnh từ [{fileName}] (Thời lượng: {durationSec:0.#}s)...");
 
             string framesDir = Path.Combine(outDir, $"{baseName}_frames");
@@ -830,7 +834,7 @@ namespace CMD_BOX_GUI.Services
                         ExifPhotoInfo exif = ExtractExifInfo(metadata, inputPath);
                         if (string.IsNullOrWhiteSpace(exif.Model) && string.IsNullOrWhiteSpace(exif.Make))
                         {
-                            exif = EnrichExifFromFfmpeg(exif, inputPath);
+                            exif = EnrichExifFromFfmpeg(exif, inputPath, cancellationToken);
                         }
                         BitmapSource source = ApplyExifOrientation(rawFrame, metadata);
 
@@ -1141,14 +1145,14 @@ namespace CMD_BOX_GUI.Services
             return decoder.Frames.Count > 0 ? decoder.Frames[0] : null;
         }
 
-        private ExifPhotoInfo EnrichExifFromFfmpeg(ExifPhotoInfo current, string inputPath)
+        private ExifPhotoInfo EnrichExifFromFfmpeg(ExifPhotoInfo current, string inputPath, CancellationToken cancellationToken)
         {
             try
             {
                 string ffmpeg = FindFFmpegPath();
                 if (!File.Exists(ffmpeg)) return current;
 
-                string output = ProcessRunner.RunCommandAndGetOutputAsync(ffmpeg, $"-i \"{inputPath}\"").GetAwaiter().GetResult();
+                string output = ProcessRunner.RunCommandAndGetOutputAsync(ffmpeg, $"-i \"{inputPath}\"", cancellationToken).GetAwaiter().GetResult();
                 if (string.IsNullOrWhiteSpace(output)) return current;
 
                 string make = current.Make;
@@ -1183,6 +1187,10 @@ namespace CMD_BOX_GUI.Services
                     Iso = current.Iso,
                     DateTaken = dateTaken
                 };
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch
             {

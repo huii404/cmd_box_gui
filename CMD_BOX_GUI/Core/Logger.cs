@@ -50,15 +50,17 @@ namespace CMD_BOX_GUI.Core
             OnLog?.Invoke(entry);
         }
 
-        public static List<LogEntry> DequeueAll()
+        public static List<LogEntry> DequeueBatch(int maxEntries)
         {
             var list = new List<LogEntry>();
-            while (_queue.TryDequeue(out var item))
+            while (list.Count < maxEntries && _queue.TryDequeue(out var item))
             {
                 list.Add(item);
             }
             return list;
         }
+
+        public static void ClearPending() => _queue.Clear();
 
         public static void Info(string message) => Log(message, LogLevel.Info);
         public static void Success(string message) => Log(message, LogLevel.Success);

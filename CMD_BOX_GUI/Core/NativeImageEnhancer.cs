@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -83,13 +84,14 @@ namespace CMD_BOX_GUI.Core
             };
         }
 
-        public static async Task<bool> EnhanceImageAsync(string inputPath, string outputPath, int enhanceLevel = 1)
+        public static async Task<bool> EnhanceImageAsync(string inputPath, string outputPath, int enhanceLevel = 1, CancellationToken cancellationToken = default)
         {
             return await Task.Run(() =>
             {
                 try
                 {
                     var options = GetPreset(enhanceLevel);
+                    var parallelOptions = new ParallelOptions { CancellationToken = cancellationToken };
                     var (sourceBitmap, metadata, colorContexts, dpiX, dpiY) = LoadBitmap(inputPath);
 
                     int origW = sourceBitmap.PixelWidth;
@@ -110,12 +112,12 @@ namespace CMD_BOX_GUI.Core
                         procW = (int)Math.Round(origW * (options.ScalePercent / 100.0));
                         procH = (int)Math.Round(origH * (options.ScalePercent / 100.0));
                         procStride = procW * 4;
-                        scaledPixels = BicubicResample(srcPixels, origW, origH, origStride, procW, procH, procStride);
+                        scaledPixels = BicubicResample(srcPixels, origW, origH, origStride, procW, procH, procStride, parallelOptions);
                     }
 
                     // 2. Làm nét thích ứng YCbCr (Luminance Only + CAS + Anti-Halo + Bù sắc độ màu)
                     byte[] dstPixels = new byte[procH * procStride];
-                    ProcessSharpenYCbCr(scaledPixels, dstPixels, procW, procH, procStride, options);
+                    ProcessSharpenYCbCr(scaledPixels, dstPixels, procW, procH, procStride, options, parallelOptions);
 
                     var resultBitmap = BitmapSource.Create(
                         procW, procH,
@@ -124,31 +126,35 @@ namespace CMD_BOX_GUI.Core
                         PixelFormats.Bgra32, null,
                         dstPixels, procStride);
 
+                    cancellationToken.ThrowIfCancellationRequested();
                     SaveBitmap(resultBitmap, outputPath, metadata, colorContexts);
                     return true;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
                 }
                 catch (Exception ex)
                 {
                     Logger.Error($"[Native C#] Lỗi làm nét ảnh: {ex.Message}");
                     return false;
                 }
-            });
+            }, cancellationToken);
         }
 
         /// <summary>
         /// Thuật toán xử lý YCbCr: Tách độ sáng Y, làm nét thích ứng CAS, bù bão hòa màu để màu luôn chuẩn xác như gốc.
         /// </summary>
         private static void ProcessSharpenYCbCr(
-            byte[] src, byte[] dst, int width, int height, int stride, EnhanceOptions opts)
+            byte[] src, byte[] dst, int width, int height, int stride, EnhanceOptions opts, ParallelOptions parallelOptions)
         {
             int totalPixels = width * height;
             float[] luma = new float[totalPixels];
             float[] chromaCb = new float[totalPixels];
             float[] chromaCr = new float[totalPixels];
-            byte[] alpha = new byte[totalPixels];
 
             // 1. Chuyển đổi RGB sang YCbCr (Đa luồng CPU SIMD-friendly)
-            Parallel.For(0, height, y =>
+            Parallel.For(0, height, parallelOptions, y =>
             {
                 int rowOffset = y * stride;
                 int pixelRow = y * width;
@@ -160,7 +166,6 @@ namespace CMD_BOX_GUI.Core
                     float b = src[px];
                     float g = src[px + 1];
                     float r = src[px + 2];
-                    alpha[idx] = src[px + 3];
 
                     // Chuẩn ITU-R BT.601
                     luma[idx] = 0.299f * r + 0.587f * g + 0.114f * b;
@@ -170,7 +175,7 @@ namespace CMD_BOX_GUI.Core
             });
 
             // 2. Làm mờ kênh Luminance Y để lấy mặt nạ viền
-            float[] blurredLuma = FastBlurLuma(luma, width, height, opts.Radius);
+            float[] blurredLuma = FastBlurLuma(luma, width, height, opts.Radius, parallelOptions);
 
             float amount = opts.Amount;
             float thresholdSq = opts.Threshold * opts.Threshold;
@@ -180,7 +185,7 @@ namespace CMD_BOX_GUI.Core
             float casWeight = opts.CasStrength;
 
             // 3. Thực hiện CAS (Contrast Adaptive Sharpening) + Anti-Halo trên kênh Y
-            Parallel.For(0, height, y =>
+            Parallel.For(0, height, parallelOptions, y =>
             {
                 int rowOffset = y * stride;
                 int pixelRow = y * width;
@@ -268,7 +273,7 @@ namespace CMD_BOX_GUI.Core
                     dst[px] = (byte)Math.Clamp((int)Math.Round(b), 0, 255);
                     dst[px + 1] = (byte)Math.Clamp((int)Math.Round(g), 0, 255);
                     dst[px + 2] = (byte)Math.Clamp((int)Math.Round(r), 0, 255);
-                    dst[px + 3] = alpha[idx];
+                    dst[px + 3] = src[px + 3];
                 }
             });
         }
@@ -277,38 +282,28 @@ namespace CMD_BOX_GUI.Core
         /// Nội suy phóng to ảnh Super-Sampling Catmull-Rom Bicubic chất lượng cao.
         /// </summary>
         private static byte[] BicubicResample(
-            byte[] src, int srcW, int srcH, int srcStride, int dstW, int dstH, int dstStride)
+            byte[] src, int srcW, int srcH, int srcStride, int dstW, int dstH, int dstStride, ParallelOptions parallelOptions)
         {
             byte[] dst = new byte[dstH * dstStride];
-            float scaleX = (float)srcW / dstW;
-            float scaleY = (float)srcH / dstH;
+            var horizontal = BuildBicubicSamples(srcW, dstW, 4);
+            var vertical = BuildBicubicSamples(srcH, dstH, srcStride);
 
-            Parallel.For(0, dstH, y =>
+            Parallel.For(0, dstH, parallelOptions, y =>
             {
-                float srcY = (y + 0.5f) * scaleY - 0.5f;
-                int y0 = (int)Math.Floor(srcY);
-                float dy = srcY - y0;
-
                 int dstRowOffset = y * dstStride;
 
                 for (int x = 0; x < dstW; x++)
                 {
-                    float srcX = (x + 0.5f) * scaleX - 0.5f;
-                    int x0 = (int)Math.Floor(srcX);
-                    float dx = srcX - x0;
-
                     float sumB = 0, sumG = 0, sumR = 0, sumA = 0;
 
-                    for (int m = -1; m <= 2; m++)
+                    for (int m = 0; m < 4; m++)
                     {
-                        int py = Math.Clamp(y0 + m, 0, srcH - 1);
-                        int rowOffset = py * srcStride;
-                        float wy = CubicKernel(m - dy);
+                        var (rowOffset, wy) = vertical[y * 4 + m];
 
-                        for (int n = -1; n <= 2; n++)
+                        for (int n = 0; n < 4; n++)
                         {
-                            int px = Math.Clamp(x0 + n, 0, srcW - 1) * 4;
-                            float w = wy * CubicKernel(n - dx);
+                            var (px, wx) = horizontal[x * 4 + n];
+                            float w = wy * wx;
 
                             sumB += src[rowOffset + px] * w;
                             sumG += src[rowOffset + px + 1] * w;
@@ -326,6 +321,25 @@ namespace CMD_BOX_GUI.Core
             });
 
             return dst;
+        }
+
+        private static (int Offset, float Weight)[] BuildBicubicSamples(int sourceSize, int destinationSize, int stride)
+        {
+            var samples = new (int Offset, float Weight)[destinationSize * 4];
+            float scale = (float)sourceSize / destinationSize;
+            for (int position = 0; position < destinationSize; position++)
+            {
+                float source = (position + 0.5f) * scale - 0.5f;
+                int center = (int)Math.Floor(source);
+                float fraction = source - center;
+                for (int tap = -1; tap <= 2; tap++)
+                {
+                    samples[position * 4 + tap + 1] = (
+                        Math.Clamp(center + tap, 0, sourceSize - 1) * stride,
+                        CubicKernel(tap - fraction));
+                }
+            }
+            return samples;
         }
 
         private static float CubicKernel(float x)
@@ -346,7 +360,7 @@ namespace CMD_BOX_GUI.Core
             return Math.Clamp(s * 255.0f, 0.0f, 255.0f);
         }
 
-        private static float[] FastBlurLuma(float[] src, int width, int height, int radius)
+        private static float[] FastBlurLuma(float[] src, int width, int height, int radius, ParallelOptions parallelOptions)
         {
             if (radius < 1) radius = 1;
             float[] temp = new float[src.Length];
@@ -354,7 +368,7 @@ namespace CMD_BOX_GUI.Core
             int div = radius * 2 + 1;
 
             // Pass 1: Horizontal Blur
-            Parallel.For(0, height, y =>
+            Parallel.For(0, height, parallelOptions, y =>
             {
                 int rowOffset = y * width;
                 float sum = 0;
@@ -375,7 +389,7 @@ namespace CMD_BOX_GUI.Core
             });
 
             // Pass 2: Vertical Blur
-            Parallel.For(0, width, x =>
+            Parallel.For(0, width, parallelOptions, x =>
             {
                 float sum = 0;
                 for (int i = -radius; i <= radius; i++)
