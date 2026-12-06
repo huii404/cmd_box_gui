@@ -2,7 +2,7 @@
 
 Bộ công cụ tối ưu hệ thống Windows, tiện ích tự động hóa và xử lý đa phương tiện hiệu năng cao trên nền tảng WPF (.NET 10).
 
-Xem [danh sách tính năng](CMD_BOX_GUI/docs/FEATURES.md), [lộ trình 40 tính năng](CMD_BOX_GUI/docs/ROADMAP.md), [bản đồ mã nguồn & kiểm tra](CMD_BOX_GUI/docs/DEVELOPMENT.md), [quy chuẩn UX/UI](CMD_BOX_GUI/docs/UI_UX_GUIDELINES.md) và [quy tắc nâng cấp & commit](CMD_BOX_GUI/docs/RELEASE_RULES.md).
+Xem [danh sách tính năng](docs/FEATURES.md), [lộ trình 40 tính năng](docs/ROADMAP.md), [bản đồ mã nguồn & kiểm tra](docs/DEVELOPMENT.md), [quy chuẩn UX/UI](docs/UI_UX_GUIDELINES.md) và [quy tắc nâng cấp & commit](docs/RELEASE_RULES.md).
 
 ---
 
@@ -23,7 +23,7 @@ Xem [danh sách tính năng](CMD_BOX_GUI/docs/FEATURES.md), [lộ trình 40 tín
 | **🎬 Xử Lý Media** | Nén dung lượng, đổi định dạng, làm nét, xóa metadata, tạo khung EXIF ảnh, tách âm thanh & cắt video nhanh. |
 | **📁 Xử Lý File** | Chuyển đổi hàng loạt tệp Word (`.docx`, `.doc`, `.rtf`, `.odt`) sang PDF tự động qua Microsoft Word hoặc LibreOffice. |
 
-Chi tiết tính năng hiện có nằm trong [FEATURES.md](CMD_BOX_GUI/docs/FEATURES.md) và kế hoạch phát triển nằm trong [ROADMAP.md](CMD_BOX_GUI/docs/ROADMAP.md).
+Chi tiết tính năng hiện có nằm trong [FEATURES.md](docs/FEATURES.md) và kế hoạch phát triển nằm trong [ROADMAP.md](docs/ROADMAP.md).
 
 ---
 
@@ -54,8 +54,8 @@ CMD_BOX_GUI/
 dotnet build
 
 # Biên dịch Release
-dotnet build CMD_BOX_GUI\CMD_BOX_GUI.csproj -c Release
+dotnet build CMD_BOX_GUI.csproj -c Release
 
 # Xuất bản file thực thi đơn lẻ (Single-file Release)
-dotnet publish CMD_BOX_GUI\CMD_BOX_GUI.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+dotnet publish CMD_BOX_GUI.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
 ```

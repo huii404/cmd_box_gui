@@ -22,7 +22,7 @@
 
 ```powershell
 dotnet build CMD_BOX_GUI.slnx
-dotnet run --project CMD_BOX_GUI/CMD_BOX_GUI.csproj
+dotnet run --project CMD_BOX_GUI.csproj
 git diff --check
 ```
 

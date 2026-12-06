@@ -67,7 +67,7 @@ vX.Y.Z [loại] Nội dung ngắn gọn, rõ việc đã làm
 ```powershell
 # 1. Kiểm tra trạng thái sạch và build Release
 git status
-dotnet build CMD_BOX_GUI\CMD_BOX_GUI.csproj -c Release
+dotnet build CMD_BOX_GUI.csproj -c Release
 
 # 2. Tạo tag phiên bản và đẩy lên GitHub
 git tag -a v1.2.0 -m "v1.2.0: Mở rộng Xử Lý File & PDF"

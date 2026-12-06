@@ -2,7 +2,7 @@
 
 Tài liệu chi tiết toàn bộ các tính năng **hiện có** của **CMD BOX GUI**.
 
-Xem lộ trình tính năng dự kiến tại [ROADMAP.md](ROADMAP.md) • Quay lại trang tổng quan dự án: [README.md](../../README.md)
+Xem lộ trình tính năng dự kiến tại [ROADMAP.md](ROADMAP.md) • Quay lại trang tổng quan dự án: [README.md](../README.md)
 
 ---
 
