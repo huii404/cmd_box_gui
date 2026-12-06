@@ -71,10 +71,10 @@ namespace CMD_BOX_GUI.UI.Views
                 CardBorder = Card_compress_media,
                 ProcessFileAsync = (input, outDir, ct) =>
                 {
-                    int level = CmbCompressLevel.SelectedIndex;
+                    const int standardLevel = 1;
                     string ext = MediaService.IsVideoFile(input) ? ".mp4" : Path.GetExtension(input);
                     string outPath = BuildUniqueOutputPath(outDir, input, "_compressed", ext);
-                    return _mediaService.CompressMediaAsync(input, outPath, level, ct);
+                    return _mediaService.CompressMediaAsync(input, outPath, standardLevel, ct);
                 }
             });
 
