@@ -2,7 +2,7 @@
 
 Bộ công cụ tối ưu hệ thống Windows, tiện ích tự động hóa và xử lý đa phương tiện hiệu năng cao trên nền tảng WPF (.NET 10).
 
-Xem [danh sách tính năng](CMD_BOX_GUI/docs/FEATURES.md) và [bản đồ mã nguồn, hướng dẫn build và kiểm tra](CMD_BOX_GUI/docs/DEVELOPMENT.md).
+Xem [danh sách tính năng](CMD_BOX_GUI/docs/FEATURES.md), [lộ trình 40 tính năng](CMD_BOX_GUI/docs/ROADMAP.md), [bản đồ mã nguồn & kiểm tra](CMD_BOX_GUI/docs/DEVELOPMENT.md), [quy chuẩn UX/UI](CMD_BOX_GUI/docs/UI_UX_GUIDELINES.md) và [quy tắc nâng cấp & commit](CMD_BOX_GUI/docs/RELEASE_RULES.md).
 
 ---
 
@@ -21,8 +21,9 @@ Xem [danh sách tính năng](CMD_BOX_GUI/docs/FEATURES.md) và [bản đồ mã 
 | **🧹 System Optimizer** | Dọn rác đa tầng (Quick Clean, Deep Clean PRO, `Windows.old`, Dev/Browser Cache) & quản lý dịch vụ nền Windows. |
 | **⚡ Tiện Ích & Tự Động** | Auto Clicker theo tọa độ, Spam Text / Auto Paste dòng, và xuất/mở báo cáo pin Laptop (`powercfg`). |
 | **🎬 Xử Lý Media** | Nén dung lượng, đổi định dạng, làm nét, xóa metadata, tạo khung EXIF ảnh, tách âm thanh & cắt video nhanh. |
+| **📁 Xử Lý File** | Chuyển đổi hàng loạt tệp Word (`.docx`, `.doc`, `.rtf`, `.odt`) sang PDF tự động qua Microsoft Word hoặc LibreOffice. |
 
-Chi tiết từng tính năng và lộ trình nằm trong [FEATURES.md](CMD_BOX_GUI/docs/FEATURES.md).
+Chi tiết tính năng hiện có nằm trong [FEATURES.md](CMD_BOX_GUI/docs/FEATURES.md) và kế hoạch phát triển nằm trong [ROADMAP.md](CMD_BOX_GUI/docs/ROADMAP.md).
 
 ---
 
@@ -32,10 +33,10 @@ Chi tiết từng tính năng và lộ trình nằm trong [FEATURES.md](CMD_BOX_
 CMD_BOX_GUI/
 ├── Core/               # Tầng lõi: Logger đa luồng, Win32 P/Invoke, ProcessRunner, NativeImageEnhancer, SystemCore
 ├── Models/             # Mô hình dữ liệu và các đối tượng Observable (AppModels.cs)
-├── Services/           # Tầng nghiệp vụ: OptimizerService, MediaService, UtilityService, ThemeService, SettingsService
+├── Services/           # Tầng nghiệp vụ: OptimizerService, MediaService, DocumentService, UtilityService, ThemeService, SettingsService
 ├── UI/
 │   ├── Styles/         # Resource dictionaries: Colors.xaml, Controls.xaml
-│   └── Views/          # UserControls giao diện chính (OptimizerView, MediaView, UtilitiesView, FileTabView, ReviewView)
+│   └── Views/          # UserControls giao diện chính (OptimizerView, MediaView, FileToolsView, UtilitiesView, FileTabView, ReviewView)
 ├── MainWindow.xaml     # Shell điều hướng, Tab Workspace và Console Log Terminal
 └── App.xaml            # Điểm khởi chạy ứng dụng
 ```
@@ -46,7 +47,7 @@ CMD_BOX_GUI/
 
 - **Hệ điều hành**: Windows 10 / Windows 11 (x64).
 - **Môi trường phát triển**: .NET SDK 10.0 trở lên, Visual Studio 2022+ / VS Code.
-- **Công cụ phụ trợ**: `ffmpeg.exe` (tự động nhận diện trong PATH hoặc chỉ định tại tab **Cấu Hình** của Xử Lý Media).
+- **Công cụ phụ trợ**: `ffmpeg.exe` (cho Xử Lý Media), Microsoft Word hoặc LibreOffice `soffice.exe` (cho chuyển đổi Word ➔ PDF trong Xử Lý File).
 
 ```bash
 # Biên dịch Debug

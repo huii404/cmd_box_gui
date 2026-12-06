@@ -1,7 +1,8 @@
 # 📋 Danh Sách Tính Năng — CMD BOX GUI
 
-Tài liệu chi tiết toàn bộ các tính năng **hiện có** và **đang lên kế hoạch (Roadmap)** của **CMD BOX GUI**.  
-Quay lại trang tổng quan dự án: [README.md](README.md)
+Tài liệu chi tiết toàn bộ các tính năng **hiện có** của **CMD BOX GUI**.
+
+Xem lộ trình tính năng dự kiến tại [ROADMAP.md](ROADMAP.md) • Quay lại trang tổng quan dự án: [README.md](../../README.md)
 
 ---
 
@@ -28,7 +29,7 @@ Quay lại trang tổng quan dự án: [README.md](README.md)
 
 ### 🎬 Xử Lý Media (`MediaView`)
 - **Video & Ảnh**:
-  - **Nén Dung Lượng**: Nén video (H.264 CRF/Bitrate thích ứng 2-pass) và nén ảnh (`JPG`, `WEBP`, `PNG`) với 3 mức nén.
+  - **Nén Dung Lượng**: Nén video (H.264 CRF/Bitrate thích ứng 2-pass) và nén ảnh (`JPG`, `WEBP`, `PNG`) ở mức tiêu chuẩn cân bằng chất lượng và dung lượng.
   - **Đổi Định Dạng**: Chế độ tự động thông minh (`HEIC/HEIF/AVIF ➔ JPG`, Video ➔ `MP4`) hoặc bảng tùy chỉnh định dạng & chất lượng đầu ra.
   - **Làm Nét Media**: Khử nhiễu và tăng độ nét cho video/ảnh với 3 cấp độ.
   - **Xóa Metadata**: Loại bỏ toàn bộ EXIF, GPS, thiết bị, ngày chụp khỏi ảnh và xóa metadata/chapters khỏi video (Stream Copy).
@@ -40,23 +41,18 @@ Quay lại trang tổng quan dự án: [README.md](README.md)
   - Tự động nhận diện hoặc chọn thủ công `ffmpeg.exe`.
   - Mặc định lưu tệp đầu ra vào thư mục **Tải xuống (`Downloads`)** của Windows.
 
+### 📁 Xử Lý File (`FileToolsView`)
+- **Chuyển Word ➔ PDF hàng loạt**:
+  - Nhận nhiều tệp `.docx`, `.doc`, `.rtf`, `.odt` qua nút chọn tệp hoặc kéo thả trực tiếp tệp/thư mục vào Card.
+  - Tự động chọn Engine sẵn có trên máy: ưu tiên **Microsoft Word (COM)**, tự fallback sang **LibreOffice (`soffice.exe --headless`)**.
+- **Cấu Hình & Lưu Trữ**:
+  - Tự động kiểm tra trạng thái Word / LibreOffice, cho phép chọn thủ công `soffice.exe` khi dùng bản Portable.
+  - Mặc định lưu tệp PDF đầu ra vào thư mục **Tải xuống (`Downloads`)** và tự đổi tên nếu bị trùng.
+
 ### 🖥️ Không Gian Làm Việc (`MainWindow`)
-- **Quản lý Tab & Kéo Thả**: Mở file text/script/nháp, kéo thả tệp trực tiếp vào ứng dụng để mở tab hoặc nạp vào Media.
+- **Quản lý Tab & Kéo Thả**: Mở file text/script/nháp, kéo thả tệp trực tiếp vào ứng dụng để mở tab hoặc nạp vào Media / File.
 - **Terminal Log**: Ghi log trực tiếp theo thời gian thực, hỗ trợ thu gọn/mở rộng, sao chép và xuất log ra file.
 - **Menu Hệ Thống Nhanh**: Truy cập nhanh Task Manager, Device Manager, Services, Regedit, CMD/PowerShell ngoài.
 
----
-
-## 2. Tính năng đang lên kế hoạch (Roadmap)
-
-### 🎬 Mở rộng Xử Lý Media
-- **Chuyển Video / Ảnh thành GIF & Tạo Thumbnail**: Cắt đoạn video sang GIF tối ưu bảng màu (`palettegen/paletteuse`) và trích xuất ảnh bìa tại mốc giây bất kỳ.
-- **Cắt / Ghép & Nối Video (Merge & Join)**: Nối nhiều clip cùng chuẩn tức thì bằng FFmpeg concat demuxer mà không cần encode lại.
-- **Chuyển Đổi Tỷ Lệ Khung Hình & Resize Hàng Loạt**: Đổi kích thước ảnh/video nhanh theo preset (`1080p`, `720p`, `1:1`, `9:16` TikTok/Reels, `16:9`).
-- **Tạo Khung EXIF Nâng Cao**: Cho phép tùy chỉnh chữ ký/tác giả, bật/tắt chấm đỏ hoặc logo hãng, chọn thêm thông số hiển thị và xem trước (Live Preview) trước khi xuất.
-- **Chèn Watermark / Logo Hàng Loạt**: Đóng dấu bản quyền chữ hoặc ảnh PNG trong suốt lên góc ảnh/video.
-- **Gỡ Tiếng Video (Mute) & Chuẩn Hóa Âm Lượng (EBU R128)**: Tắt âm thanh video tức thì hoặc cân bằng âm lượng đồng đều giữa các clip.
-
-### ⚡ Mở rộng Hệ Thống & Tiện Ích
-- **Kiểm Tra Mã Băm File (MD5 / SHA-256)** và **Đổi Tên File Hàng Loạt (Batch Rename)**.
-- **Hẹn Giờ Hệ Thống** (Tắt máy / Sleep / Khởi động lại) và chế độ chống ngủ màn hình (Caffeine).
+### Hỏi đáp (`DiagnosticsView`)
+- Mục Hỏi đáp giữ giao diện dạng chat. Ô nhập và nút gửi đang tắt.
