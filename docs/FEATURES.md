@@ -2,7 +2,7 @@
 
 Tài liệu chi tiết toàn bộ các tính năng **hiện có** của **CMD BOX GUI**.
 
-Xem lộ trình tính năng dự kiến tại [ROADMAP.md](ROADMAP.md) • Quay lại trang tổng quan dự án: [README.md](../README.md)
+Quay lại trang tổng quan dự án: [README.md](../README.md)
 
 ---
 
@@ -27,7 +27,9 @@ Xem lộ trình tính năng dự kiến tại [ROADMAP.md](ROADMAP.md) • Quay 
   - **Xuất file `.html`**: Chọn thư mục lưu `battery-report-*.html` qua `powercfg /batteryreport` và mở Explorer trỏ tới file.
   - **Mở trên Web**: Trích xuất và mở trực tiếp báo cáo pin trên trình duyệt.
 
-### 🎬 Xử Lý Media (`MediaView`)
+### 📁 Xử lý tệp
+
+#### Tab Media (`MediaView`)
 - **Video & Ảnh**:
   - **Nén Dung Lượng**: Nén video (H.264 CRF/Bitrate thích ứng 2-pass) và nén ảnh (`JPG`, `WEBP`, `PNG`) ở mức tiêu chuẩn cân bằng chất lượng và dung lượng.
   - **Đổi Định Dạng**: Chế độ tự động thông minh (`HEIC/HEIF/AVIF ➔ JPG`, Video ➔ `MP4`) hoặc bảng tùy chỉnh định dạng & chất lượng đầu ra.
@@ -41,7 +43,7 @@ Xem lộ trình tính năng dự kiến tại [ROADMAP.md](ROADMAP.md) • Quay 
   - Tự động nhận diện hoặc chọn thủ công `ffmpeg.exe`.
   - Mặc định lưu tệp đầu ra vào thư mục **Tải xuống (`Downloads`)** của Windows.
 
-### 📁 Xử Lý File (`FileToolsView`)
+#### Tab Xử lý file (`FileToolsView`)
 - **Chuyển Word ➔ PDF hàng loạt**:
   - Nhận nhiều tệp `.docx`, `.doc`, `.rtf`, `.odt` qua nút chọn tệp hoặc kéo thả trực tiếp tệp/thư mục vào Card.
   - Tự động chọn Engine sẵn có trên máy: ưu tiên **Microsoft Word (COM)**, tự fallback sang **LibreOffice (`soffice.exe --headless`)**.
@@ -50,9 +52,6 @@ Xem lộ trình tính năng dự kiến tại [ROADMAP.md](ROADMAP.md) • Quay 
   - Mặc định lưu tệp PDF đầu ra vào thư mục **Tải xuống (`Downloads`)** và tự đổi tên nếu bị trùng.
 
 ### 🖥️ Không Gian Làm Việc (`MainWindow`)
-- **Quản lý Tab & Kéo Thả**: Mở file text/script/nháp, kéo thả tệp trực tiếp vào ứng dụng để mở tab hoặc nạp vào Media / File.
+- **Quản lý Tab & Kéo Thả**: Xem văn bản và script ở chế độ chỉ đọc, kéo thả tệp trực tiếp vào ứng dụng để mở tab hoặc nạp vào Media / File.
 - **Terminal Log**: Ghi log trực tiếp theo thời gian thực, hỗ trợ thu gọn/mở rộng, sao chép và xuất log ra file.
 - **Menu Hệ Thống Nhanh**: Truy cập nhanh Task Manager, Device Manager, Services, Regedit, CMD/PowerShell ngoài.
-
-### Hỏi đáp (`DiagnosticsView`)
-- Mục Hỏi đáp giữ giao diện dạng chat. Ô nhập và nút gửi đang tắt.

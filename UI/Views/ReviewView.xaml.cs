@@ -1,7 +1,9 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using CMD_BOX_GUI.Core;
 using CMD_BOX_GUI.Services;
+using Microsoft.Data.Sqlite;
 
 namespace CMD_BOX_GUI.UI.Views
 {
@@ -27,7 +29,17 @@ namespace CMD_BOX_GUI.UI.Views
 
         public void RefreshData()
         {
-            var data = TelemetryDbService.GetDashboardData();
+            ReviewDashboardData data;
+            try
+            {
+                data = TelemetryDbService.GetDashboardData();
+            }
+            catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
+            {
+                TxtDbPath.Text = "Không thể đọc dữ liệu thống kê SQLite.";
+                Logger.Error($"[Review SQL] {TxtDbPath.Text} {ex.Message}");
+                return;
+            }
 
             TxtTotalUses.Text = data.TotalUses.ToString("N0");
             TxtTotalFreed.Text = SystemCore.FormatBytes(data.TotalBytesFreed);
@@ -57,9 +69,19 @@ namespace CMD_BOX_GUI.UI.Views
 
             if (confirm != MessageBoxResult.Yes) return;
 
-            TelemetryDbService.ClearAllStats();
-            RefreshData();
+            try
+            {
+                TelemetryDbService.ClearAllStats();
+            }
+            catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
+            {
+                TxtDbPath.Text = "Không thể đặt lại dữ liệu thống kê SQLite.";
+                Logger.Error($"[Review SQL] {TxtDbPath.Text} {ex.Message}");
+                return;
+            }
+
             Logger.Info("[Review SQL] Đã đặt lại toàn bộ dữ liệu thống kê.");
+            RefreshData();
         }
     }
 }

@@ -22,9 +22,7 @@ namespace CMD_BOX_GUI
     {
         private readonly OptimizerView _optimizerView = new();
         private readonly UtilitiesView _utilitiesView = new();
-        private readonly MediaView _mediaView = new();
-        private readonly FileToolsView _fileToolsView = new();
-        private readonly DiagnosticsView _diagnosticsView = new();
+        private readonly FileProcessingView _fileProcessingView = new();
         private readonly ReviewView _reviewView = new();
 
         private readonly ObservableCollection<WorkspaceTabItem> _openTabs = new();
@@ -66,7 +64,7 @@ namespace CMD_BOX_GUI
                 : "CMD BOX GUI khởi động (Standard User).");
         }
 
-        // ================= ĐIỀU HƯỚNG MODULE CHÍNH & TAB FILE NHÁP =================
+        // ================= ĐIỀU HƯỚNG MODULE CHÍNH & TAB TỆP =================
 
         private void SwitchToModule(string moduleId)
         {
@@ -80,9 +78,7 @@ namespace CMD_BOX_GUI
             MainContentHost.Content = moduleId switch
             {
                 "Utilities" => _utilitiesView,
-                "Media" => _mediaView,
-                "File" => _fileToolsView,
-                "Diagnostics" => _diagnosticsView,
+                "FileProcessing" => _fileProcessingView,
                 "Review" => _reviewView,
                 _ => _optimizerView
             };
@@ -124,21 +120,16 @@ namespace CMD_BOX_GUI
                         : (ext is ".bat" or ".cmd" or ".ps1") ? "⚡"
                         : "📄";
 
-            WorkspaceTabItem? tabRef = null;
             var fileView = new FileTabView(
                 fullPath,
                 onSendToMedia: path =>
                 {
-                    _mediaView.ImportExternalFiles(new[] { path });
-                    OpenOrActivateModuleTab("Media");
-                    Logger.Success($"🎬 Đã chuyển tệp [{Path.GetFileName(path)}] sang công cụ Xử Lý Media.");
-                },
-                onTitleChanged: newName =>
-                {
-                    if (tabRef != null) tabRef.Title = newName;
+                    OpenOrActivateModuleTab("FileProcessing");
+                    _fileProcessingView.ImportMedia(path);
+                    Logger.Success($"🎬 Đã chuyển tệp [{Path.GetFileName(path)}] sang tab Media.");
                 });
 
-            tabRef = new WorkspaceTabItem
+            var tabRef = new WorkspaceTabItem
             {
                 Id = tabId,
                 Icon = icon,
@@ -208,7 +199,7 @@ namespace CMD_BOX_GUI
         {
             if (TabStripBorder != null)
             {
-                // Thanh Tab Strip chỉ hiển thị khi có ít nhất 1 file/nháp được mở
+                // Thanh Tab Strip chỉ hiển thị khi có ít nhất 1 tệp được mở
                 TabStripBorder.Visibility = _openTabs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             }
         }
@@ -217,9 +208,7 @@ namespace CMD_BOX_GUI
         {
             if (NavOptimizer != null) NavOptimizer.IsChecked = string.Equals(activeId, "Optimizer", StringComparison.OrdinalIgnoreCase);
             if (NavUtilities != null) NavUtilities.IsChecked = string.Equals(activeId, "Utilities", StringComparison.OrdinalIgnoreCase);
-            if (NavMedia != null) NavMedia.IsChecked = string.Equals(activeId, "Media", StringComparison.OrdinalIgnoreCase);
-            if (NavFile != null) NavFile.IsChecked = string.Equals(activeId, "File", StringComparison.OrdinalIgnoreCase);
-            if (NavDiagnostics != null) NavDiagnostics.IsChecked = string.Equals(activeId, "Diagnostics", StringComparison.OrdinalIgnoreCase);
+            if (NavFileProcessing != null) NavFileProcessing.IsChecked = string.Equals(activeId, "FileProcessing", StringComparison.OrdinalIgnoreCase);
             if (NavReview != null) NavReview.IsChecked = string.Equals(activeId, "Review", StringComparison.OrdinalIgnoreCase);
         }
 
@@ -487,10 +476,10 @@ namespace CMD_BOX_GUI
             if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
             if (e.Data.GetData(DataFormats.FileDrop) is not string[] paths) return;
 
-            if (string.Equals(_currentModule, "File", StringComparison.OrdinalIgnoreCase) &&
+            if (MainContentHost.Content == _fileProcessingView && _fileProcessingView.IsFileToolsSelected &&
                 paths.Any(p => DocumentService.IsWordDocument(p) || Directory.Exists(p)))
             {
-                _fileToolsView.ImportExternalFiles(paths);
+                _fileProcessingView.DocumentTools.ImportExternalFiles(paths);
                 e.Handled = true;
                 return;
             }
@@ -503,8 +492,18 @@ namespace CMD_BOX_GUI
                 }
                 else if (Directory.Exists(path))
                 {
-                    var files = Directory.GetFiles(path).Take(10);
-                    foreach (var f in files) OpenFileInTab(f);
+                    string[] files;
+                    try
+                    {
+                        files = Directory.EnumerateFiles(path).Take(10).ToArray();
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        Logger.Warning($"Không thể đọc thư mục đã thả '{path}': {ex.Message}");
+                        continue;
+                    }
+
+                    foreach (var file in files) OpenFileInTab(file);
                 }
             }
             e.Handled = true;

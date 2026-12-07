@@ -2,22 +2,18 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
 using CMD_BOX_GUI.Core;
 using CMD_BOX_GUI.Services;
-using Microsoft.Win32;
 
 namespace CMD_BOX_GUI.UI.Views
 {
     public partial class FileTabView : UserControl
     {
-        private string? _filePath;
+        private readonly string _filePath;
         private readonly Action<string>? _onSendToMedia;
-        private readonly Action<string>? _onTitleChanged;
-        private bool _isTextMode = false;
 
         private static readonly HashSet<string> TextExtensions = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -34,12 +30,11 @@ namespace CMD_BOX_GUI.UI.Views
         /// <summary>
         /// Tạo Tab từ tệp thực tế được nhập (Import / Drag & Drop)
         /// </summary>
-        public FileTabView(string filePath, Action<string>? onSendToMedia = null, Action<string>? onTitleChanged = null)
+        public FileTabView(string filePath, Action<string>? onSendToMedia = null)
         {
             InitializeComponent();
             _filePath = filePath;
             _onSendToMedia = onSendToMedia;
-            _onTitleChanged = onTitleChanged;
 
             LoadFile(filePath);
         }
@@ -84,7 +79,7 @@ namespace CMD_BOX_GUI.UI.Views
                     TxtFileIcon.Text = "🖼️";
                     TxtFileMeta.Text = $"{ext.ToUpperInvariant()} • {bmp.PixelWidth}×{bmp.PixelHeight} • {SystemCore.FormatBytes(info.Length)}";
 
-                    PnlTextEditor.Visibility = Visibility.Collapsed;
+                    PnlTextPreview.Visibility = Visibility.Collapsed;
                     PnlImagePreview.Visibility = Visibility.Visible;
                     PnlBinaryInfo.Visibility = Visibility.Collapsed;
                     return;
@@ -101,19 +96,17 @@ namespace CMD_BOX_GUI.UI.Views
                 try
                 {
                     string content = File.ReadAllText(path);
-                    _isTextMode = true;
-                    TxtEditor.Text = content;
+                    TxtTextPreview.Text = content;
 
                     bool isScript = ext is ".bat" or ".cmd" or ".ps1";
                     TxtFileIcon.Text = isScript ? "⚡" : "📄";
                     int lines = content.Split('\n').Length;
                     TxtFileMeta.Text = $"{(string.IsNullOrEmpty(ext) ? "TEXT" : ext.ToUpperInvariant())} • {lines} dòng • {SystemCore.FormatBytes(info.Length)}";
 
-                    BtnSaveFile.Visibility = Visibility.Visible;
                     BtnCopyText.Visibility = Visibility.Visible;
                     if (isScript) BtnRunScript.Visibility = Visibility.Visible;
 
-                    PnlTextEditor.Visibility = Visibility.Visible;
+                    PnlTextPreview.Visibility = Visibility.Visible;
                     PnlImagePreview.Visibility = Visibility.Collapsed;
                     PnlBinaryInfo.Visibility = Visibility.Collapsed;
                     return;
@@ -131,7 +124,7 @@ namespace CMD_BOX_GUI.UI.Views
             TxtFileMeta.Text = $"{(string.IsNullOrEmpty(ext) ? "FILE" : ext.ToUpperInvariant())} • {SystemCore.FormatBytes(info.Length)}";
             TxtBinaryDesc.Text = $"Dung lượng: {SystemCore.FormatBytes(info.Length)}  |  Cập nhật: {info.LastWriteTime:dd/MM/yyyy HH:mm}\nĐường dẫn: {info.FullName}";
 
-            PnlTextEditor.Visibility = Visibility.Collapsed;
+            PnlTextPreview.Visibility = Visibility.Collapsed;
             PnlImagePreview.Visibility = Visibility.Collapsed;
             PnlBinaryInfo.Visibility = Visibility.Visible;
         }
@@ -155,46 +148,11 @@ namespace CMD_BOX_GUI.UI.Views
             }
         }
 
-        private void BtnSaveFile_Click(object sender, RoutedEventArgs e)
-        {
-            if (!_isTextMode) return;
-
-            if (string.IsNullOrWhiteSpace(_filePath))
-            {
-                var sfd = new SaveFileDialog
-                {
-                    Title = "Lưu tệp văn bản / kịch bản",
-                    FileName = TxtFileName.Text,
-                    Filter = "Text Files (*.txt)|*.txt|Batch Script (*.bat;*.cmd)|*.bat;*.cmd|PowerShell (*.ps1)|*.ps1|All Files (*.*)|*.*"
-                };
-
-                if (sfd.ShowDialog() != true) return;
-                _filePath = sfd.FileName;
-                BtnOpenExplorer.Visibility = Visibility.Visible;
-            }
-
-            try
-            {
-                File.WriteAllText(_filePath, TxtEditor.Text, new UTF8Encoding(false));
-                var info = new FileInfo(_filePath);
-                TxtFileName.Text = info.Name;
-                TxtFilePath.Text = info.FullName;
-                TxtFileMeta.Text = $"{info.Extension.ToUpperInvariant()} • {SystemCore.FormatBytes(info.Length)}";
-                _onTitleChanged?.Invoke(info.Name);
-                Logger.Success($"💾 Đã lưu tệp: {info.FullName}");
-            }
-            catch (Exception ex)
-            {
-                Logger.Error($"Lỗi khi lưu tệp: {ex.Message}");
-                MessageBox.Show($"Không thể lưu tệp:\n{ex.Message}", "Lỗi", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-        }
-
         private void BtnCopyText_Click(object sender, RoutedEventArgs e)
         {
             try
             {
-                Clipboard.SetDataObject(TxtEditor.Text ?? string.Empty, false);
+                Clipboard.SetDataObject(TxtTextPreview.Text ?? string.Empty, false);
                 Logger.Info($"📋 Đã sao chép nội dung tab [{TxtFileName.Text}] vào Clipboard.");
             }
             catch (Exception ex)
@@ -208,16 +166,6 @@ namespace CMD_BOX_GUI.UI.Views
             if (!string.IsNullOrWhiteSpace(_filePath) && File.Exists(_filePath))
             {
                 _onSendToMedia?.Invoke(_filePath);
-            }
-        }
-
-        public bool CanRunScript => !string.IsNullOrWhiteSpace(_filePath) && (_filePath.EndsWith(".bat", StringComparison.OrdinalIgnoreCase) || _filePath.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) || _filePath.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase));
-
-        public void ExecuteScriptDirectly()
-        {
-            if (CanRunScript)
-            {
-                BtnRunScript_Click(this, new RoutedEventArgs());
             }
         }
 
@@ -236,12 +184,6 @@ namespace CMD_BOX_GUI.UI.Views
             BtnRunScript.IsEnabled = false;
             try
             {
-                // Lưu nội dung hiện tại trước khi chạy nếu đã chỉnh sửa
-                if (_isTextMode)
-                {
-                    File.WriteAllText(_filePath, TxtEditor.Text, new UTF8Encoding(false));
-                }
-
                 string ext = Path.GetExtension(_filePath).ToLowerInvariant();
                 Logger.Info($"▶ Bắt đầu thực thi [{Path.GetFileName(_filePath)}]...");
 

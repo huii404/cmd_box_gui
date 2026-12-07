@@ -221,12 +221,12 @@ namespace CMD_BOX_GUI.Services
         }
 
         // ================= 16. EXTENDED DISK CLEANING: WINDOWS.OLD =================
-        public async Task<long> CleanWindowsOldAsync(IProgress<int>? progress = null)
+        public async Task<(long Freed, bool Succeeded)> CleanWindowsOldAsync(IProgress<int>? progress = null)
         {
             Logger.Info("[Optimizer] Đang quét và dọn sạch các thư mục nâng cấp Windows cũ (Windows.old)...");
             long initialFree = GetDriveFreeSpace();
 
-            await Task.Run(async () =>
+            bool succeeded = await Task.Run(async () =>
             {
                 progress?.Report(20);
                 string[] oldPaths = {
@@ -235,13 +235,19 @@ namespace CMD_BOX_GUI.Services
                     @"C:\$Windows.~WS"
                 };
 
+                bool removedAll = true;
                 for (int i = 0; i < oldPaths.Length; i++)
                 {
                     string path = oldPaths[i];
                     if (Directory.Exists(path))
                     {
                         Logger.Info($"[Optimizer] Đang xóa thư mục: {path}...");
-                        await ProcessRunner.RunProcessAsync("cmd.exe", $"/c takeown /F \"{path}\" /A /R /D Y >nul 2>&1 & icacls \"{path}\" /grant *S-1-5-32-544:F /T /C /Q >nul 2>&1 & rd /s /q \"{path}\" >nul 2>&1", runAsAdmin: true);
+                        int exitCode = await ProcessRunner.RunProcessAsync("cmd.exe", $"/c takeown /F \"{path}\" /A /R /D Y >nul 2>&1 & icacls \"{path}\" /grant *S-1-5-32-544:F /T /C /Q >nul 2>&1 & rd /s /q \"{path}\" >nul 2>&1", runAsAdmin: true);
+                        if (exitCode != 0 || Directory.Exists(path))
+                        {
+                            removedAll = false;
+                            Logger.Warning($"[Optimizer] Không thể xóa hoàn toàn {path} (mã thoát: {exitCode}).");
+                        }
                     }
                     progress?.Report(20 + (int)((i + 1) * 60.0 / oldPaths.Length));
                 }
@@ -253,11 +259,13 @@ namespace CMD_BOX_GUI.Services
                 catch { }
 
                 progress?.Report(100);
+                return removedAll;
             });
 
             long freed = Math.Max(0, GetDriveFreeSpace() - initialFree);
-            Logger.Success($"[Optimizer] Đã dọn dẹp Windows.old và tệp nâng cấp cũ! Dung lượng giải phóng: {SystemCore.FormatBytes(freed)}");
-            return freed;
+            if (succeeded)
+                Logger.Success($"[Optimizer] Đã dọn dẹp Windows.old và tệp nâng cấp cũ! Dung lượng giải phóng: {SystemCore.FormatBytes(freed)}");
+            return (freed, succeeded);
         }
 
         private static void WipeDirectory(string path)
@@ -383,11 +391,6 @@ namespace CMD_BOX_GUI.Services
             }
             if (commands.Count == 0) return 0;
             return await SystemCore.RunBatchScriptAsync(commands, "batch_apply_services");
-        }
-
-        public async Task<int> DisableServicesBatchAsync(IEnumerable<string> serviceNames)
-        {
-            return await ApplyServicesStartupBatchAsync(serviceNames.Select(s => (s, Models.ServiceStartupMode.Disabled)));
         }
 
         public async Task<Models.JunkScanSummary> ScanJunkSizesAsync()

@@ -123,12 +123,39 @@ namespace CMD_BOX_GUI.Services
             var status = await GetEngineStatusAsync();
 
             if (status.IsWordAvailable)
-                return await ConvertWithWordComAsync(inputPath, outputPdfPath, cancellationToken);
+            {
+                string tempPdf = Path.Combine(outDir ?? string.Empty, $".{Guid.NewGuid():N}.pdf");
+                try
+                {
+                    bool converted = await ConvertWithWordComAsync(inputPath, tempPdf, cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (converted)
+                    {
+                        File.Move(tempPdf, outputPdfPath, overwrite: true);
+                        Logger.Success($"[File] [Word] Đã xuất PDF: {Path.GetFileName(outputPdfPath)}");
+                        return true;
+                    }
+                }
+                finally
+                {
+                    try { File.Delete(tempPdf); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        Logger.Warning($"[File] Không thể xóa PDF tạm: {ex.Message}");
+                    }
+                }
+
+                if (status.IsLibreOfficeAvailable)
+                    Logger.Warning("[File] Word chuyển đổi thất bại. Đang thử LibreOffice.");
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (status.IsLibreOfficeAvailable)
                 return await ConvertWithLibreOfficeAsync(status.LibreOfficePath, inputPath, outputPdfPath, cancellationToken);
 
-            Logger.Error("[File] Không tìm thấy Microsoft Word hoặc LibreOffice (soffice.exe) trên máy.");
+            if (!status.HasAnyEngine)
+                Logger.Error("[File] Không tìm thấy Microsoft Word hoặc LibreOffice (soffice.exe) trên máy.");
             return false;
         }
 
@@ -144,6 +171,7 @@ namespace CMD_BOX_GUI.Services
                 object? wordApp = null;
                 object? documents = null;
                 object? doc = null;
+                bool converted = false;
 
                 try
                 {
@@ -153,7 +181,6 @@ namespace CMD_BOX_GUI.Services
                     if (wordType == null)
                     {
                         Logger.Error("[File] Không thể khởi tạo Microsoft Word COM.");
-                        tcs.TrySetResult(false);
                         return;
                     }
 
@@ -161,7 +188,6 @@ namespace CMD_BOX_GUI.Services
                     if (wordApp == null)
                     {
                         Logger.Error("[File] Khởi tạo Word.Application thất bại.");
-                        tcs.TrySetResult(false);
                         return;
                     }
 
@@ -172,7 +198,6 @@ namespace CMD_BOX_GUI.Services
                     documents = wordType.InvokeMember("Documents", BindingFlags.GetProperty, null, wordApp, null);
                     if (documents == null)
                     {
-                        tcs.TrySetResult(false);
                         return;
                     }
 
@@ -193,7 +218,6 @@ namespace CMD_BOX_GUI.Services
                     if (doc == null)
                     {
                         Logger.Error($"[File] Word không thể mở tệp: {Path.GetFileName(inputPath)}");
-                        tcs.TrySetResult(false);
                         return;
                     }
 
@@ -211,30 +235,26 @@ namespace CMD_BOX_GUI.Services
                             17
                         });
 
-                    bool ok = File.Exists(outputPdfPath);
-                    if (ok)
-                    {
-                        Logger.Success($"[File] [Word] Đã xuất PDF: {Path.GetFileName(outputPdfPath)}");
-                    }
-                    else
-                    {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    converted = File.Exists(outputPdfPath) && new FileInfo(outputPdfPath).Length > 0;
+                    if (!converted)
                         Logger.Error($"[File] [Word] Xuất PDF thất bại: {Path.GetFileName(inputPath)}");
-                    }
-                    tcs.TrySetResult(ok);
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    tcs.TrySetCanceled(cancellationToken);
                 }
                 catch (Exception ex)
                 {
                     Exception inner = ex is TargetInvocationException tie && tie.InnerException != null ? tie.InnerException : ex;
                     Logger.Error($"[File] [Word] Lỗi chuyển đổi {Path.GetFileName(inputPath)}: {inner.Message}");
-                    tcs.TrySetResult(false);
                 }
                 finally
                 {
                     SafeCloseWord(doc, wordApp, documents);
+                    if (cancellationToken.IsCancellationRequested)
+                        tcs.TrySetCanceled(cancellationToken);
+                    else
+                        tcs.TrySetResult(converted);
                 }
             });
 
@@ -328,6 +348,7 @@ namespace CMD_BOX_GUI.Services
                     return false;
                 }
 
+                cancellationToken.ThrowIfCancellationRequested();
                 File.Move(expectedTempPdf, outputPdfPath, overwrite: true);
                 Logger.Success($"[File] [LibreOffice] Đã xuất PDF: {Path.GetFileName(outputPdfPath)}");
                 return true;

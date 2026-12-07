@@ -79,13 +79,6 @@ namespace CMD_BOX_GUI.Services
             return Path.GetExtension(inputPath);
         }
 
-        public static List<string> GetAvailableExtensions(string path)
-        {
-            if (IsImageFile(path)) return new List<string>(DefaultImageExtensions);
-            if (IsVideoFile(path)) return new List<string>(DefaultVideoExtensions);
-            return new List<string> { Path.GetExtension(path).ToLowerInvariant() };
-        }
-
         public void SetManualFfmpegPath(string path)
         {
             if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
@@ -265,12 +258,38 @@ namespace CMD_BOX_GUI.Services
                     int strictAudioKbps = Math.Min(96, Math.Max(48, (int)(strictTotalKbps * 0.12)));
                     int strictVideoKbps = Math.Max(120, strictTotalKbps - strictAudioKbps);
 
-                    string pass2Args = $"-y -i \"{inputPath}\" -map_metadata 0 -vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2\" -c:v libx264 -profile:v high -b:v {strictVideoKbps}k -maxrate {strictVideoKbps}k -bufsize {strictVideoKbps * 2}k -preset slow -tune film -pix_fmt yuv420p -movflags +faststart+use_metadata_tags -c:a aac -b:a {strictAudioKbps}k \"{outputPath}\"";
-                    int code2 = await ProcessRunner.RunProcessAsync(ffmpeg, pass2Args, cancellationToken: cancellationToken);
-
-                    if (code2 == 0 && File.Exists(outputPath))
+                    string retryPath = Path.Combine(
+                        Path.GetDirectoryName(outputPath) ?? string.Empty,
+                        $".{Guid.NewGuid():N}{Path.GetExtension(outputPath)}");
+                    try
                     {
-                        newSize = new FileInfo(outputPath).Length;
+                        string pass2Args = $"-y -i \"{inputPath}\" -map_metadata 0 -vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2\" -c:v libx264 -profile:v high -b:v {strictVideoKbps}k -maxrate {strictVideoKbps}k -bufsize {strictVideoKbps * 2}k -preset slow -tune film -pix_fmt yuv420p -movflags +faststart+use_metadata_tags -c:a aac -b:a {strictAudioKbps}k \"{retryPath}\"";
+                        int retryCode = await ProcessRunner.RunProcessAsync(ffmpeg, pass2Args, cancellationToken: cancellationToken);
+                        cancellationToken.ThrowIfCancellationRequested();
+
+                        if (retryCode == 0 && File.Exists(retryPath))
+                        {
+                            long retrySize = new FileInfo(retryPath).Length;
+                            if (retrySize > 0 && retrySize < newSize)
+                            {
+                                File.Move(retryPath, outputPath, overwrite: true);
+                                newSize = retrySize;
+                            }
+                        }
+                        else
+                        {
+                            Logger.Warning("[FFmpeg] Nén lại thất bại. Giữ bản nén đầu tiên.");
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        Logger.Warning($"[FFmpeg] Không thể lưu bản nén lại: {ex.Message}. Giữ bản nén đầu tiên.");
+                    }
+                    finally
+                    {
+                        try { File.Delete(retryPath); }
+                        catch (IOException ex) { Logger.Warning($"[FFmpeg] Không thể xóa tệp nén tạm: {ex.Message}"); }
+                        catch (UnauthorizedAccessException ex) { Logger.Warning($"[FFmpeg] Không thể xóa tệp nén tạm: {ex.Message}"); }
                     }
                 }
 
@@ -525,63 +544,6 @@ namespace CMD_BOX_GUI.Services
             return false;
         }
 
-        public async Task<bool> MuteVideoAsync(string inputPath, string outputPath, CancellationToken cancellationToken = default)
-        {
-            if (IsImageFile(inputPath)) return false;
-
-            string ffmpeg = FindFFmpegPath();
-            Logger.Info($"[FFmpeg] Tắt tiếng Video [{Path.GetFileName(inputPath)}] (0.1s Stream copy)...");
-
-            string args = $"-y -i \"{inputPath}\" -map_metadata 0 -c:v copy -an \"{outputPath}\"";
-            int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
-
-            if (code == 0 && File.Exists(outputPath))
-            {
-                long oldSize = new FileInfo(inputPath).Length;
-                long newSize = new FileInfo(outputPath).Length;
-                Logger.Success($"[FFmpeg] Tắt tiếng Video thành công: {Path.GetFileName(outputPath)} ({SystemCore.FormatBytes(oldSize)} ➔ {SystemCore.FormatBytes(newSize)})");
-                return true;
-            }
-
-            Logger.Error($"[FFmpeg] Tắt tiếng Video thất bại cho {Path.GetFileName(inputPath)}");
-            return false;
-        }
-
-        public async Task<bool> ConvertToGifAsync(
-            string inputPath, 
-            string outputPath, 
-            double startTimeSec = 0, 
-            double durationSec = 5, 
-            int scaleWidth = 480, 
-            int fps = 12, 
-            CancellationToken cancellationToken = default)
-        {
-            string ffmpeg = FindFFmpegPath();
-            string trimArgs = "";
-            if (startTimeSec > 0) trimArgs += $"-ss {startTimeSec} ";
-            if (durationSec > 0) trimArgs += $"-t {durationSec} ";
-
-            string scaleFilter = scaleWidth > 0 ? $",scale={scaleWidth}:-1:flags=lanczos" : "";
-            string filter = $"fps={fps}{scaleFilter},split[s0][s1];[s0]palettegen=max_colors=256:reserve_transparent=0[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3";
-
-            string durationLog = durationSec > 0 ? $"{durationSec}s" : "toàn bộ";
-            Logger.Info($"[FFmpeg] Tạo GIF [{Path.GetFileName(inputPath)}] ({durationLog}, {scaleWidth}p, {fps} FPS)...");
-
-            string args = $"-y {trimArgs}-i \"{inputPath}\" -vf \"{filter}\" \"{outputPath}\"";
-            int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
-
-            if (code == 0 && File.Exists(outputPath))
-            {
-                long oldSize = new FileInfo(inputPath).Length;
-                long newSize = new FileInfo(outputPath).Length;
-                Logger.Success($"[FFmpeg] Tạo ảnh GIF thành công: {Path.GetFileName(outputPath)} ({SystemCore.FormatBytes(oldSize)} ➔ {SystemCore.FormatBytes(newSize)})");
-                return true;
-            }
-
-            Logger.Error($"[FFmpeg] Tạo ảnh GIF thất bại cho {Path.GetFileName(inputPath)}");
-            return false;
-        }
-
         public async Task<bool> TrimVideoAsync(
             string inputPath, 
             string outputPath, 
@@ -592,10 +554,11 @@ namespace CMD_BOX_GUI.Services
             if (IsImageFile(inputPath)) return false;
 
             string ffmpeg = FindFFmpegPath();
-            string durArg = durationSec > 0 ? $"-t {durationSec}" : "";
+            string startArg = startTimeSec.ToString(CultureInfo.InvariantCulture);
+            string durArg = durationSec > 0 ? FormattableString.Invariant($"-t {durationSec}") : "";
             Logger.Info($"[FFmpeg] Cắt Video [{Path.GetFileName(inputPath)}] từ {startTimeSec}s ({durationSec}s) qua Stream Copy 0.1s...");
 
-            string args = $"-y -ss {startTimeSec} -i \"{inputPath}\" {durArg} -map_metadata 0 -c copy \"{outputPath}\"";
+            string args = $"-y -ss {startArg} -i \"{inputPath}\" {durArg} -map_metadata 0 -c copy \"{outputPath}\"";
             int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
 
             if (code == 0 && File.Exists(outputPath))
@@ -607,33 +570,6 @@ namespace CMD_BOX_GUI.Services
             }
 
             Logger.Error($"[FFmpeg] Cắt Video thất bại cho {Path.GetFileName(inputPath)}");
-            return false;
-        }
-
-        public async Task<bool> ExtractFrameAsync(
-            string inputPath, 
-            string outputPath, 
-            double timeSec = 0, 
-            CancellationToken cancellationToken = default)
-        {
-            if (IsImageFile(inputPath)) return false;
-
-            string ffmpeg = FindFFmpegPath();
-            string timeArg = Math.Max(0, timeSec).ToString("0.###", CultureInfo.InvariantCulture);
-            string extLabel = Path.GetExtension(outputPath).TrimStart('.').ToUpperInvariant();
-            Logger.Info($"[FFmpeg] Trích xuất ảnh tại {timeArg}s từ [{Path.GetFileName(inputPath)}] ra {extLabel}...");
-
-            string args = $"-y -ss {timeArg} -i \"{inputPath}\" -frames:v 1 -update 1 -q:v 2 \"{outputPath}\"";
-            int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
-
-            if (code == 0 && File.Exists(outputPath))
-            {
-                long newSize = new FileInfo(outputPath).Length;
-                Logger.Success($"[FFmpeg] Trích xuất frame thành công: {Path.GetFileName(outputPath)} ({SystemCore.FormatBytes(newSize)})");
-                return true;
-            }
-
-            Logger.Error($"[FFmpeg] Trích xuất frame thất bại cho {Path.GetFileName(inputPath)}");
             return false;
         }
 
@@ -667,7 +603,7 @@ namespace CMD_BOX_GUI.Services
             int success = 0;
             for (int i = 0; i < frameCount; i++)
             {
-                if (cancellationToken.IsCancellationRequested) break;
+                cancellationToken.ThrowIfCancellationRequested();
 
                 double ts = durationSec > 0
                     ? (durationSec / (frameCount + 1)) * (i + 1)
@@ -685,6 +621,7 @@ namespace CMD_BOX_GUI.Services
                 }
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             if (success > 0)
             {
                 Logger.Success($"[FFmpeg] Đã cắt thành công {success}/{frameCount} ảnh vào thư mục [{Path.GetFileName(framesDir)}].");

@@ -76,16 +76,8 @@ namespace CMD_BOX_GUI.UI.Views
         }
 
         // =========================================================================
-        // 2. CHUYỂN TAB, CHỌN CARD & NẠP TỆP
+        // 2. CHỌN CARD & NẠP TỆP
         // =========================================================================
-
-        private void TabFile_Click(object sender, RoutedEventArgs e)
-        {
-            if (PnlTabDocuments == null || PnlTabConfig == null) return;
-
-            PnlTabDocuments.Visibility = TabDocuments.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-            PnlTabConfig.Visibility = TabConfig.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        }
 
         private void Card_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
@@ -157,8 +149,6 @@ namespace CMD_BOX_GUI.UI.Views
             if (docs.Length > 0 && _cards.TryGetValue("word_to_pdf", out var wordCard))
             {
                 AddFilesToCard(wordCard, docs);
-                TabDocuments.IsChecked = true;
-                TabFile_Click(TabDocuments, new RoutedEventArgs());
                 SetActiveCard("word_to_pdf");
             }
         }
@@ -258,18 +248,6 @@ namespace CMD_BOX_GUI.UI.Views
         {
             if (_isRunning) return;
 
-            var engineStatus = await _documentService.GetEngineStatusAsync();
-
-            if (!engineStatus.HasAnyEngine)
-            {
-                MessageBox.Show(
-                    "Chưa tìm thấy Microsoft Word hoặc LibreOffice (soffice.exe) trên máy!\nVui lòng cài đặt hoặc vào tab 'Cấu Hình' để chỉ định đường dẫn soffice.exe.",
-                    "Thiếu Engine Chuyển Đổi",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-                return;
-            }
-
             int totalFiles = cardsToRun.Sum(c => c.Files.Count);
             if (totalFiles == 0) return;
 
@@ -287,6 +265,19 @@ namespace CMD_BOX_GUI.UI.Views
 
             try
             {
+                var engineStatus = await _documentService.GetEngineStatusAsync();
+                _cts.Token.ThrowIfCancellationRequested();
+
+                if (!engineStatus.HasAnyEngine)
+                {
+                    MessageBox.Show(
+                        "Chưa tìm thấy Microsoft Word hoặc LibreOffice. Trong tab Xử lý file, cuộn đến Cấu hình tài liệu để chọn soffice.exe nếu đã cài LibreOffice.",
+                        "Thiếu Engine Chuyển Đổi",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
+
                 foreach (var card in cardsToRun)
                 {
                     foreach (var inputPath in card.Files.ToList())

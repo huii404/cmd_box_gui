@@ -2,7 +2,7 @@
 
 Bộ công cụ tối ưu hệ thống Windows, tiện ích tự động hóa và xử lý đa phương tiện hiệu năng cao trên nền tảng WPF (.NET 10).
 
-Xem [danh sách tính năng](docs/FEATURES.md), [lộ trình 40 tính năng](docs/ROADMAP.md), [bản đồ mã nguồn & kiểm tra](docs/DEVELOPMENT.md), [quy chuẩn UX/UI](docs/UI_UX_GUIDELINES.md) và [quy tắc nâng cấp & commit](docs/RELEASE_RULES.md).
+Xem [danh sách tính năng](docs/FEATURES.md), [bản đồ mã nguồn & kiểm tra](docs/DEVELOPMENT.md), [quy chuẩn UX/UI](docs/UI_UX_GUIDELINES.md) và [quy tắc nâng cấp & commit](docs/RELEASE_RULES.md).
 
 ---
 
@@ -20,10 +20,9 @@ Xem [danh sách tính năng](docs/FEATURES.md), [lộ trình 40 tính năng](doc
 | :--- | :--- |
 | **🧹 System Optimizer** | Dọn rác đa tầng (Quick Clean, Deep Clean PRO, `Windows.old`, Dev/Browser Cache) & quản lý dịch vụ nền Windows. |
 | **⚡ Tiện Ích & Tự Động** | Auto Clicker theo tọa độ, Spam Text / Auto Paste dòng, và xuất/mở báo cáo pin Laptop (`powercfg`). |
-| **🎬 Xử Lý Media** | Nén dung lượng, đổi định dạng, làm nét, xóa metadata, tạo khung EXIF ảnh, tách âm thanh & cắt video nhanh. |
-| **📁 Xử Lý File** | Chuyển đổi hàng loạt tệp Word (`.docx`, `.doc`, `.rtf`, `.odt`) sang PDF tự động qua Microsoft Word hoặc LibreOffice. |
+| **📁 Xử lý tệp** | Tab **Media** hỗ trợ nén, đổi định dạng, làm nét, xóa metadata, tạo khung EXIF, tách âm thanh và cắt video. Tab **Xử lý file** chuyển đổi hàng loạt tệp Word (`.docx`, `.doc`, `.rtf`, `.odt`) sang PDF qua Microsoft Word hoặc LibreOffice. |
 
-Chi tiết tính năng hiện có nằm trong [FEATURES.md](docs/FEATURES.md) và kế hoạch phát triển nằm trong [ROADMAP.md](docs/ROADMAP.md).
+Chi tiết tính năng hiện có nằm trong [FEATURES.md](docs/FEATURES.md).
 
 ---
 
@@ -47,7 +46,7 @@ CMD_BOX_GUI/
 
 - **Hệ điều hành**: Windows 10 / Windows 11 (x64).
 - **Môi trường phát triển**: .NET SDK 10.0 trở lên, Visual Studio 2022+ / VS Code.
-- **Công cụ phụ trợ**: `ffmpeg.exe` (cho Xử Lý Media), Microsoft Word hoặc LibreOffice `soffice.exe` (cho chuyển đổi Word ➔ PDF trong Xử Lý File).
+- **Công cụ phụ trợ**: `ffmpeg.exe` cho tab Media, Microsoft Word hoặc LibreOffice `soffice.exe` cho chuyển đổi Word ➔ PDF trong tab Xử lý file.
 
 ```bash
 # Biên dịch Debug

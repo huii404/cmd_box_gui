@@ -12,37 +12,15 @@
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
             <Setter Property="CornerRadius" Value="8"/>
             <Setter Property="Margin" Value="0,0,0,10"/>
-            <Setter Property="Padding" Value="10"/>
+            <Setter Property="Padding" Value="0"/>
         </Style>
 
-        <Style x:Key="CleanupBlockButton" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource BgInput}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Padding" Value="14,10"/>
-            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgCardHover}"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentCyan}"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.55"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+        <Style x:Key="CleanupActionButton" TargetType="Button" BasedOn="{StaticResource SingleCardButton}">
+            <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.55"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
     </UserControl.Resources>
     <Grid Margin="16">
@@ -55,14 +33,25 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- ================= 0. TOP SUB-TABS (ĐƯA HẲN LÊN ĐỈNH) ================= -->
-        <!-- tab | tab2 | tab3 | tab4 -->
-        <Border Grid.Row="0" Margin="0,0,0,12">
-            <WrapPanel>
-                <RadioButton x:Name="TabOptGeneral" Content="⚡ Dọn Dẹp &amp; Tinh Chỉnh" Style="{StaticResource SubTabButton}" IsChecked="True" Click="TabOpt_Click" Margin="0,0,6,4"/>
-                <RadioButton x:Name="TabOptServices" Content="🛡️ Dịch Vụ Rác (Services)" Style="{StaticResource SubTabButton}" Click="TabOpt_Click" Margin="0,0,6,4"/>
+        <DockPanel Grid.Row="0" Margin="0,0,0,12">
+            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <Button x:Name="BtnScanJunkSizes" Content="🔍 Quét dung lượng" Style="{StaticResource SecondaryButton}"
+                        Visibility="{Binding Visibility, ElementName=PnlOptGeneral}"
+                        Click="BtnScanJunkSizes_Click" ToolTip="Quét lại dung lượng rác theo từng mục"/>
+                <StackPanel Orientation="Horizontal" Visibility="{Binding Visibility, ElementName=PnlOptServices}">
+                    <Button x:Name="BtnRefreshServices" Content="🔄 Quét lại" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0"
+                            Click="BtnRefreshServices_Click" ToolTip="Đọc lại trạng thái dịch vụ"/>
+                    <Button x:Name="BtnDisableAllSelectedServices" Content="Áp dụng toàn bộ" Style="{StaticResource PrimaryButton}"
+                            Click="BtnDisableAllSelectedServices_Click" ToolTip="Áp dụng chế độ đã đặt cho danh sách dịch vụ"/>
+                </StackPanel>
             </WrapPanel>
-        </Border>
+            <WrapPanel>
+                <RadioButton x:Name="TabOptGeneral" Content="🧹 Dọn dẹp" Style="{StaticResource SubTabButton}"
+                             IsChecked="True" Click="TabOpt_Click" Margin="0,0,6,4"/>
+                <RadioButton x:Name="TabOptServices" Content="🛡️ Dịch vụ Windows" Style="{StaticResource SubTabButton}"
+                             Click="TabOpt_Click" Margin="0,0,6,4"/>
+            </WrapPanel>
+        </DockPanel>
 
         <!-- ================= 1. MAIN TAB CONTENT ================= -->
         <Grid Grid.Row="1">
@@ -70,25 +59,14 @@
             <!-- UI 1: DỌN DẸP RÁC Ổ ĐĨA & BỘ NHỚ ĐỆM -->
             <ScrollViewer x:Name="PnlOptGeneral" VerticalScrollBarVisibility="Auto" Visibility="Visible">
                 <StackPanel Margin="0,0,6,6">
-                    <!-- Thanh tiêu đề & Quét lại dung lượng rác -->
-                    <DockPanel Margin="0,0,0,12" LastChildFill="False">
-                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
-                            <TextBlock Text="🗑️" FontSize="14" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBlock Text="DỌN DẸP Ổ ĐĨA &amp; BỘ NHỚ ĐỆM (DISK CLEANUP)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource AccentCyan}" VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <Button x:Name="BtnScanJunkSizes" Content="🔍 Quét Dung Lượng Rác" Style="{StaticResource SecondaryButton}" DockPanel.Dock="Right" Padding="12,6" FontSize="11" Click="BtnScanJunkSizes_Click" ToolTip="Quét lại dung lượng rác thực tế ở từng phân mục"/>
-                    </DockPanel>
-
                     <!-- Khối 1: Quick Clean -->
                     <Border Style="{StaticResource CleanupFeatureCard}">
-                        <Button x:Name="BtnCleanQuick" Style="{StaticResource CleanupBlockButton}" Click="BtnCleanQuick_Click" ToolTip="Dọn nhanh %temp%, C:\Windows\Temp, WER, DirectX Shader Cache, Flush DNS &amp; Thùng rác.">
+                        <Button x:Name="BtnCleanQuick" Style="{StaticResource CleanupActionButton}" Click="BtnCleanQuick_Click" ToolTip="Dọn nhanh %temp%, C:\Windows\Temp, WER, DirectX Shader Cache, Flush DNS &amp; Thùng rác.">
                             <DockPanel>
-                                <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="10,4" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
-                                    <TextBlock x:Name="TxtSizeQuick" Text="..." FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentCyan}"/>
-                                </Border>
+                                <TextBlock x:Name="TxtSizeQuick" Text="..." FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="⚡ Quick Clean" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                    <TextBlock Text="Dọn nhanh %temp%, Windows Temp, WER, DirectX Shader Cache, Flush DNS &amp; Thùng rác" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="Dọn tệp tạm, bộ nhớ đệm và Thùng rác" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
                             </DockPanel>
                         </Button>
@@ -96,14 +74,12 @@
 
                     <!-- Khối 2: Deep Clean PRO -->
                     <Border Style="{StaticResource CleanupFeatureCard}">
-                        <Button x:Name="BtnCleanPro" Style="{StaticResource CleanupBlockButton}" Click="BtnCleanPro_Click" ToolTip="Quét sâu đa tầng: Prefetch, WinSxS, Delivery Optimization, Shader GPU, Event Logs &amp; 20+ vị trí ngầm.">
+                        <Button x:Name="BtnCleanPro" Style="{StaticResource CleanupActionButton}" Click="BtnCleanPro_Click" ToolTip="Dọn sâu bộ nhớ đệm và nhật ký Windows.">
                             <DockPanel>
-                                <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="10,4" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
-                                    <TextBlock x:Name="TxtSizePro" Text="..." FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentCyan}"/>
-                                </Border>
+                                <TextBlock x:Name="TxtSizePro" Text="..." FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="🔥 Deep Clean PRO" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                    <TextBlock Text="Quét sâu đa tầng: Prefetch, WinSxS, Delivery Optimization, Shader GPU, Event Logs &amp; 20+ vị trí ngầm" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="Dọn sâu bộ nhớ đệm và nhật ký Windows" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
                             </DockPanel>
                         </Button>
@@ -111,14 +87,12 @@
 
                     <!-- Khối 3: Xóa Windows.old -->
                     <Border Style="{StaticResource CleanupFeatureCard}">
-                        <Button x:Name="BtnCleanWindowsOld" Style="{StaticResource CleanupBlockButton}" Click="BtnCleanWindowsOld_Click" ToolTip="Xóa các thư mục Windows.old, $Windows.~BT sau khi nâng cấp Windows (giải phóng 15-40GB+).">
+                        <Button x:Name="BtnCleanWindowsOld" Style="{StaticResource CleanupActionButton}" Click="BtnCleanWindowsOld_Click" ToolTip="Xóa các thư mục Windows.old, $Windows.~BT sau khi nâng cấp Windows (giải phóng 15-40GB+).">
                             <DockPanel>
-                                <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="10,4" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
-                                    <TextBlock x:Name="TxtSizeWindowsOld" Text="..." FontSize="11" FontWeight="SemiBold" Foreground="#F87171"/>
-                                </Border>
+                                <TextBlock x:Name="TxtSizeWindowsOld" Text="..." FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentDanger}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="⚠️ Xóa Windows.old" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                    <TextBlock Text="Xóa các thư mục Windows.old, $Windows.~BT sau khi nâng cấp Windows (giải phóng 15–40GB+)" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="Xóa tệp còn lại sau khi nâng cấp Windows" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
                             </DockPanel>
                         </Button>
@@ -126,11 +100,9 @@
 
                     <!-- Khối 4: Dọn Dev Cache -->
                     <Border Style="{StaticResource CleanupFeatureCard}">
-                        <Button x:Name="BtnCleanDev" Style="{StaticResource CleanupBlockButton}" Click="BtnCleanDev_Click" ToolTip="Xóa cache của NPM, Yarn, Pip, NuGet, Gradle, Cargo &amp; Composer.">
+                        <Button x:Name="BtnCleanDev" Style="{StaticResource CleanupActionButton}" Click="BtnCleanDev_Click" ToolTip="Xóa cache của NPM, Yarn, Pip, NuGet, Gradle, Cargo &amp; Composer.">
                             <DockPanel>
-                                <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="10,4" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
-                                    <TextBlock x:Name="TxtSizeDev" Text="..." FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
-                                </Border>
+                                <TextBlock x:Name="TxtSizeDev" Text="..." FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="💻 Dọn Dev Cache" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
                                     <TextBlock Text="Xóa cache của NPM, Yarn, Pip, NuGet, Gradle, Cargo &amp; Composer" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
@@ -141,14 +113,12 @@
 
                     <!-- Khối 5: Dọn Cache Trình Duyệt -->
                     <Border Style="{StaticResource CleanupFeatureCard}">
-                        <Button x:Name="BtnCleanBrowser" Style="{StaticResource CleanupBlockButton}" Click="BtnCleanBrowser_Click" ToolTip="Xóa bộ nhớ đệm của 8 trình duyệt (Chrome, Edge, Brave, CocCoc, Firefox, Opera, Vivaldi, Arc).">
+                        <Button x:Name="BtnCleanBrowser" Style="{StaticResource CleanupActionButton}" Click="BtnCleanBrowser_Click" ToolTip="Dọn bộ nhớ đệm của 8 trình duyệt.">
                             <DockPanel>
-                                <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="10,4" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
-                                    <TextBlock x:Name="TxtSizeBrowser" Text="..." FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
-                                </Border>
+                                <TextBlock x:Name="TxtSizeBrowser" Text="..." FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="🌐 Dọn Cache Trình Duyệt" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                    <TextBlock Text="Xóa bộ nhớ đệm của 8 trình duyệt (Chrome, Edge, Brave, CocCoc, Firefox, Opera, Vivaldi, Arc)" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="Dọn bộ nhớ đệm của 8 trình duyệt" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
                             </DockPanel>
                         </Button>
@@ -167,33 +137,14 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
 
-                        <!-- Header & Toolbar -->
-                        <Grid Grid.Row="0" Margin="0,0,0,10">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-
-                            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
-                                <TextBlock Text="🛡️" FontSize="13" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <TextBlock Text="DANH SÁCH DỊCH VỤ TIÊU HAO RAM, CPU &amp; DISK NGẦM" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource AccentCyan}" VerticalAlignment="Center"/>
-                            </StackPanel>
-
-                            <DockPanel Grid.Row="1" LastChildFill="False">
-                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
-                                    <ComboBox x:Name="CmbServicesRiskFilter" Width="175" Padding="6,3" FontSize="11" Margin="0,0,8,0" SelectionChanged="CmbServicesRiskFilter_SelectionChanged">
-                                        <ComboBoxItem Content="Tất Cả Mức Độ" IsSelected="True"/>
-                                        <ComboBoxItem Content="🟢 An Toàn"/>
-                                        <ComboBoxItem Content="🔴 Cân Nhắc / Hệ Thống"/>
-                                    </ComboBox>
-                                </StackPanel>
-
-                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                                    <Button Content="🔄 Quét Lại" Style="{StaticResource SecondaryButton}" Padding="9,4" FontSize="10.5" Margin="0,0,6,0" Click="BtnRefreshServices_Click" ToolTip="Đọc lại trạng thái hiện tại của các dịch vụ"/>
-                                    <Button x:Name="BtnDisableAllSelectedServices" Content="🚀 Áp Dụng Toàn Bộ" Style="{StaticResource PrimaryButton}" Padding="11,5" FontSize="11" Click="BtnDisableAllSelectedServices_Click" ToolTip="Áp dụng trạng thái mục tiêu đã chọn cho toàn bộ danh sách dịch vụ trong 1 lần chạy"/>
-                                </StackPanel>
-                            </DockPanel>
-                        </Grid>
+                        <ComboBox x:Name="CmbServicesRiskFilter" Grid.Row="0" HorizontalAlignment="Left" Width="175"
+                                  Style="{StaticResource FlatComboBox}" Margin="0,0,0,10"
+                                  AutomationProperties.Name="Lọc theo mức độ rủi ro"
+                                  SelectionChanged="CmbServicesRiskFilter_SelectionChanged">
+                            <ComboBoxItem Content="Tất cả mức độ" IsSelected="True"/>
+                            <ComboBoxItem Content="An toàn"/>
+                            <ComboBoxItem Content="Cần cân nhắc"/>
+                        </ComboBox>
 
                         <Border Grid.Row="1" Background="{DynamicResource BgInput}" CornerRadius="4" Padding="0">
                             <DataGrid x:Name="DgServices" Style="{StaticResource FlatDataGrid}">
@@ -202,7 +153,18 @@
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" ToolTip="{Binding RiskDotToolTip}">
-                                                    <Ellipse Width="8" Height="8" Fill="{Binding RiskDotColor}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                    <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                        <Ellipse.Style>
+                                                            <Style TargetType="Ellipse">
+                                                                <Setter Property="Fill" Value="{DynamicResource AccentDanger}"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding RiskLevel}" Value="Safe">
+                                                                        <Setter Property="Fill" Value="{DynamicResource AccentSuccess}"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Ellipse.Style>
+                                                    </Ellipse>
                                                     <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                                 </StackPanel>
                                             </DataTemplate>
@@ -211,14 +173,14 @@
                                     <DataGridTemplateColumn Header="HIỆN TẠI" Width="115">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
-                                                <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusColor}" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource TextPrimary}" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
                                     <DataGridTemplateColumn Header="CHẾ ĐỘ ĐẶT (4 TRẠNG THÁI)" Width="165">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
-                                                <ComboBox ItemsSource="{x:Static models:SystemServiceItem.StartupModeOptions}"
+                                                <ComboBox Style="{StaticResource FlatComboBox}" ItemsSource="{x:Static models:SystemServiceItem.StartupModeOptions}"
                                                           DisplayMemberPath="DisplayName"
                                                           SelectedValuePath="Mode"
                                                           SelectedValue="{Binding TargetStartupMode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -251,11 +213,13 @@
                 </Grid.RowDefinitions>
                 <ProgressBar Grid.Row="0" x:Name="PbOptimizer" Style="{StaticResource FlatProgressBar}" Margin="0,0,0,6" Visibility="Collapsed" Height="6"/>
                 <DockPanel Grid.Row="1">
-                    <TextBlock x:Name="TxtStatus" Text="Sẵn sàng thực hiện các tác vụ tối ưu." FontSize="11" Foreground="{DynamicResource TextMuted}" DockPanel.Dock="Left" VerticalAlignment="Center"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right" VerticalAlignment="Center">
-                        <TextBlock x:Name="TxtDriveFree" Text="Ổ C: Đang đọc dung lượng khả dụng..." FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock x:Name="TxtDriveFree" Text="Đang đọc dung lượng ổ C:" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <Button x:Name="BtnRefreshDrive" Content="🔄" Style="{StaticResource SecondaryButton}" Padding="6,2" FontSize="10" Click="BtnRefreshDrive_Click" ToolTip="Cập nhật lại dung lượng ổ đĩa khả dụng"/>
                     </StackPanel>
+                    <TextBlock x:Name="TxtStatus" Text="Sẵn sàng" FontSize="11" Foreground="{DynamicResource TextMuted}"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"
+                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                 </DockPanel>
             </Grid>
         </Border>

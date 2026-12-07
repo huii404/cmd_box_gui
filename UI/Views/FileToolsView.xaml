@@ -17,19 +17,14 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid Margin="16">
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- ================= 0. TOP SUB-TABS & SHARED ACTION BAR ================= -->
         <DockPanel Grid.Row="0" Margin="0,0,0,12" LastChildFill="False">
-            <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
-                <RadioButton x:Name="TabDocuments" Content="📄 Tài Liệu &amp; PDF" Style="{StaticResource SubTabButton}" IsChecked="True" Click="TabFile_Click" Margin="0,0,6,4"/>
-                <RadioButton x:Name="TabConfig" Content="⚙️ Cấu Hình" Style="{StaticResource SubTabButton}" Click="TabFile_Click" Margin="0,0,6,4"/>
-            </WrapPanel>
 
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
                 <Button x:Name="BtnRunActiveCard" Content="▶ Chạy: Word ➔ PDF (0)" Style="{StaticResource PrimaryButton}" Padding="14,6" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,6,0" Click="BtnRunActiveCard_Click" ToolTip="Thực thi tác vụ của Card đang chọn"/>
@@ -39,70 +34,62 @@
         </DockPanel>
 
         <!-- ================= 1. MAIN CARD WORKSPACE ================= -->
-        <Grid Grid.Row="1">
+        <StackPanel Grid.Row="1">
+            <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Margin="0,4,0,8" Padding="0,8,0,0">
+                <TextBlock Text="Word sang PDF" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+            </Border>
+            <!-- Card 1: Chuyển Word -> PDF (Tối giản 1 khối duy nhất vì không có setting phụ) -->
+            <Border x:Name="Card_word_to_pdf" Style="{StaticResource FileFeatureCard}" Padding="0" Tag="word_to_pdf" Drop="Card_Drop" MouseLeftButtonDown="Card_MouseLeftButtonDown">
+                <Button Style="{StaticResource SingleCardButton}" Tag="word_to_pdf" Click="CardPickFiles_Click" ToolTip="Nhấn để chọn nhiều tệp Word (.docx, .doc, .rtf, .odt) hoặc kéo thả vào Card">
+                    <DockPanel>
+                        <Border Background="{DynamicResource BgInput}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="10,3" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
+                            <TextBlock x:Name="TxtCount_word_to_pdf" Text="0 tệp" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="📄 Chuyển Word ➔ PDF" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock Text=".docx, .doc, .rtf, .odt ➔ .pdf • Nhấn hoặc kéo thả" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Button>
+            </Border>
 
-            <!-- TAB 1: TÀI LIỆU & PDF -->
-            <ScrollViewer x:Name="PnlTabDocuments" VerticalScrollBarVisibility="Auto" Visibility="Visible">
-                <StackPanel Margin="0,0,4,6">
+            <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Margin="0,4,0,8" Padding="0,8,0,0">
+                <TextBlock Text="Cấu hình tài liệu" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+            </Border>
+            <Border Style="{StaticResource FileFeatureCard}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                        <TextBlock Text="⚙️ ENGINE CHUYỂN ĐỔI WORD ➔ PDF" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,6"/>
+                        <TextBlock x:Name="TxtWordEngineInfo" Text="Microsoft Word: Đang kiểm tra..." FontSize="11" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,3"/>
+                        <TextBlock x:Name="TxtLibreOfficePathInfo" Text="LibreOffice (soffice.exe): Đang kiểm tra..." FontSize="11" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="📂 Chọn soffice.exe..." Style="{StaticResource PrimaryButton}" Padding="12,7" FontSize="11" Margin="0,0,6,0" Click="BtnBrowseLibreOffice_Click"/>
+                        <Button Content="🔄 Kiểm Tra Lại" Style="{StaticResource SecondaryButton}" Padding="10,7" FontSize="11" Click="BtnRefreshEngine_Click"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
 
-                    <!-- Card 1: Chuyển Word -> PDF (Tối giản 1 khối duy nhất vì không có setting phụ) -->
-                    <Border x:Name="Card_word_to_pdf" Style="{StaticResource FileFeatureCard}" Padding="0" Tag="word_to_pdf" Drop="Card_Drop" MouseLeftButtonDown="Card_MouseLeftButtonDown">
-                        <Button Style="{StaticResource SingleCardButton}" Tag="word_to_pdf" Click="CardPickFiles_Click" ToolTip="Nhấn để chọn nhiều tệp Word (.docx, .doc, .rtf, .odt) hoặc kéo thả vào Card">
-                            <DockPanel>
-                                <Border Background="{DynamicResource BgInput}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="10,3" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
-                                    <TextBlock x:Name="TxtCount_word_to_pdf" Text="0 tệp" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
-                                </Border>
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="📄 Chuyển Word ➔ PDF" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                    <TextBlock Text=".docx, .doc, .rtf, .odt ➔ .pdf • Nhấn hoặc kéo thả" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0"/>
-                                </StackPanel>
-                            </DockPanel>
-                        </Button>
-                    </Border>
-
-                </StackPanel>
-            </ScrollViewer>
-
-            <!-- TAB 2: CẤU HÌNH -->
-            <ScrollViewer x:Name="PnlTabConfig" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-                <StackPanel Margin="0,0,4,6">
-                    <Border Style="{StaticResource FileFeatureCard}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                                <TextBlock Text="⚙️ ENGINE CHUYỂN ĐỔI WORD ➔ PDF" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,6"/>
-                                <TextBlock x:Name="TxtWordEngineInfo" Text="Microsoft Word: Đang kiểm tra..." FontSize="11" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,3"/>
-                                <TextBlock x:Name="TxtLibreOfficePathInfo" Text="LibreOffice (soffice.exe): Đang kiểm tra..." FontSize="11" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Content="📂 Chọn soffice.exe..." Style="{StaticResource PrimaryButton}" Padding="12,7" FontSize="11" Margin="0,0,6,0" Click="BtnBrowseLibreOffice_Click"/>
-                                <Button Content="🔄 Kiểm Tra Lại" Style="{StaticResource SecondaryButton}" Padding="10,7" FontSize="11" Click="BtnRefreshEngine_Click"/>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-
-                    <Border Style="{StaticResource FileFeatureCard}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                                <TextBlock Text="📁 NƠI LƯU TỆP ĐẦU RA" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,4"/>
-                                <TextBlock Text="Mặc định lưu tại thư mục Downloads." FontSize="11" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Content="📂 Mở Thư Mục" Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="11" Click="BtnOpenLastOutput_Click"/>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-                </StackPanel>
-            </ScrollViewer>
-
-        </Grid>
+            <Border Style="{StaticResource FileFeatureCard}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                        <TextBlock Text="📁 NƠI LƯU TỆP ĐẦU RA" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,4"/>
+                        <TextBlock Text="Mặc định lưu tại thư mục Downloads." FontSize="11" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="📂 Mở Thư Mục" Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="11" Click="BtnOpenLastOutput_Click"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </StackPanel>
 
         <!-- ================= 2. PROGRESS & STATUS FEEDBACK ================= -->
         <Border Grid.Row="2" Background="{DynamicResource BgCard}" CornerRadius="6" Padding="12,8" Margin="0,8,0,0">

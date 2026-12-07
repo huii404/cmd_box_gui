@@ -60,7 +60,12 @@ namespace CMD_BOX_GUI.Services
 
             await Task.Run(async () =>
             {
-                SafeSetClipboardText(content);
+                if (!TrySetClipboardText(content))
+                {
+                    Logger.Error("[Spam Text] Đã dừng vì không thể ghi vào clipboard.");
+                    return;
+                }
+
                 int executed = 0;
                 for (int i = 0; i < count; i++)
                 {
@@ -112,7 +117,13 @@ namespace CMD_BOX_GUI.Services
                         break;
                     }
 
-                    SafeSetClipboardText(line);
+                    if (!TrySetClipboardText(line))
+                    {
+                        Logger.Error($"[Auto Paste] Đã dừng vì không thể ghi vào clipboard ({executed}/{lines.Length} dòng đã dán).");
+                        return;
+                    }
+                    if (token.IsCancellationRequested || SystemCore.CheckEmergencyStop()) break;
+
                     SystemCore.SimulateCtrlV();
                     await Task.Delay(15);
                     SystemCore.SimulateEnter();
@@ -126,20 +137,24 @@ namespace CMD_BOX_GUI.Services
             }, token);
         }
 
-        private static void SafeSetClipboardText(string text)
+        private static bool TrySetClipboardText(string text)
         {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null) return false;
+
             for (int i = 0; i < 5; i++)
             {
                 try
                 {
-                    Application.Current?.Dispatcher?.Invoke(() => Clipboard.SetDataObject(text, true));
-                    return;
+                    dispatcher.Invoke(() => Clipboard.SetDataObject(text, true));
+                    return true;
                 }
                 catch
                 {
                     Thread.Sleep(20);
                 }
             }
+            return false;
         }
 
         public async Task OpenBatteryReportHtmlAsync()

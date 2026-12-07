@@ -201,30 +201,8 @@ namespace CMD_BOX_GUI.UI.Views
         private void RegisterCard(MediaCardConfig config) => _cards[config.Key] = config;
 
         // =========================================================================
-        // 2. ĐIỀU HƯỚNG TAB & QUẢN LÝ FILE TRÊN CARD
+        // 2. QUẢN LÝ FILE TRÊN CARD
         // =========================================================================
-
-        private void TabMedia_Click(object sender, RoutedEventArgs e)
-        {
-            if (sender is not RadioButton rb) return;
-
-            PnlTabGeneral.Visibility = rb == TabGeneral ? Visibility.Visible : Visibility.Collapsed;
-            PnlTabAudioTrim.Visibility = rb == TabAudioTrim ? Visibility.Visible : Visibility.Collapsed;
-            PnlTabTools.Visibility = rb == TabTools ? Visibility.Visible : Visibility.Collapsed;
-
-            if (rb == TabGeneral)
-            {
-                SetActiveCard("compress_media");
-            }
-            else if (rb == TabAudioTrim)
-            {
-                SetActiveCard("extract_audio");
-            }
-
-            bool isToolTab = rb == TabTools;
-            BtnRunActiveCard.Visibility = isToolTab ? Visibility.Collapsed : Visibility.Visible;
-            BtnClearActiveCard.Visibility = isToolTab ? Visibility.Collapsed : Visibility.Visible;
-        }
 
         private void Card_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
@@ -300,8 +278,6 @@ namespace CMD_BOX_GUI.UI.Views
             if (media.Length > 0 && _cards.TryGetValue("compress_media", out var mediaCard))
             {
                 AddFilesToCard(mediaCard, media);
-                TabGeneral.IsChecked = true;
-                TabMedia_Click(TabGeneral, new RoutedEventArgs());
                 SetActiveCard("compress_media");
             }
         }
@@ -374,16 +350,6 @@ namespace CMD_BOX_GUI.UI.Views
         {
             if (_isRunning) return;
 
-            if (cardsToRun.Any(c => !string.Equals(c.Key, "exif_frame", StringComparison.OrdinalIgnoreCase)))
-            {
-                var status = await _mediaService.GetFFmpegStatusAsync();
-                if (!status.isAvailable)
-                {
-                    MessageBox.Show("Chưa tìm thấy ffmpeg.exe! Vui lòng vào tab 'Cấu Hình' để chọn đường dẫn ffmpeg.exe.", "Thiếu FFmpeg", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-            }
-
             int totalFiles = cardsToRun.Sum(c => c.Files.Count);
             if (totalFiles == 0) return;
 
@@ -401,6 +367,17 @@ namespace CMD_BOX_GUI.UI.Views
 
             try
             {
+                if (cardsToRun.Any(c => !string.Equals(c.Key, "exif_frame", StringComparison.OrdinalIgnoreCase)))
+                {
+                    var status = await _mediaService.GetFFmpegStatusAsync();
+                    _cts.Token.ThrowIfCancellationRequested();
+                    if (!status.isAvailable)
+                    {
+                        MessageBox.Show("Chưa tìm thấy ffmpeg.exe. Trong tab Media, cuộn đến Cấu hình media để chọn đường dẫn.", "Thiếu FFmpeg", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                }
+
                 foreach (var card in cardsToRun)
                 {
                     foreach (var inputPath in card.Files.ToList())
@@ -569,6 +546,7 @@ namespace CMD_BOX_GUI.UI.Views
 
             UpdateCustomFormatPanelState();
             PnlFormatModal.Visibility = Visibility.Visible;
+            PnlFormatModal.BringIntoView();
         }
 
         private void BtnCloseFormatModal_Click(object sender, RoutedEventArgs e)
