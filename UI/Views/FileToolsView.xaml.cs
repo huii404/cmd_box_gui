@@ -130,10 +130,14 @@ namespace CMD_BOX_GUI.UI.Views
             if (e.Data.GetData(DataFormats.FileDrop) is not string[] dropped) return;
 
             SetActiveCard(key);
-            var valid = ExpandAndFilterPaths(dropped, card.FileFilter).ToArray();
+            var valid = SystemCore.ExpandAndFilterPaths(dropped, card.FileFilter).ToArray();
             if (valid.Length > 0)
             {
                 AddFilesToCard(card, valid);
+            }
+            else
+            {
+                StatusBanner.ShowStatus($"[{card.Title}] Không tìm thấy tệp Word phù hợp.");
             }
             e.Handled = true;
         }
@@ -145,7 +149,7 @@ namespace CMD_BOX_GUI.UI.Views
         {
             if (files == null || files.Length == 0) return;
 
-            var docs = ExpandAndFilterPaths(files, DocumentService.IsWordDocument).ToArray();
+            var docs = SystemCore.ExpandAndFilterPaths(files, DocumentService.IsWordDocument).ToArray();
             if (docs.Length > 0 && _cards.TryGetValue("word_to_pdf", out var wordCard))
             {
                 AddFilesToCard(wordCard, docs);
@@ -153,40 +157,18 @@ namespace CMD_BOX_GUI.UI.Views
             }
         }
 
-        private static IEnumerable<string> ExpandAndFilterPaths(IEnumerable<string> paths, Func<string, bool> filter)
-        {
-            foreach (var p in paths)
-            {
-                if (File.Exists(p) && filter(p))
-                {
-                    yield return p;
-                }
-                else if (Directory.Exists(p))
-                {
-                    string[] files;
-                    try
-                    {
-                        files = Directory.GetFiles(p, "*.*", SearchOption.TopDirectoryOnly);
-                    }
-                    catch
-                    {
-                        continue;
-                    }
-
-                    foreach (var f in files)
-                    {
-                        if (filter(f)) yield return f;
-                    }
-                }
-            }
-        }
-
         private void AddFilesToCard(FileCardConfig card, IEnumerable<string> paths)
         {
             int added = 0;
+            int rejected = 0;
             foreach (var p in paths)
             {
-                if (File.Exists(p) && !card.Files.Contains(p, StringComparer.OrdinalIgnoreCase))
+                if (!File.Exists(p) || !card.FileFilter(p))
+                {
+                    rejected++;
+                    continue;
+                }
+                if (!card.Files.Contains(p, StringComparer.OrdinalIgnoreCase))
                 {
                     card.Files.Add(p);
                     added++;
@@ -194,10 +176,23 @@ namespace CMD_BOX_GUI.UI.Views
             }
 
             UpdateCardCountDisplay(card);
+            string? statusMsg = null;
             if (added > 0)
             {
-                TxtStatus.Text = $"[{card.Title}] Đã thêm {added} tệp (Tổng: {card.Files.Count} tệp).";
+                statusMsg = $"[{card.Title}] Đã thêm {added} tệp (Tổng: {card.Files.Count} tệp).";
                 Logger.Info($"[File] [{card.Title}] Đã nạp {added} tệp.");
+            }
+
+            if (rejected > 0)
+            {
+                string message = $"[{card.Title}] Bỏ qua {rejected} tệp không hợp lệ.";
+                statusMsg = added > 0 ? $"{statusMsg} {message}" : message;
+                Logger.Warning(message);
+            }
+
+            if (statusMsg != null)
+            {
+                StatusBanner.ShowStatus(statusMsg);
             }
         }
 
@@ -255,9 +250,7 @@ namespace CMD_BOX_GUI.UI.Views
             _cts = new CancellationTokenSource();
             SetControlsEnabled(false);
 
-            PbBatchTotal.Visibility = Visibility.Visible;
-            PbBatchTotal.Value = 0;
-            PbBatchTotal.Maximum = totalFiles;
+            StatusBanner.ShowRunning($"[{cardsToRun[0].Title}] Đang chuẩn bị (0/{totalFiles})...", 0, totalFiles);
 
             int processed = 0;
             int successCount = 0;
@@ -282,12 +275,11 @@ namespace CMD_BOX_GUI.UI.Views
                 {
                     foreach (var inputPath in card.Files.ToList())
                     {
-                        if (SystemCore.CheckEmergencyStop()) _cts.Cancel();
                         _cts.Token.ThrowIfCancellationRequested();
 
                         processed++;
                         string fileName = Path.GetFileName(inputPath);
-                        TxtStatus.Text = $"[{card.Title}] Đang chuyển ({processed}/{totalFiles}): {fileName}...";
+                        StatusBanner.UpdateProgress(processed - 1, $"[{card.Title}] Đang chuyển ({processed}/{totalFiles}): {fileName}...");
 
                         try
                         {
@@ -312,21 +304,20 @@ namespace CMD_BOX_GUI.UI.Views
                             Logger.Error($"[File] [{card.Title}] Lỗi xử lý {fileName}: {ex.Message}");
                         }
 
-                        PbBatchTotal.Value = processed;
+                        StatusBanner.UpdateProgress(processed);
                     }
                 }
 
-                TxtStatus.Text = $"Hoàn tất! Thành công: {successCount} tệp | Thất bại: {failCount} tệp.";
+                StatusBanner.ShowStatus($"Hoàn tất! Thành công: {successCount} tệp | Thất bại: {failCount} tệp.");
                 Logger.Success($"[File] Hoàn tất xử lý {processed} tệp (Thành công: {successCount}, Lỗi: {failCount}).");
             }
             catch (OperationCanceledException) when (_cts.IsCancellationRequested)
             {
-                TxtStatus.Text = $"Đã dừng. Thành công: {successCount} tệp | Thất bại: {failCount} tệp.";
+                StatusBanner.ShowStatus($"Đã dừng. Thành công: {successCount} tệp | Thất bại: {failCount} tệp.");
                 Logger.Warning("[File] Đã dừng tác vụ theo yêu cầu người dùng.");
             }
             finally
             {
-                PbBatchTotal.Visibility = Visibility.Collapsed;
                 _cts?.Dispose();
                 _cts = null;
                 _isRunning = false;
@@ -334,12 +325,39 @@ namespace CMD_BOX_GUI.UI.Views
             }
         }
 
+        private void BadgeCount_Click(object sender, RoutedEventArgs e)
+        {
+            e.Handled = true;
+            if (sender is not FrameworkElement el || el.Tag is not string key) return;
+            if (!_cards.TryGetValue(key, out var card)) return;
+
+            SetActiveCard(key);
+            FileQueuePopup.ShowFor(
+                el,
+                card.Title,
+                card.Files,
+                fullPath =>
+                {
+                    if (_isRunning) return;
+                    card.Files.Remove(fullPath);
+                    UpdateCardCountDisplay(card);
+                    FileQueuePopup.Refresh(card.Title, card.Files);
+                },
+                () =>
+                {
+                    if (_isRunning) return;
+                    card.Files.Clear();
+                    UpdateCardCountDisplay(card);
+                    StatusBanner.ShowStatus($"Đã xóa danh sách tệp của '{card.Title}'.");
+                });
+        }
+
         private void BtnClearActiveCard_Click(object sender, RoutedEventArgs e)
         {
             if (!_cards.TryGetValue(_activeCardKey, out var activeCard)) return;
             activeCard.Files.Clear();
             UpdateCardCountDisplay(activeCard);
-            TxtStatus.Text = $"Đã xóa danh sách tệp của '{activeCard.Title}'.";
+            StatusBanner.ShowStatus($"Đã xóa danh sách tệp của '{activeCard.Title}'.");
         }
 
         private void BtnOpenLastOutput_Click(object sender, RoutedEventArgs e)
@@ -400,29 +418,34 @@ namespace CMD_BOX_GUI.UI.Views
 
             if (status.IsWordAvailable && status.IsLibreOfficeAvailable)
             {
-                TxtEngineStatus.Text = "Engine: Word + LibreOffice ✓";
-                TxtEngineStatus.SetResourceReference(TextBlock.ForegroundProperty, "AccentSuccess");
+                StatusBanner.SetRightStatus("Engine: Word + LibreOffice ✓", "AccentSuccess");
             }
             else if (status.IsWordAvailable)
             {
-                TxtEngineStatus.Text = "Engine: Microsoft Word ✓";
-                TxtEngineStatus.SetResourceReference(TextBlock.ForegroundProperty, "AccentSuccess");
+                StatusBanner.SetRightStatus("Engine: Microsoft Word ✓", "AccentSuccess");
             }
             else if (status.IsLibreOfficeAvailable)
             {
-                TxtEngineStatus.Text = "Engine: LibreOffice ✓";
-                TxtEngineStatus.SetResourceReference(TextBlock.ForegroundProperty, "AccentSuccess");
+                StatusBanner.SetRightStatus("Engine: LibreOffice ✓", "AccentSuccess");
             }
             else
             {
-                TxtEngineStatus.Text = "Engine: Chưa có Word / LibreOffice ✕";
-                TxtEngineStatus.SetResourceReference(TextBlock.ForegroundProperty, "AccentDanger");
+                StatusBanner.SetRightStatus("Engine: Chưa có Word / LibreOffice ✕", "AccentDanger");
             }
+        }
+
+        private void BtnStopBatch_Click(object sender, RoutedEventArgs e)
+        {
+            _cts?.Cancel();
+            BtnStopBatch.IsEnabled = false;
+            StatusBanner.UpdateProgress(0, "Đang dừng tác vụ...");
         }
 
         private void SetControlsEnabled(bool enabled)
         {
-            BtnRunActiveCard.IsEnabled = enabled;
+            BtnRunActiveCard.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+            BtnStopBatch.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
+            BtnStopBatch.IsEnabled = !enabled;
             BtnClearActiveCard.IsEnabled = enabled;
         }
 

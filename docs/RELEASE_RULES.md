@@ -55,7 +55,7 @@ vX.Y.Z [loại] Nội dung ngắn gọn, rõ việc đã làm
 - [X] **Kiểm tra thực tế**:
   - Thử tệp mẫu thật (đặc biệt đường dẫn có dấu cách / tiếng Việt).
   - Kiểm tra cả **Dark Mode** và **Light Mode**.
-  - Kiểm tra hủy tác vụ giữa chừng (`ESC / F6`) với tác vụ hàng loạt.
+  - Kiểm tra hủy tác vụ giữa chừng bằng nút **Dừng** với tác vụ hàng loạt.
 - [X] **Tuân thủ UI/UX**: Đối chiếu [UI_UX_GUIDELINES.md](UI_UX_GUIDELINES.md) (Full Button Card nếu không có setting phụ, ít màu, text ngắn gọn).
 - [X] **Đồng bộ tài liệu**: Cập nhật [FEATURES.md](FEATURES.md), [DEVELOPMENT.md](DEVELOPMENT.md)  nếu có thay đổi tính năng/luồng code.
 - [X] **Không lọt tệp rác**: Không commit `bin/`, `obj/`, log tạm, `config.json` cá nhân hay khóa bí mật.

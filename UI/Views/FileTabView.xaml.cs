@@ -205,7 +205,10 @@ namespace CMD_BOX_GUI.UI.Views
                         err => Logger.Warning($"[BAT] {err}"));
                 }
 
-                Logger.Success($"✅ Thực thi hoàn tất [{Path.GetFileName(_filePath)}] (Exit code: {code}).");
+                if (code == 0)
+                    Logger.Success($"✅ Thực thi hoàn tất [{Path.GetFileName(_filePath)}].");
+                else
+                    Logger.Error($"Thực thi thất bại [{Path.GetFileName(_filePath)}] (mã thoát: {code}).");
             }
             catch (Exception ex)
             {

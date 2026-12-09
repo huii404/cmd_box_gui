@@ -157,9 +157,8 @@ namespace CMD_BOX_GUI.UI.Views
                 CardBorder = Card_extract_audio,
                 ProcessFileAsync = (input, outDir, ct) =>
                 {
-                    string fmt = (CmbExtractAudioFormat.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "mp3";
-                    string outPath = BuildUniqueOutputPath(outDir, input, "_audio", "." + fmt);
-                    return _mediaService.ExtractAudioAsync(input, outPath, fmt, ct);
+                    string outPath = BuildUniqueOutputPath(outDir, input, "_audio", ".mp3");
+                    return _mediaService.ExtractAudioAsync(input, outPath, "mp3", ct);
                 }
             });
 
@@ -250,6 +249,8 @@ namespace CMD_BOX_GUI.UI.Views
             }
         }
 
+        internal void ScrollToTop() => CardScrollViewer.ScrollToTop();
+
         private void Card_Drop(object sender, DragEventArgs e)
         {
             if (sender is not FrameworkElement el || el.Tag is not string key) return;
@@ -258,10 +259,14 @@ namespace CMD_BOX_GUI.UI.Views
             if (e.Data.GetData(DataFormats.FileDrop) is not string[] dropped) return;
 
             SetActiveCard(key);
-            var valid = dropped.Where(f => File.Exists(f) && card.FileFilter(f)).ToArray();
+            var valid = SystemCore.ExpandAndFilterPaths(dropped, card.FileFilter).ToArray();
             if (valid.Length > 0)
             {
                 AddFilesToCard(card, valid);
+            }
+            else
+            {
+                StatusBanner.ShowStatus($"[{card.Title}] Không tìm thấy tệp phù hợp.");
             }
             e.Handled = true;
         }
@@ -285,9 +290,15 @@ namespace CMD_BOX_GUI.UI.Views
         private void AddFilesToCard(MediaCardConfig card, IEnumerable<string> paths)
         {
             int added = 0;
+            int rejected = 0;
             foreach (var p in paths)
             {
-                if (File.Exists(p) && !card.Files.Contains(p, StringComparer.OrdinalIgnoreCase))
+                if (!File.Exists(p) || !card.FileFilter(p))
+                {
+                    rejected++;
+                    continue;
+                }
+                if (!card.Files.Contains(p, StringComparer.OrdinalIgnoreCase))
                 {
                     card.Files.Add(p);
                     added++;
@@ -295,10 +306,23 @@ namespace CMD_BOX_GUI.UI.Views
             }
 
             UpdateCardCountDisplay(card);
+            string? statusMsg = null;
             if (added > 0)
             {
-                TxtStatus.Text = $"[{card.Title}] Đã thêm {added} tệp (Tổng: {card.Files.Count} tệp).";
+                statusMsg = $"[{card.Title}] Đã thêm {added} tệp (Tổng: {card.Files.Count} tệp).";
                 Logger.Info($"[Media] [{card.Title}] Đã nạp {added} tệp.");
+            }
+
+            if (rejected > 0)
+            {
+                string message = $"[{card.Title}] Bỏ qua {rejected} tệp không hợp lệ.";
+                statusMsg = added > 0 ? $"{statusMsg} {message}" : message;
+                Logger.Warning(message);
+            }
+
+            if (statusMsg != null)
+            {
+                StatusBanner.ShowStatus(statusMsg);
             }
         }
 
@@ -357,9 +381,7 @@ namespace CMD_BOX_GUI.UI.Views
             _cts = new CancellationTokenSource();
             SetControlsEnabled(false);
 
-            PbBatchTotal.Visibility = Visibility.Visible;
-            PbBatchTotal.Value = 0;
-            PbBatchTotal.Maximum = totalFiles;
+            StatusBanner.ShowRunning($"[{cardsToRun[0].Title}] Đang chuẩn bị (0/{totalFiles})...", 0, totalFiles);
 
             int processed = 0;
             int successCount = 0;
@@ -382,12 +404,11 @@ namespace CMD_BOX_GUI.UI.Views
                 {
                     foreach (var inputPath in card.Files.ToList())
                     {
-                        if (SystemCore.CheckEmergencyStop()) _cts.Cancel();
                         _cts.Token.ThrowIfCancellationRequested();
 
                         processed++;
                         string fileName = Path.GetFileName(inputPath);
-                        TxtStatus.Text = $"[{card.Title}] Đang xử lý ({processed}/{totalFiles}): {fileName}...";
+                        StatusBanner.UpdateProgress(processed - 1, $"[{card.Title}] Đang xử lý ({processed}/{totalFiles}): {fileName}...");
 
                         try
                         {
@@ -409,21 +430,20 @@ namespace CMD_BOX_GUI.UI.Views
                             Logger.Error($"[Media] [{card.Title}] Lỗi xử lý {fileName}: {ex.Message}");
                         }
 
-                        PbBatchTotal.Value = processed;
+                        StatusBanner.UpdateProgress(processed);
                     }
                 }
 
-                TxtStatus.Text = $"Hoàn tất! Thành công: {successCount} tệp | Thất bại: {failCount} tệp.";
+                StatusBanner.ShowStatus($"Hoàn tất! Thành công: {successCount} tệp | Thất bại: {failCount} tệp.");
                 Logger.Success($"[Media] Hoàn tất xử lý {processed} tệp (Thành công: {successCount}, Lỗi: {failCount}).");
             }
             catch (OperationCanceledException) when (_cts.IsCancellationRequested)
             {
-                TxtStatus.Text = $"Đã dừng. Thành công: {successCount} tệp | Thất bại: {failCount} tệp.";
+                StatusBanner.ShowStatus($"Đã dừng. Thành công: {successCount} tệp | Thất bại: {failCount} tệp.");
                 Logger.Warning("[Media] Đã dừng tác vụ theo yêu cầu người dùng.");
             }
             finally
             {
-                PbBatchTotal.Visibility = Visibility.Collapsed;
                 _cts?.Dispose();
                 _cts = null;
                 _isRunning = false;
@@ -431,12 +451,39 @@ namespace CMD_BOX_GUI.UI.Views
             }
         }
 
+        private void BadgeCount_Click(object sender, RoutedEventArgs e)
+        {
+            e.Handled = true;
+            if (sender is not FrameworkElement el || el.Tag is not string key) return;
+            if (!_cards.TryGetValue(key, out var card)) return;
+
+            SetActiveCard(key);
+            FileQueuePopup.ShowFor(
+                el,
+                card.Title,
+                card.Files,
+                fullPath =>
+                {
+                    if (_isRunning) return;
+                    card.Files.Remove(fullPath);
+                    UpdateCardCountDisplay(card);
+                    FileQueuePopup.Refresh(card.Title, card.Files);
+                },
+                () =>
+                {
+                    if (_isRunning) return;
+                    card.Files.Clear();
+                    UpdateCardCountDisplay(card);
+                    StatusBanner.ShowStatus($"Đã xóa danh sách tệp của '{card.Title}'.");
+                });
+        }
+
         private void BtnClearActiveCard_Click(object sender, RoutedEventArgs e)
         {
             if (!_cards.TryGetValue(_activeCardKey, out var activeCard)) return;
             activeCard.Files.Clear();
             UpdateCardCountDisplay(activeCard);
-            TxtStatus.Text = $"Đã xóa danh sách tệp của '{activeCard.Title}'.";
+            StatusBanner.ShowStatus($"Đã xóa danh sách tệp của '{activeCard.Title}'.");
         }
 
         private void BtnOpenLastOutput_Click(object sender, RoutedEventArgs e)
@@ -488,21 +535,28 @@ namespace CMD_BOX_GUI.UI.Views
             var status = await _mediaService.GetFFmpegStatusAsync(force);
             if (status.isAvailable)
             {
-                TxtFfmpegStatus.Text = "FFmpeg: Sẵn sàng ✓";
-                TxtFfmpegStatus.Foreground = TryFindResource("AccentSuccess") as Brush ?? Brushes.MediumSeaGreen;
+                StatusBanner.SetRightStatus("FFmpeg: Sẵn sàng ✓", "AccentSuccess");
                 TxtFfmpegPathInfo.Text = $"Đang sử dụng: {status.path}";
             }
             else
             {
-                TxtFfmpegStatus.Text = "FFmpeg: Chưa tìm thấy ✕";
-                TxtFfmpegStatus.Foreground = TryFindResource("AccentDanger") as Brush ?? Brushes.IndianRed;
+                StatusBanner.SetRightStatus("FFmpeg: Chưa tìm thấy ✕", "AccentDanger");
                 TxtFfmpegPathInfo.Text = "Không tìm thấy ffmpeg.exe trong PATH hoặc thư mục ứng dụng. Nhấn nút bên dưới để chỉ định thủ công.";
             }
         }
 
+        private void BtnStopBatch_Click(object sender, RoutedEventArgs e)
+        {
+            _cts?.Cancel();
+            BtnStopBatch.IsEnabled = false;
+            StatusBanner.UpdateProgress(0, "Đang dừng tác vụ...");
+        }
+
         private void SetControlsEnabled(bool enabled)
         {
-            BtnRunActiveCard.IsEnabled = enabled;
+            BtnRunActiveCard.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+            BtnStopBatch.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
+            BtnStopBatch.IsEnabled = !enabled;
             BtnClearActiveCard.IsEnabled = enabled;
         }
 

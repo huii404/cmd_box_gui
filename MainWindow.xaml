@@ -39,14 +39,11 @@
                     <Menu Style="{StaticResource WebMenuBar}">
                         <!-- 1. FILE -->
                         <MenuItem Header="File" Style="{StaticResource WebTopMenuItem}">
-                            <MenuItem Header="📂  Nhập / Mở File vào Tab..." InputGestureText="Ctrl+O" Style="{StaticResource WebSubMenuItem}" Click="MenuOpenFile_Click"/>
-                            <Separator Style="{StaticResource WebMenuSeparator}"/>
                             <MenuItem Header="💾  Xuất Log Terminal Ra File..." Style="{StaticResource WebSubMenuItem}" Click="MenuExportLog_Click"/>
-                            <MenuItem Header="📁  Mở Thư Mục Ứng Dụng" Style="{StaticResource WebSubMenuItem}" Click="MenuOpenAppFolder_Click"/>
-                            <MenuItem Header="⚡  Mở Thư Mục Tạm (%Temp%)" Style="{StaticResource WebSubMenuItem}" Click="MenuOpenTempFolder_Click"/>
                             <Separator Style="{StaticResource WebMenuSeparator}"/>
-                            <MenuItem Header="✕   Đóng Tab Hiện Tại" InputGestureText="Ctrl+W" Style="{StaticResource WebSubMenuItem}" Click="MenuCloseCurrentTab_Click"/>
-                            <MenuItem Header="🚪  Thoát Ứng Dụng" InputGestureText="Alt+F4" Style="{StaticResource WebSubMenuItem}" Click="MenuExit_Click"/>
+                            <MenuItem Header="📂  Mở Thư Mục Ứng Dụng" Style="{StaticResource WebSubMenuItem}" Click="MenuOpenAppFolder_Click"/>
+                            <MenuItem Header="📥  Mở Thư Mục Tải Xuống (Downloads)" Style="{StaticResource WebSubMenuItem}" Click="MenuOpenDownloads_Click"/>
+                            <MenuItem Header="🗄️  Mở Thư Mục Dữ Liệu (SQLite)" Style="{StaticResource WebSubMenuItem}" Click="MenuOpenDataFolder_Click"/>
                         </MenuItem>
 
                         <!-- 2. TOOLS (CÔNG CỤ HỆ THỐNG WINDOWS NHANH) -->
@@ -59,23 +56,21 @@
                             <MenuItem Header="🗝️  Registry Editor (regedit)" Style="{StaticResource WebSubMenuItem}" Click="MenuLaunchRegedit_Click"/>
                         </MenuItem>
 
-                        <!-- 3. TERMINAL (ĐIỀU KHIỂN & LỆNH MẪU THỰC CHIẾN) -->
+                        <!-- 3. TERMINAL (ĐIỀU KHIỂN & SHELL NGOÀI) -->
                         <MenuItem Header="Terminal" Style="{StaticResource WebTopMenuItem}">
-                            <MenuItem Header="▶   Kiểm Tra Cấu Hình (systeminfo)" Style="{StaticResource WebSubMenuItem}" Click="MenuCmdSystemInfo_Click"/>
-                            <MenuItem Header="🌐  Kiểm Tra Ping Mạng Liên Tục (ping 8.8.8.8 -t)" Style="{StaticResource WebSubMenuItem}" Click="MenuCmdPingTest_Click"/>
+                            <MenuItem Header="🌐  Xem Địa Chỉ IP &amp; DNS (ipconfig /all)" Style="{StaticResource WebSubMenuItem}" Click="MenuCmdIpConfig_Click"/>
+                            <MenuItem Header="🔌  Xem Cổng Mạng Đang Mở (netstat -ano)" Style="{StaticResource WebSubMenuItem}" Click="MenuCmdNetstat_Click"/>
+                            <MenuItem Header="📶  Xem Hồ Sơ Wi-Fi Đã Lưu (netsh wlan)" Style="{StaticResource WebSubMenuItem}" Click="MenuCmdWifiProfiles_Click"/>
                             <Separator Style="{StaticResource WebMenuSeparator}"/>
                             <MenuItem Header="💻  Mở Cửa Sổ CMD Ngoài" Style="{StaticResource WebSubMenuItem}" Click="MenuLaunchExternalCmd_Click"/>
                             <MenuItem Header="⚡  Mở Cửa Sổ PowerShell Ngoài" Style="{StaticResource WebSubMenuItem}" Click="MenuLaunchExternalPowerShell_Click"/>
-                            <Separator Style="{StaticResource WebMenuSeparator}"/>
-                            <MenuItem Header="📋  Copy Toàn Bộ Log" Style="{StaticResource WebSubMenuItem}" Click="BtnCopyLog_Click"/>
-                            <MenuItem Header="🧹  Xóa Sạch Console Log" Style="{StaticResource WebSubMenuItem}" Click="BtnClearLog_Click"/>
                         </MenuItem>
                     </Menu>
                 </StackPanel>
 
                 <!-- Right: Theme Switch Button -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="BtnTopThemeQuick" Style="{StaticResource IconToolButton}" Padding="7,4"
+                    <Button Style="{StaticResource IconToolButton}" Padding="7,4"
                             Click="BtnToggleTheme_Click" ToolTip="Chuyển đổi Giao diện Sáng / Tối">
                         <TextBlock x:Name="TxtTopThemeIcon" Text="🌙" FontSize="11.5"/>
                     </Button>
@@ -87,35 +82,68 @@
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
                 <!-- Sidebar Navigation (Đóng / Mở linh hoạt) -->
-                <ColumnDefinition x:Name="ColSidebar" Width="220"/>
+                <ColumnDefinition x:Name="ColSidebar" Width="48"/>
                 <!-- Main Content (Tabs + View Host + Terminal) -->
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
             <!-- ================= 1.1 COLLAPSIBLE SIDEBAR MODULES (VS CODE EXPLORER STYLE) ================= -->
-            <Border x:Name="SidebarPanel" Grid.Column="0" Background="{DynamicResource BgSecondary}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,1,0">
-                <Grid Margin="0">
+            <Border Grid.Column="0" Background="{DynamicResource BgSecondary}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,1,0">
+                <Border.Resources>
+                    <Style x:Key="ModuleIcon" TargetType="TextBlock">
+                        <Setter Property="Width" Value="23"/>
+                        <Setter Property="FontSize" Value="16"/>
+                        <Setter Property="TextAlignment" Value="Center"/>
+                        <Setter Property="VerticalAlignment" Value="Center"/>
+                    </Style>
+                    <Style x:Key="ModuleLabel" TargetType="TextBlock">
+                        <Setter Property="Margin" Value="8,0,0,0"/>
+                        <Setter Property="VerticalAlignment" Value="Center"/>
+                        <Setter Property="Visibility" Value="{Binding Visibility, ElementName=SidebarHeading}"/>
+                    </Style>
+                </Border.Resources>
+                <Grid>
                     <Grid.RowDefinitions>
-                        <!-- Sidebar Header Bar (VS Code Explorer Title & Actions) -->
-                        <RowDefinition Height="36"/>
-                        <!-- Module / Section Navigation -->
-                        <RowDefinition Height="*"/>
-                        <!-- Sidebar Bottom Mini Info -->
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
                     <!-- 1.1.0 Tiêu đề MODULES cố định -->
-                    <Border Grid.Row="0" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="14,0,10,0">
+                    <Border x:Name="SidebarHeading" Grid.Row="0" Height="36" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="14,0,10,0" Visibility="Collapsed">
                         <TextBlock Text="MODULES" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                     </Border>
 
                     <!-- 1.1.1 Danh sách Modules (Dạng cây công cụ Explorer sạch sẽ) -->
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="8,10">
-                        <StackPanel x:Name="PnlModuleItems">
-                            <RadioButton x:Name="NavOptimizer" Content="🧹  System Optimizer" Style="{StaticResource SidebarNavButton}" IsChecked="True" Tag="Optimizer" Click="SidebarModule_Click" Margin="0,0,0,3"/>
-                            <RadioButton x:Name="NavUtilities" Content="⚡  Tiện Ích &amp; Tự Động" Style="{StaticResource SidebarNavButton}" Tag="Utilities" Click="SidebarModule_Click" Margin="0,0,0,3"/>
-                            <RadioButton x:Name="NavFileProcessing" Content="📁  Xử lý tệp" Style="{StaticResource SidebarNavButton}" Tag="FileProcessing" Click="SidebarModule_Click" Margin="0,0,0,3"/>
-                            <RadioButton x:Name="NavReview" Content="📊 Profile" Style="{StaticResource SidebarNavButton}" Tag="Review" Click="SidebarModule_Click"/>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="6,8">
+                        <StackPanel>
+                            <RadioButton x:Name="NavOptimizer" Style="{StaticResource SidebarNavButton}" IsChecked="True"
+                                         ToolTip="System Optimizer" Tag="Optimizer" Click="SidebarModule_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="🧹" Style="{StaticResource ModuleIcon}"/>
+                                    <TextBlock Text="System Optimizer" Style="{StaticResource ModuleLabel}"/>
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="NavUtilities" Style="{StaticResource SidebarNavButton}"
+                                         ToolTip="Tiện Ích &amp; Tự Động" Tag="Utilities" Click="SidebarModule_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="⚡" Style="{StaticResource ModuleIcon}"/>
+                                    <TextBlock Text="Tiện Ích &amp; Tự Động" Style="{StaticResource ModuleLabel}"/>
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="NavFileProcessing" Style="{StaticResource SidebarNavButton}"
+                                         ToolTip="Xử lý tệp" Tag="FileProcessing" Click="SidebarModule_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="📁" Style="{StaticResource ModuleIcon}"/>
+                                    <TextBlock Text="Xử lý tệp" Style="{StaticResource ModuleLabel}"/>
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="NavReview" Style="{StaticResource SidebarNavButton}"
+                                         ToolTip="Profile" Tag="Review" Click="SidebarModule_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="📊" Style="{StaticResource ModuleIcon}"/>
+                                    <TextBlock Text="Profile" Style="{StaticResource ModuleLabel}"/>
+                                </StackPanel>
+                            </RadioButton>
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>
@@ -209,7 +237,6 @@
                                     <Border BorderBrush="{DynamicResource AccentCyan}" BorderThickness="0,0,0,2" Padding="4,4" Margin="0,0,8,0">
                                         <TextBlock Text="TERMINAL" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
                                     </Border>
-                                    <TextBlock Text="Realtime Log Console" FontSize="10.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                                 </StackPanel>
 
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -244,7 +271,7 @@
                 <!-- Left Status Controls -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Click="BtnToggleSidebar_Click" Background="Transparent" BorderThickness="0" Cursor="Hand" Padding="5,0" Margin="0,0,8,0" ToolTip="Đóng / Mở thanh Modules (Ctrl+B)">
-                        <TextBlock x:Name="TxtStatusSidebar" Text="◧ Modules: Mở" FontSize="11" Foreground="{DynamicResource StatusBarFg}"/>
+                        <TextBlock x:Name="TxtStatusSidebar" Text="◧ Modules: Đóng" FontSize="11" Foreground="{DynamicResource StatusBarFg}"/>
                     </Button>
 
                     <Button Click="MenuToggleTerminal_Click" Background="Transparent" BorderThickness="0" Cursor="Hand" Padding="5,0" Margin="0,0,8,0" ToolTip="Ẩn / Hiện khung Terminal (Ctrl+J)">
@@ -254,11 +281,6 @@
                     <Button Click="BtnToggleAdminCmd_Click" Background="Transparent" BorderThickness="0" Cursor="Hand" Padding="5,0" Margin="0,0,8,0" ToolTip="Bật / Tắt cho phép chạy quyền Admin">
                         <TextBlock x:Name="TxtStatusAdmin" Text="🔒 Admin: TẮT" FontSize="11" Foreground="{DynamicResource StatusBarFg}"/>
                     </Button>
-                </StackPanel>
-
-                <!-- Right Status Indicators -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <TextBlock Text="UTF-8" FontSize="11" Margin="8,0" VerticalAlignment="Center"/>
                 </StackPanel>
             </Grid>
         </Border>

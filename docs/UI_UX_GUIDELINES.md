@@ -71,7 +71,7 @@ Tùy theo Card có **setting phụ** hay không mà chọn 1 trong 2 mẫu sau:
 - **Tab con trong Module**: `SubTabButton`.
 - **Nút bấm**: `PrimaryButton` (hành động chính), `SecondaryButton` (thao tác phụ), `DangerButton` (xóa/dừng khẩn cấp), `IconToolButton` (nút icon nhỏ).
 - **Nhập liệu & Tiến trình**: `FlatTextBox`, `FlatComboBox`, `FlatProgressBar`, `FlatDataGrid`.
-- **Luồng bất đồng bộ**: Tác vụ chạy nền phải giữ UI phản hồi tốt, cập nhật control WPF trên UI thread (`Dispatcher` nếu cần) và hỗ trợ hủy qua `CancellationToken` / `SystemCore.CheckEmergencyStop()`.
+- **Luồng bất đồng bộ**: Tác vụ chạy nền phải giữ UI phản hồi tốt, cập nhật control WPF trên UI thread (`Dispatcher` nếu cần) và hỗ trợ hủy qua `CancellationToken`.
 
 ---
 

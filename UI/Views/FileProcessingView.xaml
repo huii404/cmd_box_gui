@@ -5,12 +5,21 @@
     <TabControl x:Name="ProcessingTabs" Margin="16" Background="Transparent" BorderThickness="0" Padding="0">
         <TabControl.Template>
             <ControlTemplate TargetType="TabControl">
-                <DockPanel KeyboardNavigation.TabNavigation="Local">
-                    <TabPanel DockPanel.Dock="Top" IsItemsHost="True"
-                              KeyboardNavigation.TabIndex="0" KeyboardNavigation.TabNavigation="Once"/>
-                    <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"
-                                      Margin="0,16,0,0" KeyboardNavigation.TabIndex="1"/>
-                </DockPanel>
+                <Grid KeyboardNavigation.TabNavigation="Local">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Grid.Row="0">
+                        <ContentPresenter DockPanel.Dock="Right" VerticalAlignment="Center"
+                                          Content="{Binding SelectedItem.Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                          KeyboardNavigation.TabIndex="1"/>
+                        <TabPanel IsItemsHost="True" VerticalAlignment="Center" Margin="0,0,0,4"
+                                  KeyboardNavigation.TabIndex="0" KeyboardNavigation.TabNavigation="Once"/>
+                    </DockPanel>
+                    <ContentPresenter x:Name="PART_SelectedContentHost" Grid.Row="1" ContentSource="SelectedContent"
+                                      Margin="0,12,0,0" KeyboardNavigation.TabIndex="2"/>
+                </Grid>
             </ControlTemplate>
         </TabControl.Template>
         <TabControl.ItemContainerStyle>
@@ -43,14 +52,10 @@
             </Style>
         </TabControl.ItemContainerStyle>
         <TabItem x:Name="MediaTab" Header="Media">
-            <ScrollViewer x:Name="MediaScrollViewer" VerticalScrollBarVisibility="Auto">
-                <views:MediaView x:Name="MediaTools"/>
-            </ScrollViewer>
+            <views:MediaView x:Name="MediaTools"/>
         </TabItem>
         <TabItem x:Name="FileToolsTab" Header="Xử lý file">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <views:FileToolsView x:Name="DocumentTools"/>
-            </ScrollViewer>
+            <views:FileToolsView x:Name="DocumentTools"/>
         </TabItem>
     </TabControl>
 </UserControl>

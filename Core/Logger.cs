@@ -33,8 +33,6 @@ namespace CMD_BOX_GUI.Core
 
     public static class Logger
     {
-        public static event Action<LogEntry>? OnLog;
-
         private static readonly ConcurrentQueue<LogEntry> _queue = new();
 
         public static void Log(string message, LogLevel level = LogLevel.Info)
@@ -47,7 +45,6 @@ namespace CMD_BOX_GUI.Core
             };
 
             _queue.Enqueue(entry);
-            OnLog?.Invoke(entry);
         }
 
         public static List<LogEntry> DequeueBatch(int maxEntries)

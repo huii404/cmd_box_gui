@@ -44,23 +44,32 @@ namespace CMD_BOX_GUI.Core
             }
         }
 
-        public static bool CheckEmergencyStop()
+        internal static IEnumerable<string> ExpandAndFilterPaths(IEnumerable<string> paths, Func<string, bool> filter)
         {
-            return (NativeMethods.GetAsyncKeyState(NativeMethods.VK_ESCAPE) & 0x8000) != 0 ||
-                   (NativeMethods.GetAsyncKeyState(NativeMethods.VK_F6) & 0x8000) != 0;
-        }
+            foreach (var p in paths)
+            {
+                if (File.Exists(p) && filter(p))
+                {
+                    yield return p;
+                }
+                else if (Directory.Exists(p))
+                {
+                    string[] files;
+                    try
+                    {
+                        files = Directory.GetFiles(p, "*.*", SearchOption.TopDirectoryOnly);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        continue;
+                    }
 
-        public static async Task<int> RunAdminCmdAsync(string cmdCommand, CancellationToken cancellationToken = default)
-        {
-            if (string.IsNullOrWhiteSpace(cmdCommand)) return 0;
-            return await ProcessRunner.RunProcessAsync(
-                "cmd.exe",
-                $"/c {cmdCommand}",
-                onOutputLine: line => { if (!string.IsNullOrWhiteSpace(line)) Logger.Info($"[CMD] {line}"); },
-                onErrorLine: err => { if (!string.IsNullOrWhiteSpace(err)) Logger.Warning($"[CMD] {err}"); },
-                cancellationToken: cancellationToken,
-                runAsAdmin: true
-            );
+                    foreach (var f in files)
+                    {
+                        if (filter(f)) yield return f;
+                    }
+                }
+            }
         }
 
         /// <summary>
@@ -106,45 +115,6 @@ namespace CMD_BOX_GUI.Core
                 try
                 {
                     if (File.Exists(tempBat)) File.Delete(tempBat);
-                }
-                catch { }
-            }
-        }
-
-        /// <summary>
-        /// Đóng gói toàn bộ chuỗi lệnh vào 1 file kịch bản .ps1 tạm và thực thi 1 lần duy nhất với quyền Admin
-        /// </summary>
-        public static async Task<int> RunPowerShellScriptAsync(string psScript, string scriptName = "ps_script", CancellationToken cancellationToken = default)
-        {
-            string tempPs1 = Path.Combine(Path.GetTempPath(), $"cmd_box_{scriptName}_{Guid.NewGuid():N}.ps1");
-            try
-            {
-                // Dùng UTF8 with BOM (true) để PowerShell 5.1 nhận diện đúng 100% tiếng Việt Telex và ký tự Unicode
-                await File.WriteAllTextAsync(tempPs1, psScript, new UTF8Encoding(true), cancellationToken);
-
-                return await ProcessRunner.RunProcessAsync(
-                    "powershell.exe",
-                    $"-NoProfile -ExecutionPolicy Bypass -File \"{tempPs1}\"",
-                    onOutputLine: line => { if (!string.IsNullOrWhiteSpace(line)) Logger.Info($"[{scriptName}] {line}"); },
-                    onErrorLine: err => { if (!string.IsNullOrWhiteSpace(err)) Logger.Warning($"[{scriptName}] {err}"); },
-                    cancellationToken: cancellationToken,
-                    runAsAdmin: true
-                );
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                Logger.Error($"Lỗi khi chạy powershell script [{scriptName}]: {ex.Message}");
-                return -1;
-            }
-            finally
-            {
-                try
-                {
-                    if (File.Exists(tempPs1)) File.Delete(tempPs1);
                 }
                 catch { }
             }

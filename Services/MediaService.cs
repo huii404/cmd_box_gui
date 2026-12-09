@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using CMD_BOX_GUI.Core;
 
@@ -14,8 +15,6 @@ namespace CMD_BOX_GUI.Services
 {
     public class MediaService
     {
-        public static readonly string[] DefaultImageExtensions = { ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".ico", ".gif" };
-        public static readonly string[] DefaultVideoExtensions = { ".mp4", ".mkv", ".avi", ".mov", ".webm", ".flv", ".wmv", ".gif" };
 
         private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -27,6 +26,7 @@ namespace CMD_BOX_GUI.Services
             ".mp4", ".mkv", ".avi", ".mov", ".wmv", ".webm", ".flv", ".m4v", ".ts", ".3gp"
         };
 
+        private string? _manualFfmpegPath;
         private string? _cachedFfmpegPath;
         private (bool isAvailable, string path, string versionInfo)? _cachedFfmpegStatus;
 
@@ -83,13 +83,15 @@ namespace CMD_BOX_GUI.Services
         {
             if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
             {
-                _cachedFfmpegPath = Path.GetFullPath(path);
+                _manualFfmpegPath = Path.GetFullPath(path);
                 _cachedFfmpegStatus = null;
             }
         }
 
         public string FindFFmpegPath(bool forceRefresh = false)
         {
+            if (File.Exists(_manualFfmpegPath)) return _manualFfmpegPath;
+
             if (!forceRefresh && !string.IsNullOrWhiteSpace(_cachedFfmpegPath) && File.Exists(_cachedFfmpegPath))
             {
                 return _cachedFfmpegPath;
@@ -119,7 +121,7 @@ namespace CMD_BOX_GUI.Services
                 {
                     foreach (var p in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
                     {
-                        string target = Path.Combine(p.Trim(), "ffmpeg.exe");
+                        string target = Path.Combine(p.Trim().Trim('"'), "ffmpeg.exe");
                         if (File.Exists(target))
                         {
                             _cachedFfmpegPath = Path.GetFullPath(target);
@@ -136,9 +138,13 @@ namespace CMD_BOX_GUI.Services
 
         public async Task<(bool isAvailable, string path, string versionInfo)> GetFFmpegStatusAsync(bool forceRefresh = false)
         {
-            if (!forceRefresh && _cachedFfmpegStatus.HasValue) return _cachedFfmpegStatus.Value;
-
             string ffmpeg = FindFFmpegPath(forceRefresh);
+            if (!forceRefresh && _cachedFfmpegStatus is { } cached &&
+                string.Equals(cached.path, ffmpeg, StringComparison.OrdinalIgnoreCase))
+            {
+                return cached;
+            }
+
             if (File.Exists(ffmpeg))
             {
                 try
@@ -224,6 +230,9 @@ namespace CMD_BOX_GUI.Services
 
             int audioBitrate = compressionLevel == 0 ? 160 : (compressionLevel >= 2 ? 96 : 128);
 
+            string stagedPath = Path.Combine(
+                Path.GetDirectoryName(outputPath) ?? string.Empty,
+                $".{Guid.NewGuid():N}{Path.GetExtension(outputPath)}");
             string args;
             if (origBitrateKbps > 0)
             {
@@ -233,72 +242,90 @@ namespace CMD_BOX_GUI.Services
 
                 Logger.Info($"[FFmpeg] Nén Video Chuẩn HD [{Path.GetFileName(inputPath)}] (Gốc: {origBitrateKbps} kbps, MaxRate: {maxVideoBitrate} kbps, CRF {crf}, Tune: Film)...");
                 // Dùng -preset slow + -tune film + -profile:v high + -map_metadata 0 để tối ưu nén mà giữ trọn chi tiết và metadata gốc
-                args = $"-y -i \"{inputPath}\" -map_metadata 0 -vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2\" -c:v libx264 -profile:v high -preset slow -tune film -crf {crf} -maxrate {maxVideoBitrate}k -bufsize {maxVideoBitrate * 2}k -pix_fmt yuv420p -movflags +faststart+use_metadata_tags -c:a aac -b:a {targetAudioKbps}k \"{outputPath}\"";
+                args = $"-y -i \"{inputPath}\" -map_metadata 0 -vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2\" -c:v libx264 -profile:v high -preset slow -tune film -crf {crf} -maxrate {maxVideoBitrate}k -bufsize {maxVideoBitrate * 2}k -pix_fmt yuv420p -movflags +faststart+use_metadata_tags -c:a aac -b:a {targetAudioKbps}k \"{stagedPath}\"";
             }
             else
             {
                 Logger.Info($"[FFmpeg] Nén Video Chuẩn HD [{Path.GetFileName(inputPath)}] (CRF {crf}, Tune: Film)...");
-                args = $"-y -i \"{inputPath}\" -map_metadata 0 -vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2\" -c:v libx264 -profile:v high -preset slow -tune film -crf {crf} -pix_fmt yuv420p -movflags +faststart+use_metadata_tags -c:a aac -b:a {audioBitrate}k \"{outputPath}\"";
+                args = $"-y -i \"{inputPath}\" -map_metadata 0 -vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2\" -c:v libx264 -profile:v high -preset slow -tune film -crf {crf} -pix_fmt yuv420p -movflags +faststart+use_metadata_tags -c:a aac -b:a {audioBitrate}k \"{stagedPath}\"";
             }
 
-            int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
-
-            if (code == 0 && File.Exists(outputPath))
+            try
             {
-                long newSize = new FileInfo(outputPath).Length;
+                int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
 
-                // Tự động kiểm tra: Nếu sau khi nén mà file vẫn lớn hơn hoặc bằng file gốc -> Chạy Pass 2 an toàn
-                if (newSize >= oldSize)
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (code == 0 && File.Exists(stagedPath) && new FileInfo(stagedPath).Length > 0)
                 {
-                    Logger.Warning($"[FFmpeg] File sau khi encode ({SystemCore.FormatBytes(newSize)}) >= File gốc ({SystemCore.FormatBytes(oldSize)}). Tự động kích hoạt nén thích ứng (Safe Bitrate)...");
-                    
-                    double dur = durationSec > 0 ? durationSec : 10;
-                    long targetSizeBytes = (long)(oldSize * 0.65); // Ép mục tiêu dung lượng ~65%
-                    int strictTotalKbps = Math.Max(160, (int)((targetSizeBytes * 8.0) / (dur * 1000.0)));
-                    int strictAudioKbps = Math.Min(96, Math.Max(48, (int)(strictTotalKbps * 0.12)));
-                    int strictVideoKbps = Math.Max(120, strictTotalKbps - strictAudioKbps);
+                    long newSize = new FileInfo(stagedPath).Length;
 
-                    string retryPath = Path.Combine(
-                        Path.GetDirectoryName(outputPath) ?? string.Empty,
-                        $".{Guid.NewGuid():N}{Path.GetExtension(outputPath)}");
-                    try
+                    // Tự động kiểm tra: Nếu sau khi nén mà file vẫn lớn hơn hoặc bằng file gốc -> Chạy Pass 2 an toàn
+                    if (newSize >= oldSize)
                     {
-                        string pass2Args = $"-y -i \"{inputPath}\" -map_metadata 0 -vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2\" -c:v libx264 -profile:v high -b:v {strictVideoKbps}k -maxrate {strictVideoKbps}k -bufsize {strictVideoKbps * 2}k -preset slow -tune film -pix_fmt yuv420p -movflags +faststart+use_metadata_tags -c:a aac -b:a {strictAudioKbps}k \"{retryPath}\"";
-                        int retryCode = await ProcessRunner.RunProcessAsync(ffmpeg, pass2Args, cancellationToken: cancellationToken);
-                        cancellationToken.ThrowIfCancellationRequested();
+                        Logger.Warning($"[FFmpeg] File sau khi encode ({SystemCore.FormatBytes(newSize)}) >= File gốc ({SystemCore.FormatBytes(oldSize)}). Tự động kích hoạt nén thích ứng (Safe Bitrate)...");
 
-                        if (retryCode == 0 && File.Exists(retryPath))
+                        double dur = durationSec > 0 ? durationSec : 10;
+                        long targetSizeBytes = (long)(oldSize * 0.65); // Ép mục tiêu dung lượng ~65%
+                        int strictTotalKbps = Math.Max(160, (int)((targetSizeBytes * 8.0) / (dur * 1000.0)));
+                        int strictAudioKbps = Math.Min(96, Math.Max(48, (int)(strictTotalKbps * 0.12)));
+                        int strictVideoKbps = Math.Max(120, strictTotalKbps - strictAudioKbps);
+
+                        string retryPath = Path.Combine(
+                            Path.GetDirectoryName(outputPath) ?? string.Empty,
+                            $".{Guid.NewGuid():N}{Path.GetExtension(outputPath)}");
+                        try
                         {
-                            long retrySize = new FileInfo(retryPath).Length;
-                            if (retrySize > 0 && retrySize < newSize)
+                            string pass2Args = $"-y -i \"{inputPath}\" -map_metadata 0 -vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2\" -c:v libx264 -profile:v high -b:v {strictVideoKbps}k -maxrate {strictVideoKbps}k -bufsize {strictVideoKbps * 2}k -preset slow -tune film -pix_fmt yuv420p -movflags +faststart+use_metadata_tags -c:a aac -b:a {strictAudioKbps}k \"{retryPath}\"";
+                            int retryCode = await ProcessRunner.RunProcessAsync(ffmpeg, pass2Args, cancellationToken: cancellationToken);
+                            cancellationToken.ThrowIfCancellationRequested();
+
+                            if (retryCode == 0 && File.Exists(retryPath))
                             {
-                                File.Move(retryPath, outputPath, overwrite: true);
-                                newSize = retrySize;
+                                long retrySize = new FileInfo(retryPath).Length;
+                                if (retrySize > 0 && retrySize < newSize)
+                                {
+                                    File.Move(retryPath, stagedPath, overwrite: true);
+                                    newSize = retrySize;
+                                }
+                            }
+                            else
+                            {
+                                Logger.Warning("[FFmpeg] Nén lại thất bại. Giữ bản nén đầu tiên.");
                             }
                         }
-                        else
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                         {
-                            Logger.Warning("[FFmpeg] Nén lại thất bại. Giữ bản nén đầu tiên.");
+                            Logger.Warning($"[FFmpeg] Không thể lưu bản nén lại: {ex.Message}. Giữ bản nén đầu tiên.");
+                        }
+                        finally
+                        {
+                            DeleteCompressionTempFile(retryPath);
                         }
                     }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                    {
-                        Logger.Warning($"[FFmpeg] Không thể lưu bản nén lại: {ex.Message}. Giữ bản nén đầu tiên.");
-                    }
-                    finally
-                    {
-                        try { File.Delete(retryPath); }
-                        catch (IOException ex) { Logger.Warning($"[FFmpeg] Không thể xóa tệp nén tạm: {ex.Message}"); }
-                        catch (UnauthorizedAccessException ex) { Logger.Warning($"[FFmpeg] Không thể xóa tệp nén tạm: {ex.Message}"); }
-                    }
+
+                    cancellationToken.ThrowIfCancellationRequested();
+                    File.Move(stagedPath, outputPath, overwrite: true);
+                    Logger.Success($"[FFmpeg] Nén xong Video [{Path.GetFileName(inputPath)}]: {SystemCore.FormatBytes(oldSize)} ➔ {SystemCore.FormatBytes(newSize)}");
+                    return true;
                 }
 
-                Logger.Success($"[FFmpeg] Nén xong Video [{Path.GetFileName(inputPath)}]: {SystemCore.FormatBytes(oldSize)} ➔ {SystemCore.FormatBytes(newSize)}");
-                return true;
+                Logger.Error($"[FFmpeg] Nén Video thất bại cho {Path.GetFileName(inputPath)}");
+                return false;
             }
+            finally
+            {
+                DeleteCompressionTempFile(stagedPath);
+            }
+        }
 
-            Logger.Error($"[FFmpeg] Nén Video thất bại cho {Path.GetFileName(inputPath)}");
-            return false;
+        private static void DeleteCompressionTempFile(string path)
+        {
+            try { File.Delete(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Logger.Warning($"[FFmpeg] Không thể xóa tệp nén tạm: {ex.Message}");
+            }
         }
 
         public async Task<bool> CompressImageAsync(string inputPath, string outputPath, int compressionLevel = 1, CancellationToken cancellationToken = default)
@@ -553,7 +580,22 @@ namespace CMD_BOX_GUI.Services
         {
             if (IsImageFile(inputPath)) return false;
 
+            if (!double.IsFinite(startTimeSec) || startTimeSec < 0 ||
+                !double.IsFinite(durationSec) || durationSec < 0)
+            {
+                Logger.Error("[FFmpeg] Thời điểm bắt đầu và độ dài cắt phải là số giây không âm.");
+                return false;
+            }
+
             string ffmpeg = FindFFmpegPath();
+            var (inputDurationSec, _) = await ProbeMediaInfoAsync(inputPath, ffmpeg, cancellationToken);
+            if (inputDurationSec > 0 && startTimeSec >= inputDurationSec)
+            {
+                Logger.Error(FormattableString.Invariant(
+                    $"[FFmpeg] Thời điểm bắt đầu ({startTimeSec}s) phải nhỏ hơn thời lượng video ({inputDurationSec}s)."));
+                return false;
+            }
+
             string startArg = startTimeSec.ToString(CultureInfo.InvariantCulture);
             string durArg = durationSec > 0 ? FormattableString.Invariant($"-t {durationSec}") : "";
             Logger.Info($"[FFmpeg] Cắt Video [{Path.GetFileName(inputPath)}] từ {startTimeSec}s ({durationSec}s) qua Stream Copy 0.1s...");
@@ -781,10 +823,11 @@ namespace CMD_BOX_GUI.Services
 
                     bool isDark = frameStyle == 1;
                     bool isPolaroid = frameStyle == 2;
+                    bool isGlass = frameStyle == 3;
 
-                    double sidePad = Math.Max(24, Math.Round(shortSide * (isPolaroid ? 0.055 : 0.032)));
+                    double sidePad = Math.Max(24, Math.Round(shortSide * (isPolaroid ? 0.055 : (isGlass ? 0.045 : 0.032))));
                     double topPad = sidePad;
-                    double bottomPad = Math.Max(90, Math.Round(shortSide * (isPolaroid ? 0.175 : 0.125)));
+                    double bottomPad = Math.Max(90, Math.Round(shortSide * (isPolaroid ? 0.175 : (isGlass ? 0.135 : 0.125))));
 
                     int canvasW = (int)Math.Round(imgW + sidePad * 2);
                     int canvasH = (int)Math.Round(imgH + topPad + bottomPad);
@@ -805,11 +848,14 @@ namespace CMD_BOX_GUI.Services
                     double drawImgW = canvasW - sidePad * 2;
                     double drawImgH = canvasH - topPad - bottomPad;
 
-                    Brush bgBrush = isDark ? new SolidColorBrush(Color.FromRgb(18, 18, 20)) : Brushes.White;
-                    Brush primaryText = isDark ? new SolidColorBrush(Color.FromRgb(244, 244, 246)) : new SolidColorBrush(Color.FromRgb(24, 24, 27));
-                    Brush secondaryText = isDark ? new SolidColorBrush(Color.FromRgb(161, 161, 170)) : new SolidColorBrush(Color.FromRgb(113, 113, 122));
+                    Brush bgBrush = (isDark || isGlass) ? new SolidColorBrush(Color.FromRgb(18, 18, 22)) : Brushes.White;
+                    Brush primaryText = (isDark || isGlass) ? new SolidColorBrush(Color.FromRgb(248, 250, 252)) : new SolidColorBrush(Color.FromRgb(24, 24, 27));
+                    Brush secondaryText = (isDark || isGlass) ? new SolidColorBrush(Color.FromRgb(203, 213, 225)) : new SolidColorBrush(Color.FromRgb(113, 113, 122));
                     Brush accentBrush = new SolidColorBrush(Color.FromRgb(220, 38, 38)); // Chấm đỏ kiểu Leica
-                    Pen dividerPen = new Pen(isDark ? new SolidColorBrush(Color.FromRgb(55, 55, 62)) : new SolidColorBrush(Color.FromRgb(228, 228, 231)), Math.Max(1.0, bottomPad * 0.014));
+                    Pen dividerPen = new Pen(isGlass
+                        ? new SolidColorBrush(Color.FromArgb(110, 255, 255, 255))
+                        : (isDark ? new SolidColorBrush(Color.FromRgb(55, 55, 62)) : new SolidColorBrush(Color.FromRgb(228, 228, 231))),
+                        Math.Max(1.0, bottomPad * 0.014));
 
                     string cameraTitle = BuildCameraTitle(exif);
                     string leftSub = !string.IsNullOrWhiteSpace(exif.DateTaken)
@@ -831,8 +877,15 @@ namespace CMD_BOX_GUI.Services
                     var visual = new DrawingVisual();
                     using (DrawingContext dc = visual.RenderOpen())
                     {
-                        dc.DrawRectangle(bgBrush, null, new Rect(0, 0, canvasW, canvasH));
-                        dc.DrawImage(source, new Rect(sidePad, topPad, drawImgW, drawImgH));
+                        if (isGlass)
+                        {
+                            DrawGlassExifFrame(dc, source, canvasW, canvasH, sidePad, topPad, drawImgW, drawImgH);
+                        }
+                        else
+                        {
+                            dc.DrawRectangle(bgBrush, null, new Rect(0, 0, canvasW, canvasH));
+                            dc.DrawImage(source, new Rect(sidePad, topPad, drawImgW, drawImgH));
+                        }
 
                         double barTop = topPad + drawImgH;
                         double centerY = barTop + bottomPad * 0.5;
@@ -919,6 +972,147 @@ namespace CMD_BOX_GUI.Services
             thread.IsBackground = true;
             thread.Start();
             return tcs.Task;
+        }
+
+        private static void DrawGlassExifFrame(
+            DrawingContext dc,
+            BitmapSource source,
+            int canvasW,
+            int canvasH,
+            double sidePad,
+            double topPad,
+            double drawImgW,
+            double drawImgH)
+        {
+            // 1. Nền tối trung tính chống hở mép khi làm mờ
+            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(16, 18, 24)), null, new Rect(0, 0, canvasW, canvasH));
+
+            // 2. Render nền ảnh làm mờ ở độ phân giải 1/4 để lấy màu phản chiếu từ chính bức ảnh (nhanh & mượt)
+            int bgW = Math.Max(200, (int)Math.Round(canvasW * 0.25));
+            int bgH = Math.Max(200, (int)Math.Round(canvasH * 0.25));
+            double blurRadius = Math.Clamp(Math.Min(bgW, bgH) * 0.14, 18, 50);
+            double bleed = blurRadius * 1.6;
+
+            // Tính hình chữ nhật UniformToFill trên bgW x bgH + bleed để giữ tỉ lệ ảnh gốc
+            double targetW = bgW + bleed * 2;
+            double targetH = bgH + bleed * 2;
+            double srcAspect = (double)source.PixelWidth / Math.Max(1, source.PixelHeight);
+            double dstAspect = targetW / Math.Max(1, targetH);
+            double drawBgW = targetW;
+            double drawBgH = targetH;
+            if (srcAspect > dstAspect)
+                drawBgW = targetH * srcAspect;
+            else
+                drawBgH = targetW / srcAspect;
+
+            double drawBgX = (bgW - drawBgW) / 2.0;
+            double drawBgY = (bgH - drawBgH) / 2.0;
+
+            var bgVisual = new DrawingVisual
+            {
+                Effect = new BlurEffect
+                {
+                    Radius = blurRadius,
+                    KernelType = KernelType.Gaussian,
+                    RenderingBias = RenderingBias.Quality
+                }
+            };
+            using (DrawingContext bgDc = bgVisual.RenderOpen())
+            {
+                bgDc.DrawImage(source, new Rect(drawBgX, drawBgY, drawBgW, drawBgH));
+            }
+
+            var bgRtb = new RenderTargetBitmap(bgW, bgH, 96, 96, PixelFormats.Pbgra32);
+            bgRtb.Render(bgVisual);
+            bgRtb.Freeze();
+
+            dc.DrawImage(bgRtb, new Rect(0, 0, canvasW, canvasH));
+
+            // 3. Lớp phủ kính mờ (Frosted Glass Tint) giúp giữ độ tương phản chữ EXIF
+            var glassTint = new LinearGradientBrush(
+                new GradientStopCollection
+                {
+                    new GradientStop(Color.FromArgb(72, 24, 28, 38), 0.0),
+                    new GradientStop(Color.FromArgb(105, 16, 18, 26), 0.72),
+                    new GradientStop(Color.FromArgb(150, 10, 12, 18), 1.0)
+                },
+                new Point(0, 0),
+                new Point(0, 1));
+            dc.DrawRectangle(glassTint, null, new Rect(0, 0, canvasW, canvasH));
+
+            // 4. Ánh phản quang chéo kiểu mặt kính (Diagonal Specular Sheen)
+            var specularSheen = new LinearGradientBrush(
+                new GradientStopCollection
+                {
+                    new GradientStop(Color.FromArgb(52, 255, 255, 255), 0.00),
+                    new GradientStop(Color.FromArgb(18, 255, 255, 255), 0.24),
+                    new GradientStop(Color.FromArgb(0, 255, 255, 255), 0.44),
+                    new GradientStop(Color.FromArgb(24, 255, 255, 255), 0.62),
+                    new GradientStop(Color.FromArgb(4, 255, 255, 255), 0.80),
+                    new GradientStop(Color.FromArgb(30, 255, 255, 255), 1.00)
+                },
+                new Point(0, 0),
+                new Point(1, 0.85));
+            dc.DrawRectangle(specularSheen, null, new Rect(0, 0, canvasW, canvasH));
+
+            // 5. Viền sáng mép ngoài tấm kính (Outer Glass Rim)
+            double rimThickness = Math.Max(1.5, sidePad * 0.03);
+            var rimBrush = new LinearGradientBrush(
+                Color.FromArgb(120, 255, 255, 255),
+                Color.FromArgb(28, 255, 255, 255),
+                new Point(0, 0),
+                new Point(1, 1));
+            dc.DrawRectangle(null, new Pen(rimBrush, rimThickness),
+                new Rect(rimThickness / 2.0, rimThickness / 2.0, canvasW - rimThickness, canvasH - rimThickness));
+
+            // 6. Bóng đổ mềm & khung ảnh bo góc đặt nổi trên mặt kính
+            var imgRect = new Rect(sidePad, topPad, drawImgW, drawImgH);
+            double cornerRadius = Math.Max(10, Math.Min(drawImgW, drawImgH) * 0.022);
+            double shadowStep = Math.Max(3.0, sidePad * 0.14);
+
+            for (int i = 3; i >= 1; i--)
+            {
+                double expand = shadowStep * i * 0.55;
+                double offsetY = shadowStep * i * 0.35;
+                var shadowRect = new Rect(
+                    imgRect.X - expand,
+                    imgRect.Y - expand * 0.4 + offsetY,
+                    imgRect.Width + expand * 2,
+                    imgRect.Height + expand * 1.4);
+                byte alpha = (byte)(36 - i * 8);
+                dc.DrawRoundedRectangle(
+                    new SolidColorBrush(Color.FromArgb(alpha, 0, 0, 0)),
+                    null,
+                    shadowRect,
+                    cornerRadius + expand * 0.35,
+                    cornerRadius + expand * 0.35);
+            }
+
+            // Vẽ ảnh chính bo góc
+            dc.PushClip(new RectangleGeometry(imgRect, cornerRadius, cornerRadius));
+            dc.DrawImage(source, imgRect);
+
+            // Phản quang kính nhẹ ở góc trên-trái ảnh
+            var photoGlint = new LinearGradientBrush(
+                new GradientStopCollection
+                {
+                    new GradientStop(Color.FromArgb(34, 255, 255, 255), 0.0),
+                    new GradientStop(Color.FromArgb(10, 255, 255, 255), 0.28),
+                    new GradientStop(Color.FromArgb(0, 255, 255, 255), 0.55)
+                },
+                new Point(0, 0),
+                new Point(0.65, 0.55));
+            dc.DrawRectangle(photoGlint, null, imgRect);
+            dc.Pop();
+
+            // Viền vát kính quanh khung ảnh
+            double innerBorder = Math.Max(1.2, sidePad * 0.028);
+            var innerRimBrush = new LinearGradientBrush(
+                Color.FromArgb(150, 255, 255, 255),
+                Color.FromArgb(40, 255, 255, 255),
+                new Point(0, 0),
+                new Point(1, 1));
+            dc.DrawRoundedRectangle(null, new Pen(innerRimBrush, innerBorder), imgRect, cornerRadius, cornerRadius);
         }
 
         private static FormattedText CreateFormattedText(string text, Typeface typeface, double emSize, Brush brush)

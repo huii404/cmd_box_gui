@@ -19,14 +19,14 @@ namespace CMD_BOX_GUI.Services
             _autoClickCts = new CancellationTokenSource();
             var token = _autoClickCts.Token;
 
-            Logger.Info($"Auto Click tại ({x}, {y}) | {clickCount} lần | {intervalMs}ms. [ESC/F6 ngắt]");
+            Logger.Info($"Auto Click tại ({x}, {y}) | {clickCount} lần | {intervalMs}ms.");
 
             await Task.Run(async () =>
             {
                 int executed = 0;
                 for (int i = 0; i < clickCount; i++)
                 {
-                    if (token.IsCancellationRequested || SystemCore.CheckEmergencyStop())
+                    if (token.IsCancellationRequested)
                     {
                         Logger.Warning($"Đã ngắt Auto Click ({executed}/{clickCount}).");
                         break;
@@ -43,7 +43,7 @@ namespace CMD_BOX_GUI.Services
                 }
 
                 if (executed == clickCount) Logger.Success($"Đã click xong {clickCount} lần!");
-            }, token);
+            });
         }
 
         public void StopAutoClick() => _autoClickCts?.Cancel();
@@ -54,12 +54,13 @@ namespace CMD_BOX_GUI.Services
             _spamCts = new CancellationTokenSource();
             var token = _spamCts.Token;
 
-            Logger.Info($"Spam Text ({count} lần)... Bắt đầu sau 2s. [ESC/F6 ngắt]");
+            Logger.Info($"Spam Text ({count} lần)... Bắt đầu sau 2s.");
             try { await Task.Delay(2000, token); }
             catch (TaskCanceledException) { return; }
 
             await Task.Run(async () =>
             {
+                if (token.IsCancellationRequested) return;
                 if (!TrySetClipboardText(content))
                 {
                     Logger.Error("[Spam Text] Đã dừng vì không thể ghi vào clipboard.");
@@ -69,7 +70,7 @@ namespace CMD_BOX_GUI.Services
                 int executed = 0;
                 for (int i = 0; i < count; i++)
                 {
-                    if (token.IsCancellationRequested || SystemCore.CheckEmergencyStop())
+                    if (token.IsCancellationRequested)
                     {
                         Logger.Warning($"Đã ngắt Spam Text ({executed}/{count}).");
                         break;
@@ -79,6 +80,7 @@ namespace CMD_BOX_GUI.Services
                     if (autoPressEnter)
                     {
                         await Task.Delay(15);
+                        if (token.IsCancellationRequested) break;
                         SystemCore.SimulateEnter();
                     }
 
@@ -88,7 +90,7 @@ namespace CMD_BOX_GUI.Services
                 }
 
                 if (executed == count) Logger.Success($"Đã gửi xong {count} lần!");
-            }, token);
+            });
         }
 
         public void StopSpamText() => _spamCts?.Cancel();
@@ -102,7 +104,7 @@ namespace CMD_BOX_GUI.Services
             _spamCts = new CancellationTokenSource();
             var token = _spamCts.Token;
 
-            Logger.Info($"Auto Paste {lines.Length} dòng... Bắt đầu sau 2s. [ESC/F6 ngắt]");
+            Logger.Info($"Auto Paste {lines.Length} dòng... Bắt đầu sau 2s.");
             try { await Task.Delay(2000, token); }
             catch (TaskCanceledException) { return; }
 
@@ -111,7 +113,7 @@ namespace CMD_BOX_GUI.Services
                 int executed = 0;
                 foreach (var line in lines)
                 {
-                    if (token.IsCancellationRequested || SystemCore.CheckEmergencyStop())
+                    if (token.IsCancellationRequested)
                     {
                         Logger.Warning($"Đã ngắt Auto Paste ({executed}/{lines.Length}).");
                         break;
@@ -122,10 +124,11 @@ namespace CMD_BOX_GUI.Services
                         Logger.Error($"[Auto Paste] Đã dừng vì không thể ghi vào clipboard ({executed}/{lines.Length} dòng đã dán).");
                         return;
                     }
-                    if (token.IsCancellationRequested || SystemCore.CheckEmergencyStop()) break;
+                    if (token.IsCancellationRequested) break;
 
                     SystemCore.SimulateCtrlV();
                     await Task.Delay(15);
+                if (token.IsCancellationRequested) break;
                     SystemCore.SimulateEnter();
 
                     executed++;
@@ -134,7 +137,7 @@ namespace CMD_BOX_GUI.Services
                 }
 
                 if (executed == lines.Length) Logger.Success($"Đã dán xong {lines.Length} dòng dữ liệu!");
-            }, token);
+            });
         }
 
         private static bool TrySetClipboardText(string text)
@@ -157,13 +160,22 @@ namespace CMD_BOX_GUI.Services
             return false;
         }
 
-        public async Task OpenBatteryReportHtmlAsync()
+        public async Task<bool> OpenBatteryReportHtmlAsync()
         {
             string htmlPath = Path.Combine(Path.GetTempPath(), "cmd_battery_report.html");
-            if (await ExportBatteryReportHtmlAsync(htmlPath))
+            if (!await ExportBatteryReportHtmlAsync(htmlPath))
+                return false;
+
+            try
             {
                 Process.Start(new ProcessStartInfo { FileName = htmlPath, UseShellExecute = true });
                 Logger.Success("Đã mở báo cáo pin HTML trên trình duyệt.");
+                return true;
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                Logger.Error($"Không thể mở báo cáo pin HTML: {ex.Message}");
+                return false;
             }
         }
 

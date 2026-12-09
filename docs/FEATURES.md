@@ -21,7 +21,7 @@ Quay lại trang tổng quan dự án: [README.md](../README.md)
   - Lọc/tìm kiếm theo tên, đặt 4 chế độ khởi động (`Disabled`, `Manual`, `Auto`, `Auto Delayed`), chạy lẻ hoặc áp dụng hàng loạt trong 1 lần.
 
 ### ⚡ Tiện Ích & Tự Động (`UtilitiesView`)
-- **Auto Clicker**: Tự động click theo tọa độ `X, Y` (có nút lấy tọa độ sau 3 giây), tùy chỉnh số lần và độ trễ (ms), hỗ trợ ngắt khẩn cấp `ESC / F6`.
+- **Auto Clicker**: Tự động click theo tọa độ `X, Y` (có nút lấy tọa độ sau 3 giây), tùy chỉnh số lần và độ trễ (ms), có nút **Dừng Lại**.
 - **Spam Text & Auto Paste Dòng**: Gửi lặp lại văn bản hoặc dán lần lượt từng dòng qua clipboard với độ trễ tùy chỉnh.
 - **Báo Cáo Pin Laptop (Battery Report)**:
   - **Xuất file `.html`**: Chọn thư mục lưu `battery-report-*.html` qua `powercfg /batteryreport` và mở Explorer trỏ tới file.

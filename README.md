@@ -2,7 +2,7 @@
 
 Bộ công cụ tối ưu hệ thống Windows, tiện ích tự động hóa và xử lý đa phương tiện hiệu năng cao trên nền tảng WPF (.NET 10).
 
-Xem [danh sách tính năng](docs/FEATURES.md), [bản đồ mã nguồn & kiểm tra](docs/DEVELOPMENT.md), [quy chuẩn UX/UI](docs/UI_UX_GUIDELINES.md) và [quy tắc nâng cấp & commit](docs/RELEASE_RULES.md).
+Xem [danh sách tính năng](docs/FEATURES.md), [bản đồ mã nguồn &amp; kiểm tra](docs/DEVELOPMENT.md), [quy chuẩn UX/UI](docs/UI_UX_GUIDELINES.md) và [quy tắc nâng cấp &amp; commit](docs/RELEASE_RULES.md).
 
 ---
 
@@ -16,11 +16,11 @@ Xem [danh sách tính năng](docs/FEATURES.md), [bản đồ mã nguồn & kiể
 
 ## 2. Phân hệ chính (Tóm tắt)
 
-| Phân hệ | Mô tả ngắn |
-| :--- | :--- |
-| **🧹 System Optimizer** | Dọn rác đa tầng (Quick Clean, Deep Clean PRO, `Windows.old`, Dev/Browser Cache) & quản lý dịch vụ nền Windows. |
-| **⚡ Tiện Ích & Tự Động** | Auto Clicker theo tọa độ, Spam Text / Auto Paste dòng, và xuất/mở báo cáo pin Laptop (`powercfg`). |
-| **📁 Xử lý tệp** | Tab **Media** hỗ trợ nén, đổi định dạng, làm nét, xóa metadata, tạo khung EXIF, tách âm thanh và cắt video. Tab **Xử lý file** chuyển đổi hàng loạt tệp Word (`.docx`, `.doc`, `.rtf`, `.odt`) sang PDF qua Microsoft Word hoặc LibreOffice. |
+| Phân hệ                            | Mô tả ngắn                                                                                                                                                                                                                                                                             |
+| :----------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **🧹 System Optimizer**        | Dọn rác đa tầng (Quick Clean, Deep Clean PRO, `Windows.old`, Dev/Browser Cache) & quản lý dịch vụ nền Windows.                                                                                                                                                                 |
+| **⚡ Tiện Ích & Tự Động** | Auto Clicker theo tọa độ, Spam Text / Auto Paste dòng, và xuất/mở báo cáo pin Laptop (`powercfg`).                                                                                                                                                                             |
+| **📁 Xử lý tệp**            | Tab **Media** hỗ trợ nén, đổi định dạng, làm nét, xóa metadata, tạo khung EXIF, tách âm thanh và cắt video. Tab **Xử lý file** chuyển đổi hàng loạt tệp Word (`.docx`, `.doc`, `.rtf`, `.odt`) sang PDF qua Microsoft Word hoặc LibreOffice. |
 
 Chi tiết tính năng hiện có nằm trong [FEATURES.md](docs/FEATURES.md).
 

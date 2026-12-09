@@ -14,6 +14,9 @@ namespace CMD_BOX_GUI.UI.Views
     {
         private readonly UtilityService _utility = new();
 
+        private int SpamDelayMs =>
+            int.TryParse(TxtSpamDelay.Text, out int delay) && delay >= 0 ? delay : 200;
+
         public UtilitiesView()
         {
             InitializeComponent();
@@ -30,8 +33,10 @@ namespace CMD_BOX_GUI.UI.Views
 
         private void SetRunning(bool running, string statusText)
         {
-            PbUtilities.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
-            TxtUtilStatus.Text = statusText;
+            if (running)
+                StatusBanner.ShowRunning(statusText, 0, 100, isIndeterminate: true);
+            else
+                StatusBanner.ShowStatus(statusText);
         }
 
         private async void BtnGetCurrentMousePos_Click(object sender, RoutedEventArgs e)
@@ -79,7 +84,7 @@ namespace CMD_BOX_GUI.UI.Views
             string content = TxtSpamContent.Text;
             if (string.IsNullOrEmpty(content)) return;
             if (!int.TryParse(TxtSpamCount.Text, out int count) || count <= 0) count = 10;
-            if (!int.TryParse(TxtSpamDelay.Text, out int delay) || delay < 0) delay = 200;
+            int delay = SpamDelayMs;
 
             BtnStartSpam.IsEnabled = false;
             try
@@ -90,6 +95,8 @@ namespace CMD_BOX_GUI.UI.Views
             finally { BtnStartSpam.IsEnabled = true; }
         }
 
+        private void BtnStopSpam_Click(object sender, RoutedEventArgs e) => _utility.StopSpamText();
+
         private async void BtnAutoPasteLines_Click(object sender, RoutedEventArgs e)
         {
             string content = TxtSpamContent.Text;
@@ -99,7 +106,7 @@ namespace CMD_BOX_GUI.UI.Views
             try
             {
                 TelemetryDbService.RecordUsage("util_auto_paste", "Auto Paste Dòng", "Tiện Ích", "Dán nhiều dòng");
-                await _utility.AutoPasteMultiLinesAsync(content, 250);
+                await _utility.AutoPasteMultiLinesAsync(content, SpamDelayMs);
             }
             finally { BtnAutoPasteLines.IsEnabled = true; }
         }
@@ -151,7 +158,12 @@ namespace CMD_BOX_GUI.UI.Views
             SetRunning(true, "Đang trích xuất và mở báo cáo pin trên web...");
             try
             {
-                await _utility.OpenBatteryReportHtmlAsync();
+                if (!await _utility.OpenBatteryReportHtmlAsync())
+                {
+                    SetRunning(false, "Không thể xuất hoặc mở báo cáo pin. Xem log để biết chi tiết.");
+                    return;
+                }
+
                 TelemetryDbService.RecordUsage("util_battery_web", "Mở Báo Cáo Pin Web", "Tiện Ích", "Xem trên trình duyệt");
                 SetRunning(false, "Đã mở báo cáo pin trên trình duyệt.");
             }

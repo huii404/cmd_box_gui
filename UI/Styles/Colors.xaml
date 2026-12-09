@@ -5,21 +5,16 @@
     <!-- Surfaces & Backgrounds -->
     <SolidColorBrush x:Key="BgPrimary" Color="#1E1E1E"/>
     <SolidColorBrush x:Key="BgSecondary" Color="#252526"/>
-    <SolidColorBrush x:Key="ActivityBarBg" Color="#333333"/>
-    <SolidColorBrush x:Key="ActivityBarFg" Color="#858585"/>
-    <SolidColorBrush x:Key="ActivityBarActiveFg" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="ActivityBarActiveBorder" Color="#007ACC"/>
 
-    <!-- Editor Tabs & Breadcrumbs -->
+    <!-- Editor Tabs -->
     <SolidColorBrush x:Key="EditorTabBg" Color="#2D2D2D"/>
     <SolidColorBrush x:Key="EditorTabActiveBg" Color="#1E1E1E"/>
     <SolidColorBrush x:Key="EditorTabBorder" Color="#252526"/>
-    <SolidColorBrush x:Key="BreadcrumbsBg" Color="#1E1E1E"/>
 
     <!-- Status Bar -->
     <SolidColorBrush x:Key="StatusBarBg" Color="#007ACC"/>
     <SolidColorBrush x:Key="StatusBarFg" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="StatusBarSubtle" Color="#005A9E"/>
 
     <!-- Cards & Panels -->
     <SolidColorBrush x:Key="BgCard" Color="#252526"/>
@@ -42,7 +37,6 @@
     <SolidColorBrush x:Key="AccentWarning" Color="#CCA700"/>
     <SolidColorBrush x:Key="AccentDanger" Color="#F14C4C"/>
     <SolidColorBrush x:Key="AccentCyan" Color="#4FC1FF"/>
-    <SolidColorBrush x:Key="AccentPurple" Color="#C586C0"/>
 
     <!-- Integrated Terminal -->
     <SolidColorBrush x:Key="TerminalBg" Color="#181818"/>

@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
+             xmlns:controls="clr-namespace:CMD_BOX_GUI.UI.Controls"
              mc:Ignorable="d" 
              d:DesignHeight="720" d:DesignWidth="920">
     <UserControl.Resources>
@@ -59,9 +60,6 @@
                             <Border Grid.Column="0" Style="{StaticResource UtilInnerBlock}">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,8">
-                                        <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="8,2" DockPanel.Dock="Right" VerticalAlignment="Center">
-                                            <TextBlock Text="ESC / F6 ngắt" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource AccentWarning}"/>
-                                        </Border>
                                         <StackPanel>
                                             <TextBlock Text="🎯 Auto Clicker (Nhấp Chuột Theo Vị Trí)" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
                                             <TextBlock Text="Tự động click tại tọa độ X, Y cố định theo số lần và độ trễ" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0"/>
@@ -106,22 +104,19 @@
                             <Border Grid.Column="0" Style="{StaticResource UtilInnerBlock}">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,8">
-                                        <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="8,2" DockPanel.Dock="Right" VerticalAlignment="Center">
-                                            <TextBlock Text="ESC / F6 ngắt" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource AccentWarning}"/>
-                                        </Border>
                                         <StackPanel>
                                             <TextBlock Text="💬 Spam Text &amp; Auto Paste Dòng" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
                                             <TextBlock Text="Gửi lặp lại nội dung văn bản hoặc tự động dán lần lượt từng dòng" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0"/>
                                         </StackPanel>
                                     </DockPanel>
 
-                                    <TextBox x:Name="TxtSpamContent" Text="Xin chào bạn!" Style="{StaticResource FlatTextBox}" Height="28" Padding="8,2" FontSize="11" VerticalContentAlignment="Center" Margin="0,0,0,8" ToolTip="Nhập văn bản cần gửi lặp lại hoặc dán nhiều dòng"/>
+                                    <TextBox x:Name="TxtSpamContent" Text="Xin chào bạn!" Style="{StaticResource FlatTextBox}" Height="76" Padding="8,5" FontSize="11" VerticalContentAlignment="Top" Margin="0,0,0,8" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" ToolTip="Nhập văn bản cần gửi lặp lại hoặc dán nhiều dòng"/>
 
                                     <WrapPanel VerticalAlignment="Center">
                                         <TextBlock Text="Số lần:" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,4,0"/>
                                         <TextBox x:Name="TxtSpamCount" Text="10" Style="{StaticResource FlatTextBox}" Width="62" Height="28" Padding="6,2" FontSize="11" VerticalContentAlignment="Center" Margin="0,0,12,0"/>
 
-                                        <TextBlock Text="Delay (ms):" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                        <TextBlock Text="Độ trễ (ms):" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,4,0"/>
                                         <TextBox x:Name="TxtSpamDelay" Text="200" Style="{StaticResource FlatTextBox}" Width="62" Height="28" Padding="6,2" FontSize="11" VerticalContentAlignment="Center"/>
                                     </WrapPanel>
                                 </StackPanel>
@@ -129,8 +124,9 @@
 
                             <!-- Vùng nút hành động bên phải -->
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,0,0" Width="155">
-                                <Button x:Name="BtnStartSpam" Content="🚀 Gửi Lặp Lại" Style="{StaticResource PrimaryButton}" Height="32" Padding="12,4" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6" Click="BtnStartSpam_Click" ToolTip="Tự động spam nội dung liên tục sau 2 giây trễ"/>
+                                <Button x:Name="BtnStartSpam" Content="🚀 Gửi Lặp Lại" Style="{StaticResource SecondaryButton}" Height="32" Padding="12,4" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6" Click="BtnStartSpam_Click" ToolTip="Tự động spam nội dung liên tục sau 2 giây trễ"/>
                                 <Button x:Name="BtnAutoPasteLines" Content="📋 Paste Từng Dòng" Style="{StaticResource SecondaryButton}" Height="30" Padding="10,4" FontSize="11" Click="BtnAutoPasteLines_Click" ToolTip="Tự động dán lần lượt từng dòng có độ trễ"/>
+                                <Button Content="⏹ Dừng Lại" Style="{StaticResource DangerButton}" Height="30" Margin="0,6,0,0" Padding="12,4" FontSize="11" Click="BtnStopSpam_Click"/>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -165,19 +161,7 @@
             </ScrollViewer>
         </Grid>
 
-        <!-- ================= 2. PROGRESS & STATUS FEEDBACK ================= -->
-        <Border Grid.Row="2" Background="{DynamicResource BgCard}" CornerRadius="6" Padding="12,8" Margin="0,10,0,0">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-                <ProgressBar Grid.Row="0" x:Name="PbUtilities" Style="{StaticResource FlatProgressBar}" Margin="0,0,0,6" Visibility="Collapsed" Height="6"/>
-                <DockPanel Grid.Row="1">
-                    <TextBlock x:Name="TxtUtilStatus" Text="Sẵn sàng thực hiện các tiện ích hệ thống." FontSize="11" Foreground="{DynamicResource TextMuted}" DockPanel.Dock="Left" VerticalAlignment="Center"/>
-                    <TextBlock Text="Tiện ích &amp; Tự động hóa hệ thống" FontSize="11" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Right" DockPanel.Dock="Right" VerticalAlignment="Center"/>
-                </DockPanel>
-            </Grid>
-        </Border>
+        <!-- ================= 2. PROGRESS & STATUS FEEDBACK (AUTO-HIDE WHEN IDLE) ================= -->
+        <controls:StatusBanner x:Name="StatusBanner" Grid.Row="2" Margin="0,10,0,0"/>
     </Grid>
 </UserControl>

@@ -1,14 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using CMD_BOX_GUI.Core;
 using CMD_BOX_GUI.Models;
@@ -29,7 +31,7 @@ namespace CMD_BOX_GUI
         private string _currentModule = "Optimizer";
         private WorkspaceTabItem? _activeTab;
 
-        private bool _isSidebarOpen = true;
+        private bool _isSidebarOpen = false;
         private bool _isTerminalVisible = true;
         private bool _isTerminalExpanded = false;
 
@@ -95,11 +97,6 @@ namespace CMD_BOX_GUI
             UpdateTabVisibility();
         }
 
-        private void OpenOrActivateModuleTab(string moduleId)
-        {
-            SwitchToModule(moduleId);
-        }
-
         public void OpenFileInTab(string filePath)
         {
             if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return;
@@ -124,7 +121,7 @@ namespace CMD_BOX_GUI
                 fullPath,
                 onSendToMedia: path =>
                 {
-                    OpenOrActivateModuleTab("FileProcessing");
+                    SwitchToModule("FileProcessing");
                     _fileProcessingView.ImportMedia(path);
                     Logger.Success($"🎬 Đã chuyển tệp [{Path.GetFileName(path)}] sang tab Media.");
                 });
@@ -135,7 +132,6 @@ namespace CMD_BOX_GUI
                 Icon = icon,
                 Title = Path.GetFileName(fullPath),
                 ToolTipText = fullPath,
-                FilePath = fullPath,
                 Content = fileView
             };
 
@@ -218,7 +214,7 @@ namespace CMD_BOX_GUI
         {
             if (sender is FrameworkElement el && el.Tag is string moduleId)
             {
-                OpenOrActivateModuleTab(moduleId);
+                SwitchToModule(moduleId);
             }
         }
 
@@ -246,12 +242,12 @@ namespace CMD_BOX_GUI
             }
         }
 
-        // Đóng / Mở toàn bộ thanh Sidebar Modules
+        // Thu gọn thanh module thành dải biểu tượng.
         private void BtnToggleSidebar_Click(object sender, RoutedEventArgs e)
         {
             _isSidebarOpen = !_isSidebarOpen;
-            SidebarPanel.Visibility = _isSidebarOpen ? Visibility.Visible : Visibility.Collapsed;
-            ColSidebar.Width = _isSidebarOpen ? new GridLength(215) : new GridLength(0);
+            SidebarHeading.Visibility = _isSidebarOpen ? Visibility.Visible : Visibility.Collapsed;
+            ColSidebar.Width = new GridLength(_isSidebarOpen ? 190 : 48);
 
             if (TxtStatusSidebar != null)
             {
@@ -261,29 +257,38 @@ namespace CMD_BOX_GUI
 
         // ================= SỰ KIỆN TOP DROPDOWN MENU & KÉO THẢ FILE =================
 
-        private void MenuOpenFile_Click(object sender, RoutedEventArgs e)
+        private void MenuOpenAppFolder_Click(object sender, RoutedEventArgs e)
         {
-            var dlg = new OpenFileDialog
-            {
-                Title = "Chọn tệp để mở vào Tab mới",
-                Filter = "Tất cả tệp (*.*)|*.*|Văn bản & Script (*.txt;*.log;*.bat;*.cmd;*.ps1;*.json;*.md)|*.txt;*.log;*.bat;*.cmd;*.ps1;*.json;*.md|Ảnh & Video (*.png;*.jpg;*.webp;*.mp4;*.mkv;*.mov)|*.png;*.jpg;*.jpeg;*.webp;*.mp4;*.mkv;*.mov",
-                Multiselect = true
-            };
-
-            if (dlg.ShowDialog() == true)
-            {
-                foreach (var file in dlg.FileNames)
-                {
-                    OpenFileInTab(file);
-                }
-            }
+            OpenFolderInExplorer(AppDomain.CurrentDomain.BaseDirectory, "thư mục ứng dụng");
         }
 
-        private void MenuCloseCurrentTab_Click(object sender, RoutedEventArgs e)
+        private void MenuOpenDownloads_Click(object sender, RoutedEventArgs e)
         {
-            if (_activeTab != null)
+            string downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            OpenFolderInExplorer(downloads, "thư mục Tải xuống");
+        }
+
+        private void MenuOpenDataFolder_Click(object sender, RoutedEventArgs e)
+        {
+            string dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CMD_BOX_GUI");
+            Directory.CreateDirectory(dataDir);
+            OpenFolderInExplorer(dataDir, "thư mục dữ liệu SQLite");
+        }
+
+        private static void OpenFolderInExplorer(string path, string label)
+        {
+            try
             {
-                CloseTab(_activeTab);
+                if (!Directory.Exists(path))
+                {
+                    Logger.Warning($"Không tìm thấy {label}: {path}");
+                    return;
+                }
+                Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                Logger.Warning($"Không thể mở {label}: {ex.Message}");
             }
         }
 
@@ -307,38 +312,6 @@ namespace CMD_BOX_GUI
                 {
                     Logger.Error($"Không thể lưu log: {ex.Message}");
                 }
-            }
-        }
-
-        private void MenuOpenAppFolder_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = AppDomain.CurrentDomain.BaseDirectory,
-                    UseShellExecute = true
-                });
-            }
-            catch (Exception ex)
-            {
-                Logger.Warning($"Không thể mở thư mục app: {ex.Message}");
-            }
-        }
-
-        private void MenuOpenTempFolder_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = Path.GetTempPath(),
-                    UseShellExecute = true
-                });
-            }
-            catch (Exception ex)
-            {
-                Logger.Warning($"Không thể mở thư mục %temp%: {ex.Message}");
             }
         }
 
@@ -402,25 +375,28 @@ namespace CMD_BOX_GUI
             }
         }
 
-        private async void MenuCmdSystemInfo_Click(object sender, RoutedEventArgs e)
+        private async void MenuCmdIpConfig_Click(object sender, RoutedEventArgs e)
         {
-            if (!_isTerminalVisible) ToggleTerminalVisibility();
-            Logger.Info("▶ Đang truy xuất thông tin hệ thống Windows (systeminfo)...");
-            await ProcessRunner.RunProcessAsync("cmd.exe", "/c systeminfo",
-                line => { if (!string.IsNullOrWhiteSpace(line)) Logger.Info(line); },
-                err => { if (!string.IsNullOrWhiteSpace(err)) Logger.Warning(err); });
+            await RunTerminalCommandAsync("Cấu hình mạng (ipconfig /all)", "ipconfig.exe", "/all");
         }
 
-        private void MenuCmdPingTest_Click(object sender, RoutedEventArgs e)
+        private async void MenuCmdNetstat_Click(object sender, RoutedEventArgs e)
+        {
+            await RunTerminalCommandAsync("Cổng mạng đang mở (netstat -ano)", "netstat.exe", "-ano");
+        }
+
+        private async void MenuCmdWifiProfiles_Click(object sender, RoutedEventArgs e)
+        {
+            await RunTerminalCommandAsync("Hồ sơ Wi-Fi đã lưu (netsh wlan)", "netsh.exe", "wlan show profiles");
+        }
+
+        private async Task RunTerminalCommandAsync(string label, string fileName, string arguments)
         {
             if (!_isTerminalVisible) ToggleTerminalVisibility();
-            Logger.Info("▶ Bật tiến trình kiểm tra Ping mạng liên tục (8.8.8.8)...");
-            _ = Task.Run(async () =>
-            {
-                await ProcessRunner.RunProcessAsync("cmd.exe", "/c ping 8.8.8.8 -t",
-                    line => { if (!string.IsNullOrWhiteSpace(line)) Logger.Info(line); },
-                    err => { if (!string.IsNullOrWhiteSpace(err)) Logger.Warning(err); });
-            });
+            Logger.Info($"▶ Đang chạy: {label}...");
+            await ProcessRunner.RunProcessAsync(fileName, arguments,
+                line => { if (!string.IsNullOrWhiteSpace(line)) Logger.Info(line); },
+                err => { if (!string.IsNullOrWhiteSpace(err)) Logger.Warning(err); });
         }
 
         private void MenuLaunchExternalCmd_Click(object sender, RoutedEventArgs e)
@@ -455,11 +431,6 @@ namespace CMD_BOX_GUI
             {
                 Logger.Warning($"Không thể mở PowerShell ngoài: {ex.Message}");
             }
-        }
-
-        private void MenuExit_Click(object sender, RoutedEventArgs e)
-        {
-            Close();
         }
 
         private void Workspace_DragOver(object sender, DragEventArgs e)
@@ -517,10 +488,6 @@ namespace CMD_BOX_GUI
                 {
                     case Key.B:
                         BtnToggleSidebar_Click(this, new RoutedEventArgs());
-                        e.Handled = true;
-                        break;
-                    case Key.O:
-                        MenuOpenFile_Click(this, new RoutedEventArgs());
                         e.Handled = true;
                         break;
                     case Key.W:
@@ -629,10 +596,17 @@ namespace CMD_BOX_GUI
             }
         }
 
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            UpdateWindowTitleBarTheme();
+        }
+
         private void BtnToggleTheme_Click(object sender, RoutedEventArgs e)
         {
             ThemeService.ToggleTheme();
             UpdateThemeUIState();
+            UpdateWindowTitleBarTheme();
             Logger.Info(ThemeService.IsDarkMode ? "Đã chuyển sang Giao diện Tối." : "Đã chuyển sang Giao diện Sáng.");
         }
 
@@ -640,6 +614,22 @@ namespace CMD_BOX_GUI
         {
             string icon = ThemeService.IsDarkMode ? "🌙" : "☀️";
             if (TxtTopThemeIcon != null) TxtTopThemeIcon.Text = icon;
+        }
+
+        private void UpdateWindowTitleBarTheme()
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;
+
+            int useDark = ThemeService.IsDarkMode ? 1 : 0;
+            if (NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_USE_IMMERSIVE_DARK_MODE, ref useDark, sizeof(int)) != 0)
+            {
+                NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, ref useDark, sizeof(int));
+            }
+
+            // Đồng bộ màu nền thanh tiêu đề Windows 11 với BgSecondary (#252526 / #E9ECEF, định dạng COLORREF 0x00BBGGRR)
+            int captionColor = ThemeService.IsDarkMode ? 0x00262525 : 0x00EFECE9;
+            NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_CAPTION_COLOR, ref captionColor, sizeof(int));
         }
 
         private void BtnClearLog_Click(object sender, RoutedEventArgs e)

@@ -8,6 +8,12 @@ x86/
 [Aa][Rr][Mm]*/
 bld/
 *.nupkg
+*.snupkg
+*_wpftmp.csproj
+*.pdb
+*.cache
+TestResults/
+*.trx
 
 # IDE & Editor files (Visual Studio, VS Code, JetBrains)
 .vs/
@@ -30,5 +36,11 @@ Desktop.ini
 $RECYCLE.BIN/
 .DS_Store
 
-publish/*
+# App runtime config & local SQLite data
+config.json
+*.db
+*.db-shm
+*.db-wal
+
+publish/
 *.exe

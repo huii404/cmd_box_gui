@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:models="clr-namespace:CMD_BOX_GUI.Models"
+             xmlns:controls="clr-namespace:CMD_BOX_GUI.UI.Controls"
              mc:Ignorable="d" 
              d:DesignHeight="720" d:DesignWidth="920"
              Loaded="UserControl_Loaded">
@@ -35,9 +36,12 @@
 
         <DockPanel Grid.Row="0" Margin="0,0,0,12">
             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Right">
-                <Button x:Name="BtnScanJunkSizes" Content="🔍 Quét dung lượng" Style="{StaticResource SecondaryButton}"
-                        Visibility="{Binding Visibility, ElementName=PnlOptGeneral}"
-                        Click="BtnScanJunkSizes_Click" ToolTip="Quét lại dung lượng rác theo từng mục"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding Visibility, ElementName=PnlOptGeneral}">
+                    <TextBlock x:Name="TxtDriveFree" Text="Đang đọc dung lượng ổ C:" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <Button x:Name="BtnRefreshDrive" Content="🔄" Style="{StaticResource SecondaryButton}" Padding="6,4" FontSize="10.5" Margin="0,0,8,0" Click="BtnRefreshDrive_Click" ToolTip="Cập nhật lại dung lượng ổ đĩa khả dụng"/>
+                    <Button x:Name="BtnScanJunkSizes" Content="🔍 Quét dung lượng" Style="{StaticResource SecondaryButton}"
+                            Click="BtnScanJunkSizes_Click" ToolTip="Quét lại dung lượng rác theo từng mục"/>
+                </StackPanel>
                 <StackPanel Orientation="Horizontal" Visibility="{Binding Visibility, ElementName=PnlOptServices}">
                     <Button x:Name="BtnRefreshServices" Content="🔄 Quét lại" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0"
                             Click="BtnRefreshServices_Click" ToolTip="Đọc lại trạng thái dịch vụ"/>
@@ -204,24 +208,7 @@
             </Grid>
         </Grid>
 
-        <!-- ================= 2. PROGRESS & STATUS FEEDBACK ================= -->
-        <Border Grid.Row="2" Background="{DynamicResource BgCard}" CornerRadius="6" Padding="12,8" Margin="0,10,0,0">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-                <ProgressBar Grid.Row="0" x:Name="PbOptimizer" Style="{StaticResource FlatProgressBar}" Margin="0,0,0,6" Visibility="Collapsed" Height="6"/>
-                <DockPanel Grid.Row="1">
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right" VerticalAlignment="Center">
-                        <TextBlock x:Name="TxtDriveFree" Text="Đang đọc dung lượng ổ C:" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <Button x:Name="BtnRefreshDrive" Content="🔄" Style="{StaticResource SecondaryButton}" Padding="6,2" FontSize="10" Click="BtnRefreshDrive_Click" ToolTip="Cập nhật lại dung lượng ổ đĩa khả dụng"/>
-                    </StackPanel>
-                    <TextBlock x:Name="TxtStatus" Text="Sẵn sàng" FontSize="11" Foreground="{DynamicResource TextMuted}"
-                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"
-                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-                </DockPanel>
-            </Grid>
-        </Border>
+        <!-- ================= 2. PROGRESS & STATUS FEEDBACK (AUTO-HIDE WHEN IDLE) ================= -->
+        <controls:StatusBanner x:Name="StatusBanner" Grid.Row="2" Margin="0,10,0,0"/>
     </Grid>
 </UserControl>

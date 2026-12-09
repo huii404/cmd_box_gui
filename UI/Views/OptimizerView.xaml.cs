@@ -194,7 +194,7 @@ namespace CMD_BOX_GUI.UI.Views
         {
             await RunOperationAsync("Đang chạy Quick Clean...", async () =>
             {
-                var progress = new Progress<int>(v => PbOptimizer.Value = v);
+                var progress = new Progress<int>(v => StatusBanner.UpdateProgress(v));
                 long freed = await _optimizer.CleanQuickAsync(progress);
                 TelemetryDbService.RecordUsage("opt_quick_clean", "Quick Clean", "Optimizer", $"Giải phóng {SystemCore.FormatBytes(freed)}", freed);
                 await RefreshJunkSizesAsync();
@@ -206,7 +206,7 @@ namespace CMD_BOX_GUI.UI.Views
         {
             await RunOperationAsync("Đang chạy Deep Clean PRO...", async () =>
             {
-                var progress = new Progress<int>(v => PbOptimizer.Value = v);
+                var progress = new Progress<int>(v => StatusBanner.UpdateProgress(v));
                 long freed = await _optimizer.CleanDiskProAsync(progress);
                 TelemetryDbService.RecordUsage("opt_deep_clean", "Deep Clean PRO", "Optimizer", $"Giải phóng {SystemCore.FormatBytes(freed)}", freed);
                 await RefreshJunkSizesAsync();
@@ -218,7 +218,7 @@ namespace CMD_BOX_GUI.UI.Views
         {
             await RunOperationAsync("Đang dọn cache Dev...", async () =>
             {
-                var progress = new Progress<int>(v => PbOptimizer.Value = v);
+                var progress = new Progress<int>(v => StatusBanner.UpdateProgress(v));
                 long freed = await _optimizer.CleanDevCachesAsync(progress);
                 TelemetryDbService.RecordUsage("opt_dev_cache", "Dọn Dev Cache", "Optimizer", $"Giải phóng {SystemCore.FormatBytes(freed)}", freed);
                 await RefreshJunkSizesAsync();
@@ -251,7 +251,7 @@ namespace CMD_BOX_GUI.UI.Views
 
             await RunOperationAsync("Đang dọn Windows.old...", async () =>
             {
-                var progress = new Progress<int>(v => PbOptimizer.Value = v);
+                var progress = new Progress<int>(v => StatusBanner.UpdateProgress(v));
                 var (freed, succeeded) = await _optimizer.CleanWindowsOldAsync(progress);
                 string freedText = $"Giải phóng: {SystemCore.FormatBytes(freed)}";
                 string status = succeeded ? "Dọn Windows.old xong!" : "Không thể xóa hết các thư mục nâng cấp cũ.";
@@ -284,8 +284,11 @@ namespace CMD_BOX_GUI.UI.Views
         private void SetRunning(bool running, string statusText)
         {
             _isRunning = running;
-            PbOptimizer.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
-            TxtStatus.Text = statusText;
+            if (running)
+                StatusBanner.ShowRunning(statusText, 0, 100);
+            else
+                StatusBanner.ShowStatus(statusText);
+
             if (!running)
             {
                 UpdateDriveInfo();
