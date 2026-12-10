@@ -3,13 +3,13 @@
 | Khi sửa | Đọc theo thứ tự |
 | --- | --- |
 | Điều hướng, tab tệp, console | `MainWindow.xaml(.cs)` → `UI/Views/FileTabView.xaml.cs` → `Core/ProcessRunner.cs`, `Core/Logger.cs` |
-| Nén, chuyển đổi, EXIF | `UI/Views/MediaView.xaml.cs` → `Services/MediaService.cs` → `Core/ProcessRunner.cs` hoặc `Core/NativeImageEnhancer.cs` |
-| Xử lý File (Word ➔ PDF) | `UI/Views/FileToolsView.xaml.cs` → `Services/DocumentService.cs` → `Core/ProcessRunner.cs` |
+| Nén, chuyển đổi, EXIF | `UI/Views/FileProcessingView.xaml(.cs)` → `UI/Views/MediaView.xaml.cs` → `Services/MediaService.cs` → `Core/ProcessRunner.cs` hoặc `Core/NativeImageEnhancer.cs` |
+| Xử lý File (Word ➔ PDF) | `UI/Views/FileProcessingView.xaml(.cs)` → `UI/Views/FileToolsView.xaml.cs` → `Services/DocumentService.cs` → `Core/ProcessRunner.cs` |
 | Dọn hệ thống, dịch vụ Windows | `UI/Views/OptimizerView.xaml.cs` → `Services/OptimizerService.cs` → `Core/SystemCore.cs`, `Core/NativeMethods.cs` |
 | Auto click, clipboard, báo cáo pin | `UI/Views/UtilitiesView.xaml.cs` → `Services/UtilityService.cs` → `Core/SystemCore.cs`, `Core/NativeMethods.cs` |
 | Theme và tùy chọn | `MainWindow.xaml.cs` → `Services/ThemeService.cs`, `Services/SettingsService.cs` → `Models/AppModels.cs` |
-| Thống kê sử dụng | `UI/Views/ReviewView.xaml.cs` → `Services/TelemetryDbService.cs` |
-| Đồng bộ giao diện UX/UI | `docs/UI_UX_GUIDELINES.md` → `UI/Styles/Colors.xaml`, `UI/Styles/Controls.xaml` |
+| Thống kê sử dụng (Profile) | `UI/Views/ReviewView.xaml.cs` → `Services/TelemetryDbService.cs` |
+| Đồng bộ giao diện UX/UI | `docs/UI_UX_GUIDELINES.md` → `UI/Styles/Colors.xaml`, `UI/Styles/Controls.xaml`, `UI/Controls/*` |
 
 ## Hợp đồng cần giữ
 

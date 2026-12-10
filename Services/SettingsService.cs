@@ -91,24 +91,5 @@ namespace CMD_BOX_GUI.Services
                 SaveSettings();
             }
         }
-
-        public static void UpdateIpMasked(bool masked)
-        {
-            lock (_lock)
-            {
-                Current.IsIpMasked = masked;
-                SaveSettings();
-            }
-        }
-
-        public static void ResetToDefaults()
-        {
-            lock (_lock)
-            {
-                Current = new AppSettings();
-                SaveSettings();
-                Logger.Info("Đã đặt lại cấu hình mặc định.");
-            }
-        }
     }
 }

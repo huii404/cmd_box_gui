@@ -10,23 +10,12 @@
 
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <DockPanel x:Name="SharedActions" Grid.Row="0" Margin="0,0,0,12" LastChildFill="False">
-
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
-                <Button x:Name="BtnRunActiveCard" Content="▶ Chạy: Nén Dung Lượng (0)" Style="{StaticResource PrimaryButton}" Padding="14,6" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,6,0" Click="BtnRunActiveCard_Click" ToolTip="Chỉ chạy 1 Card đang chọn để tiết kiệm tài nguyên"/>
-                <Button x:Name="BtnStopBatch" Content="⏹ Dừng" Style="{StaticResource DangerButton}" Padding="14,6" Margin="0,0,6,0" Visibility="Collapsed" Click="BtnStopBatch_Click"/>
-                <Button x:Name="BtnClearActiveCard" Content="🗑️ Xóa Tệp" Style="{StaticResource SecondaryButton}" Padding="10,6" FontSize="11" Margin="0,0,6,0" Click="BtnClearActiveCard_Click" ToolTip="Xóa danh sách tệp của Card đang chọn"/>
-                <Button x:Name="BtnOpenLastOutput" Content="📂 Mở Thư Mục" Style="{StaticResource SecondaryButton}" Padding="10,6" FontSize="11" Click="BtnOpenLastOutput_Click" ToolTip="Mở thư mục chứa kết quả gần nhất"/>
-            </StackPanel>
-        </DockPanel>
-
         <!-- ================= 1. MAIN CARD WORKSPACE ================= -->
-        <ScrollViewer x:Name="CardScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer x:Name="CardScrollViewer" Grid.Row="0" VerticalScrollBarVisibility="Auto">
             <StackPanel>
                 <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Margin="0,4,0,8" Padding="0,8,0,0">
                     <TextBlock Text="Video và ảnh" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
@@ -70,75 +59,6 @@
                             <Button x:Name="BtnOpenFormatModal" Content="Định Dạng" Style="{StaticResource SecondaryButton}" Height="30" Padding="12,5" FontSize="11" Click="BtnOpenFormatModal_Click" ToolTip="Mở bảng tùy chỉnh định dạng đầu ra (mặc định dùng logic tự động chuẩn)"/>
                         </StackPanel>
                     </Grid>
-                </Border>
-
-                <Border x:Name="PnlFormatModal" Style="{StaticResource CardPanel}" MaxWidth="520" HorizontalAlignment="Left" Visibility="Collapsed" CornerRadius="8" Padding="16" Margin="0,0,0,10">
-                    <StackPanel>
-                        <DockPanel Margin="0,0,0,12">
-                            <TextBlock Text="BẢNG TÙY CHỈNH ĐỔI ĐỊNH DẠNG" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource AccentCyan}" DockPanel.Dock="Left" VerticalAlignment="Center"/>
-                            <Button Content="✕" Style="{StaticResource IconToolButton}" Padding="6,2" FontSize="11" DockPanel.Dock="Right" Click="BtnCloseFormatModal_Click" ToolTip="Đóng bảng"/>
-                        </DockPanel>
-
-                        <RadioButton x:Name="RbFormatAuto" Content="Tự động thông minh (Mặc định)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" IsChecked="True" Margin="0,0,0,4" Checked="FormatModeRadio_Changed"/>
-                        <TextBlock Text="• Ảnh JPG/PNG/JPEG/WEBP: Giữ nguyên định dạng gốc&#x0a;• Ảnh HEIC/HEIF/AVIF: Chuyển về JPG bảo toàn độ nét cao&#x0a;• Video mọi loại: Chuyển về MP4 (H.264 + AAC)"
-                                   FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="20,0,0,12" TextWrapping="Wrap"/>
-
-                        <RadioButton x:Name="RbFormatCustom" Content="Tùy chỉnh định dạng thủ công" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,8" Checked="FormatModeRadio_Changed"/>
-
-                        <Border x:Name="PnlCustomFormatOptions" Background="{DynamicResource BgSecondary}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="12" Margin="20,0,0,12" IsEnabled="False" Opacity="0.6">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="8"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="8"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="115"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Định dạng Ảnh:" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-                                <ComboBox x:Name="CmbFormatTargetImage" Grid.Row="0" Grid.Column="1" Height="28" FontSize="11">
-                                    <ComboBoxItem Content="Tự động (Giữ chuẩn / HEIC ➔ JPG)" Tag="auto" IsSelected="True"/>
-                                    <ComboBoxItem Content=".jpg (Ảnh phổ biến)" Tag=".jpg"/>
-                                    <ComboBoxItem Content=".png (Không nén / Trong suốt)" Tag=".png"/>
-                                    <ComboBoxItem Content=".webp (Web nhẹ &amp; nét)" Tag=".webp"/>
-                                    <ComboBoxItem Content=".bmp (Ảnh thô)" Tag=".bmp"/>
-                                    <ComboBoxItem Content=".ico (Icon tối đa 256px)" Tag=".ico"/>
-                                </ComboBox>
-
-                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Định dạng Video:" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-                                <ComboBox x:Name="CmbFormatTargetVideo" Grid.Row="2" Grid.Column="1" Height="28" FontSize="11">
-                                    <ComboBoxItem Content=".mp4 (Khuyên dùng)" Tag=".mp4" IsSelected="True"/>
-                                    <ComboBoxItem Content=".mkv (Chất lượng cao)" Tag=".mkv"/>
-                                    <ComboBoxItem Content=".mov (QuickTime)" Tag=".mov"/>
-                                    <ComboBoxItem Content=".webm (VP9 + Opus)" Tag=".webm"/>
-                                    <ComboBoxItem Content=".avi (Tương thích cũ)" Tag=".avi"/>
-                                    <ComboBoxItem Content="Giữ nguyên định dạng gốc" Tag="keep"/>
-                                </ComboBox>
-
-                                <TextBlock Grid.Row="4" Grid.Column="0" Text="Chất lượng:" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-                                <ComboBox x:Name="CmbFormatQuality" Grid.Row="4" Grid.Column="1" Height="28" FontSize="11">
-                                    <ComboBoxItem Content="Bảo toàn độ nét cao (Mặc định)" IsSelected="True"/>
-                                    <ComboBoxItem Content="Cân bằng (Nét &amp; gọn)"/>
-                                    <ComboBoxItem Content="Nhẹ dung lượng"/>
-                                </ComboBox>
-                            </Grid>
-                        </Border>
-
-                        <TextBlock Text="🛡️ Tự động chuẩn hóa mã màu (yuv420p/yuvj420p), kích thước chẵn tránh lỗi codec và giữ nguyên Metadata gốc."
-                                   FontSize="10.5" Foreground="{DynamicResource AccentSuccess}" TextWrapping="Wrap" Margin="0,0,0,14"/>
-
-                        <DockPanel LastChildFill="False">
-                            <Button Content="↺ Về Tự Động" Style="{StaticResource SecondaryButton}" Padding="10,6" FontSize="11" DockPanel.Dock="Left" Click="BtnResetFormatAuto_Click"/>
-                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                                <Button Content="Hủy" Style="{StaticResource SecondaryButton}" Padding="12,6" FontSize="11" Margin="0,0,6,0" Click="BtnCloseFormatModal_Click"/>
-                                <Button Content="✓ Áp Dụng" Style="{StaticResource SecondaryButton}" Padding="14,6" FontSize="11" FontWeight="SemiBold" Click="BtnApplyFormatModal_Click"/>
-                            </StackPanel>
-                        </DockPanel>
-                    </StackPanel>
                 </Border>
 
                 <!-- Card 3: Làm Nét Media -->
@@ -322,8 +242,89 @@
         </ScrollViewer>
 
         <!-- ================= 2. PROGRESS & STATUS FEEDBACK (AUTO-HIDE WHEN IDLE) ================= -->
-        <controls:StatusBanner x:Name="StatusBanner" Grid.Row="2" Margin="0,8,0,0"/>
+        <controls:StatusBanner x:Name="StatusBanner" Grid.Row="1" Margin="0,8,0,0"/>
         <controls:FileQueuePopup x:Name="FileQueuePopup"/>
+        <Popup x:Name="FormatPopup"
+               PlacementTarget="{Binding ElementName=BtnOpenFormatModal}"
+               Placement="Bottom"
+               HorizontalOffset="-360"
+               VerticalOffset="6"
+               StaysOpen="True"
+               AllowsTransparency="True">
+            <Border Background="{DynamicResource BgCard}"
+                    BorderBrush="{DynamicResource AccentCyan}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="16"
+                    Width="460">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,12">
+                        <TextBlock Text="BẢNG TÙY CHỈNH ĐỔI ĐỊNH DẠNG" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource AccentCyan}" DockPanel.Dock="Left" VerticalAlignment="Center"/>
+                        <Button Content="✕" Style="{StaticResource IconToolButton}" Padding="6,2" FontSize="11" DockPanel.Dock="Right" Click="BtnCloseFormatModal_Click" ToolTip="Đóng bảng"/>
+                    </DockPanel>
+
+                    <RadioButton x:Name="RbFormatAuto" Content="Tự động thông minh (Mặc định)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" IsChecked="True" Margin="0,0,0,4" Checked="FormatModeRadio_Changed"/>
+                    <TextBlock Text="• Ảnh JPG/PNG/JPEG/WEBP: Giữ nguyên định dạng gốc&#x0a;• Ảnh HEIC/HEIF/AVIF: Chuyển về JPG bảo toàn độ nét cao&#x0a;• Video mọi loại: Chuyển về MP4 (H.264 + AAC)"
+                               FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="20,0,0,12" TextWrapping="Wrap"/>
+
+                    <RadioButton x:Name="RbFormatCustom" Content="Tùy chỉnh định dạng thủ công" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,8" Checked="FormatModeRadio_Changed"/>
+
+                    <Border x:Name="PnlCustomFormatOptions" Background="{DynamicResource BgSecondary}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="12" Margin="20,0,0,12" IsEnabled="False" Opacity="0.6">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="8"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="8"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="115"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Định dạng Ảnh:" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="CmbFormatTargetImage" Grid.Row="0" Grid.Column="1" Height="28" FontSize="11">
+                                <ComboBoxItem Content="Tự động (Giữ chuẩn / HEIC ➔ JPG)" Tag="auto" IsSelected="True"/>
+                                <ComboBoxItem Content=".jpg (Ảnh phổ biến)" Tag=".jpg"/>
+                                <ComboBoxItem Content=".png (Không nén / Trong suốt)" Tag=".png"/>
+                                <ComboBoxItem Content=".webp (Web nhẹ &amp; nét)" Tag=".webp"/>
+                                <ComboBoxItem Content=".bmp (Ảnh thô)" Tag=".bmp"/>
+                                <ComboBoxItem Content=".ico (Icon tối đa 256px)" Tag=".ico"/>
+                            </ComboBox>
+
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Định dạng Video:" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="CmbFormatTargetVideo" Grid.Row="2" Grid.Column="1" Height="28" FontSize="11">
+                                <ComboBoxItem Content=".mp4 (Khuyên dùng)" Tag=".mp4" IsSelected="True"/>
+                                <ComboBoxItem Content=".mkv (Chất lượng cao)" Tag=".mkv"/>
+                                <ComboBoxItem Content=".mov (QuickTime)" Tag=".mov"/>
+                                <ComboBoxItem Content=".webm (VP9 + Opus)" Tag=".webm"/>
+                                <ComboBoxItem Content=".avi (Tương thích cũ)" Tag=".avi"/>
+                                <ComboBoxItem Content="Giữ nguyên định dạng gốc" Tag="keep"/>
+                            </ComboBox>
+
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="Chất lượng:" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="CmbFormatQuality" Grid.Row="4" Grid.Column="1" Height="28" FontSize="11">
+                                <ComboBoxItem Content="Bảo toàn độ nét cao (Mặc định)" IsSelected="True"/>
+                                <ComboBoxItem Content="Cân bằng (Nét &amp; gọn)"/>
+                                <ComboBoxItem Content="Nhẹ dung lượng"/>
+                            </ComboBox>
+                        </Grid>
+                    </Border>
+
+                    <TextBlock Text="🛡️ Tự động chuẩn hóa mã màu (yuv420p/yuvj420p), kích thước chẵn tránh lỗi codec và giữ nguyên Metadata gốc."
+                               FontSize="10.5" Foreground="{DynamicResource AccentSuccess}" TextWrapping="Wrap" Margin="0,0,0,14"/>
+
+                    <DockPanel LastChildFill="False">
+                        <Button Content="↺ Về Tự Động" Style="{StaticResource SecondaryButton}" Padding="10,6" FontSize="11" DockPanel.Dock="Left" Click="BtnResetFormatAuto_Click"/>
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                            <Button Content="Hủy" Style="{StaticResource SecondaryButton}" Padding="12,6" FontSize="11" Margin="0,0,6,0" Click="BtnCloseFormatModal_Click"/>
+                            <Button Content="✓ Áp Dụng" Style="{StaticResource SecondaryButton}" Padding="14,6" FontSize="11" FontWeight="SemiBold" Click="BtnApplyFormatModal_Click"/>
+                        </StackPanel>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+        </Popup>
 
     </Grid>
 </UserControl>

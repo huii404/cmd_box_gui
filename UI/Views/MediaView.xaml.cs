@@ -15,7 +15,7 @@ using Microsoft.Win32;
 
 namespace CMD_BOX_GUI.UI.Views
 {
-    public partial class MediaView : UserControl
+    public partial class MediaView : UserControl, IFileProcessingTab
     {
         private sealed class MediaCardConfig
         {
@@ -337,17 +337,25 @@ namespace CMD_BOX_GUI.UI.Views
             UpdateGlobalRunButton();
         }
 
-        private void UpdateGlobalRunButton()
-        {
-            if (!_cards.TryGetValue(_activeCardKey, out var activeCard)) return;
-            BtnRunActiveCard.Content = $"▶ Chạy: {activeCard.Title} ({activeCard.Files.Count})";
-        }
+        private bool _isBusy;
+        private bool _isStopping;
+
+        public string RunButtonText => _cards.TryGetValue(_activeCardKey, out var card)
+            ? $"▶ Chạy: {card.Title} ({card.Files.Count})"
+            : "▶ Chạy (0)";
+
+        public string RunButtonToolTip => "Chỉ chạy 1 Card đang chọn để tiết kiệm tài nguyên";
+        public bool IsBusy => _isBusy;
+        public bool IsStopping => _isStopping;
+        public event Action? ActionStateChanged;
+
+        private void UpdateGlobalRunButton() => ActionStateChanged?.Invoke();
 
         // =========================================================================
         // 3. THỰC THI 1 CARD ĐANG CHỌN MỖI PHIÊN (TIẾT KIỆM TÀI NGUYÊN)
         // =========================================================================
 
-        private async void BtnRunActiveCard_Click(object sender, RoutedEventArgs e)
+        public async Task RunActiveCardAsync()
         {
             if (!_cards.TryGetValue(_activeCardKey, out var activeCard)) return;
 
@@ -478,7 +486,7 @@ namespace CMD_BOX_GUI.UI.Views
                 });
         }
 
-        private void BtnClearActiveCard_Click(object sender, RoutedEventArgs e)
+        public void ClearActiveCard()
         {
             if (!_cards.TryGetValue(_activeCardKey, out var activeCard)) return;
             activeCard.Files.Clear();
@@ -486,7 +494,7 @@ namespace CMD_BOX_GUI.UI.Views
             StatusBanner.ShowStatus($"Đã xóa danh sách tệp của '{activeCard.Title}'.");
         }
 
-        private void BtnOpenLastOutput_Click(object sender, RoutedEventArgs e)
+        public void OpenLastOutput()
         {
             string target = !string.IsNullOrWhiteSpace(_lastOutputDirectory) && Directory.Exists(_lastOutputDirectory)
                 ? _lastOutputDirectory
@@ -545,19 +553,19 @@ namespace CMD_BOX_GUI.UI.Views
             }
         }
 
-        private void BtnStopBatch_Click(object sender, RoutedEventArgs e)
+        public void StopBatch()
         {
             _cts?.Cancel();
-            BtnStopBatch.IsEnabled = false;
+            _isStopping = true;
+            ActionStateChanged?.Invoke();
             StatusBanner.UpdateProgress(0, "Đang dừng tác vụ...");
         }
 
         private void SetControlsEnabled(bool enabled)
         {
-            BtnRunActiveCard.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
-            BtnStopBatch.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
-            BtnStopBatch.IsEnabled = !enabled;
-            BtnClearActiveCard.IsEnabled = enabled;
+            _isBusy = !enabled;
+            if (enabled) _isStopping = false;
+            ActionStateChanged?.Invoke();
         }
 
         private static string BuildUniqueOutputPath(string outDir, string inputPath, string suffix, string targetExt)
@@ -592,6 +600,12 @@ namespace CMD_BOX_GUI.UI.Views
             e.Handled = true;
             SetActiveCard("convert_media");
 
+            if (FormatPopup.IsOpen)
+            {
+                FormatPopup.IsOpen = false;
+                return;
+            }
+
             RbFormatAuto.IsChecked = _isAutoFormatMode;
             RbFormatCustom.IsChecked = !_isAutoFormatMode;
             SelectComboItemByTag(CmbFormatTargetImage, _customImageFormat);
@@ -599,13 +613,12 @@ namespace CMD_BOX_GUI.UI.Views
             CmbFormatQuality.SelectedIndex = Math.Clamp(_customFormatQuality, 0, 2);
 
             UpdateCustomFormatPanelState();
-            PnlFormatModal.Visibility = Visibility.Visible;
-            PnlFormatModal.BringIntoView();
+            FormatPopup.IsOpen = true;
         }
 
         private void BtnCloseFormatModal_Click(object sender, RoutedEventArgs e)
         {
-            PnlFormatModal.Visibility = Visibility.Collapsed;
+            FormatPopup.IsOpen = false;
         }
 
         private void FormatModeRadio_Changed(object sender, RoutedEventArgs e)
@@ -638,7 +651,7 @@ namespace CMD_BOX_GUI.UI.Views
             _customFormatQuality = Math.Max(0, CmbFormatQuality.SelectedIndex);
 
             UpdateConvertModeSummary();
-            PnlFormatModal.Visibility = Visibility.Collapsed;
+            FormatPopup.IsOpen = false;
         }
 
         private void UpdateConvertModeSummary()

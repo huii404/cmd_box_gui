@@ -13,7 +13,7 @@ using Microsoft.Win32;
 
 namespace CMD_BOX_GUI.UI.Views
 {
-    public partial class FileToolsView : UserControl
+    public partial class FileToolsView : UserControl, IFileProcessingTab
     {
         private sealed class FileCardConfig
         {
@@ -205,17 +205,25 @@ namespace CMD_BOX_GUI.UI.Views
             UpdateGlobalRunButton();
         }
 
-        private void UpdateGlobalRunButton()
-        {
-            if (!_cards.TryGetValue(_activeCardKey, out var activeCard)) return;
-            BtnRunActiveCard.Content = $"▶ Chạy: {activeCard.Title} ({activeCard.Files.Count})";
-        }
+        private bool _isBusy;
+        private bool _isStopping;
+
+        public string RunButtonText => _cards.TryGetValue(_activeCardKey, out var card)
+            ? $"▶ Chạy: {card.Title} ({card.Files.Count})"
+            : "▶ Chạy (0)";
+
+        public string RunButtonToolTip => "Thực thi tác vụ của Card đang chọn";
+        public bool IsBusy => _isBusy;
+        public bool IsStopping => _isStopping;
+        public event Action? ActionStateChanged;
+
+        private void UpdateGlobalRunButton() => ActionStateChanged?.Invoke();
 
         // =========================================================================
         // 3. THỰC THI CHUYỂN ĐỔI HÀNG LOẠT
         // =========================================================================
 
-        private async void BtnRunActiveCard_Click(object sender, RoutedEventArgs e)
+        public async Task RunActiveCardAsync()
         {
             if (!_cards.TryGetValue(_activeCardKey, out var activeCard)) return;
 
@@ -352,7 +360,7 @@ namespace CMD_BOX_GUI.UI.Views
                 });
         }
 
-        private void BtnClearActiveCard_Click(object sender, RoutedEventArgs e)
+        public void ClearActiveCard()
         {
             if (!_cards.TryGetValue(_activeCardKey, out var activeCard)) return;
             activeCard.Files.Clear();
@@ -360,7 +368,7 @@ namespace CMD_BOX_GUI.UI.Views
             StatusBanner.ShowStatus($"Đã xóa danh sách tệp của '{activeCard.Title}'.");
         }
 
-        private void BtnOpenLastOutput_Click(object sender, RoutedEventArgs e)
+        public void OpenLastOutput()
         {
             string target = !string.IsNullOrWhiteSpace(_lastOutputDirectory) && Directory.Exists(_lastOutputDirectory)
                 ? _lastOutputDirectory
@@ -434,19 +442,19 @@ namespace CMD_BOX_GUI.UI.Views
             }
         }
 
-        private void BtnStopBatch_Click(object sender, RoutedEventArgs e)
+        public void StopBatch()
         {
             _cts?.Cancel();
-            BtnStopBatch.IsEnabled = false;
+            _isStopping = true;
+            ActionStateChanged?.Invoke();
             StatusBanner.UpdateProgress(0, "Đang dừng tác vụ...");
         }
 
         private void SetControlsEnabled(bool enabled)
         {
-            BtnRunActiveCard.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
-            BtnStopBatch.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
-            BtnStopBatch.IsEnabled = !enabled;
-            BtnClearActiveCard.IsEnabled = enabled;
+            _isBusy = !enabled;
+            if (enabled) _isStopping = false;
+            ActionStateChanged?.Invoke();
         }
 
         private static string BuildUniqueOutputPath(string outDir, string inputPath, string targetExt)

@@ -136,9 +136,13 @@
                                             <TextBlock Text="🖥️ Máy:" FontSize="11" Foreground="{DynamicResource TextMuted}" DockPanel.Dock="Left"/>
                                             <TextBlock x:Name="TxtMachineInfo" Text="PC" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"/>
                                         </DockPanel>
-                                        <DockPanel>
+                                        <DockPanel Margin="0,0,0,6">
                                             <TextBlock Text="🗄️ DB:" FontSize="11" Foreground="{DynamicResource TextMuted}" DockPanel.Dock="Left"/>
                                             <TextBlock x:Name="TxtDbPath" Text="SQLite" FontSize="10.5" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" MaxWidth="185"/>
+                                        </DockPanel>
+                                        <DockPanel>
+                                            <TextBlock Text="🏷️ Phiên bản:" FontSize="11" Foreground="{DynamicResource TextMuted}" DockPanel.Dock="Left"/>
+                                            <TextBlock x:Name="TxtAppVersion" Text="v1.2.2" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentCyan}" HorizontalAlignment="Right"/>
                                         </DockPanel>
                                     </StackPanel>
                                 </Border>

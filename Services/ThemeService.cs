@@ -46,25 +46,25 @@ namespace CMD_BOX_GUI.Services
 
         private static readonly Dictionary<string, Color> LightPalette = new()
         {
-            // Màu nền chính: Tone trắng dịu mắt #F4F6F8 (Soft warm-grey canvas, chống chói, êm mắt)
-            { "BgPrimary", (Color)ColorConverter.ConvertFromString("#F4F6F8") },
-            // Sidebar và Header: Tone xám bạc êm ái #E9ECEF
-            { "BgSecondary", (Color)ColorConverter.ConvertFromString("#E9ECEF") },
+            // Màu nền chính: Xám sáng dịu mắt #EAECEF (giảm chói, êm mắt)
+            { "BgPrimary", (Color)ColorConverter.ConvertFromString("#EAECEF") },
+            // Sidebar và Header: Xám bạc nhẹ #E1E4E8
+            { "BgSecondary", (Color)ColorConverter.ConvertFromString("#E1E4E8") },
             { "ActivityBarActiveBorder", (Color)ColorConverter.ConvertFromString("#0969DA") },
 
-            { "EditorTabBg", (Color)ColorConverter.ConvertFromString("#DFE3E8") },
-            { "EditorTabActiveBg", (Color)ColorConverter.ConvertFromString("#FFFFFF") },
-            { "EditorTabBorder", (Color)ColorConverter.ConvertFromString("#D0D5DD") },
+            { "EditorTabBg", (Color)ColorConverter.ConvertFromString("#D7DBE0") },
+            { "EditorTabActiveBg", (Color)ColorConverter.ConvertFromString("#F3F4F6") },
+            { "EditorTabBorder", (Color)ColorConverter.ConvertFromString("#C9CFD6") },
 
             { "StatusBarBg", (Color)ColorConverter.ConvertFromString("#0969DA") },
             { "StatusBarFg", (Color)ColorConverter.ConvertFromString("#FFFFFF") },
 
-            // Khối Cards & Panels: Nổi nhẹ trên nền xám với viền mềm #D5D9E0
-            { "BgCard", (Color)ColorConverter.ConvertFromString("#FFFFFF") },
-            { "BgCardHover", (Color)ColorConverter.ConvertFromString("#EDF1F5") },
-            { "BgInput", (Color)ColorConverter.ConvertFromString("#EDF1F5") },
+            // Khối Cards & Panels: Trắng dịu #F2F4F7 nổi nhẹ trên nền xám với viền mềm #CFD5DC
+            { "BgCard", (Color)ColorConverter.ConvertFromString("#F2F4F7") },
+            { "BgCardHover", (Color)ColorConverter.ConvertFromString("#E6E9EE") },
+            { "BgInput", (Color)ColorConverter.ConvertFromString("#E4E7EC") },
 
-            { "BorderSubtle", (Color)ColorConverter.ConvertFromString("#D5D9E0") },
+            { "BorderSubtle", (Color)ColorConverter.ConvertFromString("#CFD5DC") },
             { "BorderActive", (Color)ColorConverter.ConvertFromString("#0969DA") },
 
             // Chữ: Đen than chì tự nhiên #1F2328 dễ đọc, không gây mỏi mắt
@@ -79,7 +79,7 @@ namespace CMD_BOX_GUI.Services
             { "AccentDanger", (Color)ColorConverter.ConvertFromString("#CF222E") },
             { "AccentCyan", (Color)ColorConverter.ConvertFromString("#0969DA") },
 
-            { "TerminalBg", (Color)ColorConverter.ConvertFromString("#E9ECEF") },
+            { "TerminalBg", (Color)ColorConverter.ConvertFromString("#E3E6EA") },
             { "TerminalText", (Color)ColorConverter.ConvertFromString("#1F2328") }
         };
 

@@ -1,13 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows;
 
 namespace CMD_BOX_GUI.Core
 {
@@ -23,24 +21,6 @@ namespace CMD_BOX_GUI.Core
             catch
             {
                 return false;
-            }
-        }
-
-        public static void RestartAsAdmin()
-        {
-            try
-            {
-                Process.Start(new ProcessStartInfo
-                {
-                    UseShellExecute = true,
-                    FileName = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName,
-                    Verb = "runas"
-                });
-                Application.Current.Shutdown();
-            }
-            catch (Exception ex)
-            {
-                Logger.Error($"Không thể khởi động với quyền Admin: {ex.Message}");
             }
         }
 

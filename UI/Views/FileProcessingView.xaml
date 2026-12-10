@@ -2,7 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:views="clr-namespace:CMD_BOX_GUI.UI.Views">
-    <TabControl x:Name="ProcessingTabs" Margin="16" Background="Transparent" BorderThickness="0" Padding="0">
+    <TabControl x:Name="ProcessingTabs" Margin="16" Background="Transparent" BorderThickness="0" Padding="0" SelectionChanged="ProcessingTabs_SelectionChanged">
         <TabControl.Template>
             <ControlTemplate TargetType="TabControl">
                 <Grid KeyboardNavigation.TabNavigation="Local">
@@ -11,9 +11,13 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <DockPanel Grid.Row="0">
-                        <ContentPresenter DockPanel.Dock="Right" VerticalAlignment="Center"
-                                          Content="{Binding SelectedItem.Tag, RelativeSource={RelativeSource TemplatedParent}}"
-                                          KeyboardNavigation.TabIndex="1"/>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4"
+                                    KeyboardNavigation.TabIndex="1">
+                            <Button x:Name="BtnRunActiveCard" Content="▶ Chạy (0)" Style="{StaticResource PrimaryButton}" Padding="14,6" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,6,0" Click="BtnRunActiveCard_Click"/>
+                            <Button x:Name="BtnStopBatch" Content="⏹ Dừng" Style="{StaticResource DangerButton}" Padding="14,6" Margin="0,0,6,0" Visibility="Collapsed" Click="BtnStopBatch_Click"/>
+                            <Button x:Name="BtnClearActiveCard" Content="🗑️ Xóa Tệp" Style="{StaticResource SecondaryButton}" Padding="10,6" FontSize="11" Margin="0,0,6,0" Click="BtnClearActiveCard_Click" ToolTip="Xóa danh sách tệp của Card đang chọn"/>
+                            <Button x:Name="BtnOpenLastOutput" Content="📂 Mở Thư Mục" Style="{StaticResource SecondaryButton}" Padding="10,6" FontSize="11" Click="BtnOpenLastOutput_Click" ToolTip="Mở thư mục chứa kết quả gần nhất"/>
+                        </StackPanel>
                         <TabPanel IsItemsHost="True" VerticalAlignment="Center" Margin="0,0,0,4"
                                   KeyboardNavigation.TabIndex="0" KeyboardNavigation.TabNavigation="Once"/>
                     </DockPanel>

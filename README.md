@@ -30,12 +30,14 @@ Chi tiết tính năng hiện có nằm trong [FEATURES.md](docs/FEATURES.md).
 
 ```text
 CMD_BOX_GUI/
+├── build_release/      # Script đóng gói phát hành (build-release.ps1)
 ├── Core/               # Tầng lõi: Logger đa luồng, Win32 P/Invoke, ProcessRunner, NativeImageEnhancer, SystemCore
 ├── Models/             # Mô hình dữ liệu và các đối tượng Observable (AppModels.cs)
-├── Services/           # Tầng nghiệp vụ: OptimizerService, MediaService, DocumentService, UtilityService, ThemeService, SettingsService
+├── Services/           # Tầng nghiệp vụ: OptimizerService, MediaService, DocumentService, UtilityService, ThemeService, SettingsService, TelemetryDbService
 ├── UI/
+│   ├── Controls/       # Controls dùng chung: FileQueuePopup, StatusBanner
 │   ├── Styles/         # Resource dictionaries: Colors.xaml, Controls.xaml
-│   └── Views/          # UserControls giao diện chính (OptimizerView, MediaView, FileToolsView, UtilitiesView, FileTabView, ReviewView)
+│   └── Views/          # UserControls giao diện chính (OptimizerView, UtilitiesView, FileProcessingView, MediaView, FileToolsView, ReviewView, FileTabView)
 ├── MainWindow.xaml     # Shell điều hướng, Tab Workspace và Console Log Terminal
 └── App.xaml            # Điểm khởi chạy ứng dụng
 ```
@@ -48,13 +50,13 @@ CMD_BOX_GUI/
 - **Môi trường phát triển**: .NET SDK 10.0 trở lên, Visual Studio 2022+ / VS Code.
 - **Công cụ phụ trợ**: `ffmpeg.exe` cho tab Media, Microsoft Word hoặc LibreOffice `soffice.exe` cho chuyển đổi Word ➔ PDF trong tab Xử lý file.
 
-```bash
+```powershell
 # Biên dịch Debug
-dotnet build
+dotnet build CMD_BOX_GUI.slnx
 
-# Biên dịch Release
-dotnet build CMD_BOX_GUI.csproj -c Release
+# Build -->chạy
+dotnet run --project CMD_BOX_GUI.csproj
 
-# Xuất bản file thực thi đơn lẻ (Single-file Release)
-dotnet publish CMD_BOX_GUI.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+# Đóng gói .exe độc lập & nén .zip cho GitHub Release
+.\build_release\build-release.ps1 -Version v1.2.2
 ```

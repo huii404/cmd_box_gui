@@ -27,7 +27,7 @@ Quay lại trang tổng quan dự án: [README.md](../README.md)
   - **Xuất file `.html`**: Chọn thư mục lưu `battery-report-*.html` qua `powercfg /batteryreport` và mở Explorer trỏ tới file.
   - **Mở trên Web**: Trích xuất và mở trực tiếp báo cáo pin trên trình duyệt.
 
-### 📁 Xử lý tệp
+### 📁 Xử lý tệp (`FileProcessingView`)
 
 #### Tab Media (`MediaView`)
 - **Video & Ảnh**:
@@ -50,6 +50,10 @@ Quay lại trang tổng quan dự án: [README.md](../README.md)
 - **Cấu Hình & Lưu Trữ**:
   - Tự động kiểm tra trạng thái Word / LibreOffice, cho phép chọn thủ công `soffice.exe` khi dùng bản Portable.
   - Mặc định lưu tệp PDF đầu ra vào thư mục **Tải xuống (`Downloads`)** và tự đổi tên nếu bị trùng.
+
+### 📊 Profile & Thống Kê (`ReviewView`)
+- **Hồ Sơ & Thành Tích**: Hiển thị cấp bậc, danh hiệu theo số lượt chạy, tổng dung lượng rác đã giải phóng, bảng xếp hạng tính năng hay dùng, thông tin máy, phiên bản ứng dụng và tệp SQLite (`%LOCALAPPDATA%\CMD_BOX_GUI\usage_stats.db`).
+- **Dòng Thời Gian**: Nhật ký hoạt động gần đây kèm tính năng làm mới và đặt lại dữ liệu thống kê.
 
 ### 🖥️ Không Gian Làm Việc (`MainWindow`)
 - **Quản lý Tab & Kéo Thả**: Xem văn bản và script ở chế độ chỉ đọc, kéo thả tệp trực tiếp vào ứng dụng để mở tab hoặc nạp vào Media / File.

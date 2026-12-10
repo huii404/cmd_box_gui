@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using CMD_BOX_GUI.Core;
@@ -36,6 +37,9 @@ namespace CMD_BOX_GUI.UI.Views
             TxtProfileName.Text = userName;
             TxtProfileHandle.Text = $"@{machineName.ToLowerInvariant()}";
             TxtMachineInfo.Text = machineName;
+
+            var appVer = Assembly.GetExecutingAssembly().GetName().Version;
+            TxtAppVersion.Text = appVer != null ? $"v{appVer.Major}.{appVer.Minor}.{appVer.Build}" : "v1.2.2";
 
             ReviewDashboardData data;
             try

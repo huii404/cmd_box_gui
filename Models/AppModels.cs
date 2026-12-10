@@ -72,7 +72,6 @@ namespace CMD_BOX_GUI.Models
         public string Impact { get; set; } = "Tiết kiệm RAM / CPU";
         public string RiskLevel { get; set; } = "Safe"; // "Safe", "Moderate", "Complex"
 
-        public string RiskDotColor => RiskLevel == "Safe" ? "#10B981" : "#EF4444";
         public string RiskDotToolTip => RiskLevel switch
         {
             "Safe" => "An toàn (Chấm xanh)",
@@ -90,7 +89,6 @@ namespace CMD_BOX_GUI.Models
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsDisabled));
                 OnPropertyChanged(nameof(StatusText));
-                OnPropertyChanged(nameof(StatusColor));
             }
         }
 
@@ -118,15 +116,6 @@ namespace CMD_BOX_GUI.Models
             ServiceStartupMode.Automatic => "⚡ Auto",
             ServiceStartupMode.AutomaticDelayed => "⏳ Auto (Delayed)",
             _ => "❓ Không rõ"
-        };
-
-        public string StatusColor => _currentStartupMode switch
-        {
-            ServiceStartupMode.Disabled => "#9E9E9E",
-            ServiceStartupMode.Manual => "#38BDF8",
-            ServiceStartupMode.Automatic => "#10B981",
-            ServiceStartupMode.AutomaticDelayed => "#F59E0B",
-            _ => "#9E9E9E"
         };
 
         public event PropertyChangedEventHandler? PropertyChanged;

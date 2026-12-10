@@ -12,7 +12,6 @@ namespace CMD_BOX_GUI.Services
         public string ModuleName { get; init; } = string.Empty;
         public int UseCount { get; init; }
         public long BytesFreed { get; init; }
-        public string LastUsedAt { get; init; } = string.Empty;
         public double BarPercent { get; set; }
         public string UseCountLabel => $"{UseCount} lượt";
     }
@@ -31,7 +30,6 @@ namespace CMD_BOX_GUI.Services
         public int TotalUses { get; init; }
         public long TotalBytesFreed { get; init; }
         public string TopFeatureName { get; init; } = "Chưa có dữ liệu";
-        public int TopFeatureCount { get; init; }
         public string LastActivityTime { get; init; } = "—";
         public string DatabasePath { get; init; } = string.Empty;
         public List<FeatureUsageStat> Features { get; init; } = new();
@@ -154,7 +152,7 @@ namespace CMD_BOX_GUI.Services
                 using (var cmd = conn.CreateCommand())
                 {
                     cmd.CommandText = @"
-                        SELECT feature_key, feature_name, module_name, use_count, bytes_freed, last_used_at
+                        SELECT feature_key, feature_name, module_name, use_count, bytes_freed
                         FROM feature_usage
                         ORDER BY use_count DESC, last_used_at DESC;";
                     using var reader = cmd.ExecuteReader();
@@ -171,8 +169,7 @@ namespace CMD_BOX_GUI.Services
                             FeatureName = reader.GetString(1),
                             ModuleName = reader.GetString(2),
                             UseCount = count,
-                            BytesFreed = freed,
-                            LastUsedAt = reader.GetString(5)
+                            BytesFreed = freed
                         });
                     }
                 }
@@ -209,7 +206,6 @@ namespace CMD_BOX_GUI.Services
                     TotalUses = totalUses,
                     TotalBytesFreed = totalBytesFreed,
                     TopFeatureName = features.Count > 0 ? features[0].FeatureName : "Chưa có dữ liệu",
-                    TopFeatureCount = features.Count > 0 ? features[0].UseCount : 0,
                     LastActivityTime = logs.Count > 0 ? logs[0].CreatedAt : "—",
                     DatabasePath = DbPath,
                     Features = features,

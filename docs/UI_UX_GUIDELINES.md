@@ -67,7 +67,8 @@ Tùy theo Card có **setting phụ** hay không mà chọn 1 trong 2 mẫu sau:
 
 ## 5. Quy chuẩn Controls (`UI/Styles/Controls.xaml`)
 
-- **Điều hướng Sidebar**: `SidebarNavButton` trong `MainWindow.xaml` (ví dụ `NavOptimizer`, `NavUtilities`, `NavMedia`, `NavFile`, `NavReview`).
+- **Điều hướng Sidebar**: `SidebarNavButton` trong `MainWindow.xaml` (`NavOptimizer`, `NavUtilities`, `NavFileProcessing`, `NavReview`).
+- **Controls dùng chung (`UI/Controls/`)**: `StatusBanner`, `FileQueuePopup`.
 - **Tab con trong Module**: `SubTabButton`.
 - **Nút bấm**: `PrimaryButton` (hành động chính), `SecondaryButton` (thao tác phụ), `DangerButton` (xóa/dừng khẩn cấp), `IconToolButton` (nút icon nhỏ).
 - **Nhập liệu & Tiến trình**: `FlatTextBox`, `FlatComboBox`, `FlatProgressBar`, `FlatDataGrid`.

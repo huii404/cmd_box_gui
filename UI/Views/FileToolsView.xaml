@@ -10,23 +10,12 @@
 
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <DockPanel x:Name="SharedActions" Grid.Row="0" Margin="0,0,0,12" LastChildFill="False">
-
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
-                <Button x:Name="BtnRunActiveCard" Content="▶ Chạy: Word ➔ PDF (0)" Style="{StaticResource PrimaryButton}" Padding="14,6" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,6,0" Click="BtnRunActiveCard_Click" ToolTip="Thực thi tác vụ của Card đang chọn"/>
-                <Button x:Name="BtnStopBatch" Content="⏹ Dừng" Style="{StaticResource DangerButton}" Padding="14,6" Margin="0,0,6,0" Visibility="Collapsed" Click="BtnStopBatch_Click"/>
-                <Button x:Name="BtnClearActiveCard" Content="🗑️ Xóa Tệp" Style="{StaticResource SecondaryButton}" Padding="10,6" FontSize="11" Margin="0,0,6,0" Click="BtnClearActiveCard_Click" ToolTip="Xóa danh sách tệp của Card đang chọn"/>
-                <Button x:Name="BtnOpenLastOutput" Content="📂 Mở Thư Mục" Style="{StaticResource SecondaryButton}" Padding="10,6" FontSize="11" Click="BtnOpenLastOutput_Click" ToolTip="Mở thư mục chứa kết quả gần nhất"/>
-            </StackPanel>
-        </DockPanel>
-
         <!-- ================= 1. MAIN CARD WORKSPACE ================= -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
             <StackPanel>
                 <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Margin="0,4,0,8" Padding="0,8,0,0">
                     <TextBlock Text="Word sang PDF" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
@@ -70,7 +59,7 @@
         </ScrollViewer>
 
         <!-- ================= 2. PROGRESS & STATUS FEEDBACK (AUTO-HIDE WHEN IDLE) ================= -->
-        <controls:StatusBanner x:Name="StatusBanner" Grid.Row="2" Margin="0,8,0,0"/>
+        <controls:StatusBanner x:Name="StatusBanner" Grid.Row="1" Margin="0,8,0,0"/>
         <controls:FileQueuePopup x:Name="FileQueuePopup"/>
     </Grid>
 </UserControl>
