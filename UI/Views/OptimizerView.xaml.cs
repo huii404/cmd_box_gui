@@ -49,6 +49,11 @@ namespace CMD_BOX_GUI.UI.Views
             TxtSizeWindowsOld.Text = SystemCore.FormatBytes(summary.WindowsOldBytes);
             TxtSizeDev.Text = SystemCore.FormatBytes(summary.DevCacheBytes);
             TxtSizeBrowser.Text = SystemCore.FormatBytes(summary.BrowserCacheBytes);
+            string browserDesc = summary.DetectedBrowserCount > 0
+                ? $"Dọn bộ nhớ đệm của {summary.DetectedBrowserCount} trình duyệt"
+                : "Không phát hiện cache trình duyệt";
+            TxtBrowserDesc.Text = browserDesc;
+            BtnCleanBrowser.ToolTip = browserDesc;
         }
 
         private async void BtnScanJunkSizes_Click(object sender, RoutedEventArgs e)
@@ -118,7 +123,7 @@ namespace CMD_BOX_GUI.UI.Views
                     if (exitCode != 0 || item.CurrentStartupMode != item.TargetStartupMode)
                         return $"Không thể hoàn tất thay đổi cho service [{item.ServiceName}] (mã thoát: {exitCode}).";
 
-                    TelemetryDbService.RecordUsage("opt_services", "Quản Lý Dịch Vụ", "Optimizer", $"{item.ServiceName} ➔ {item.TargetStartupMode}");
+                    TelemetryDbService.RecordUsage("opt_services", "Dịch Vụ Windows", "Tối Ưu Hệ Thống", $"{item.ServiceName} ➔ {item.TargetStartupMode}");
                     return $"Đã áp dụng [{item.TargetStartupMode}] cho service [{item.ServiceName}]!";
                 });
             }
@@ -162,7 +167,7 @@ namespace CMD_BOX_GUI.UI.Views
                     return status;
                 }
 
-                TelemetryDbService.RecordUsage("opt_services", "Quản Lý Dịch Vụ", "Optimizer", $"Áp dụng {servicesToApply.Count} dịch vụ");
+                TelemetryDbService.RecordUsage("opt_services", "Dịch Vụ Windows", "Tối Ưu Hệ Thống", $"Áp dụng {servicesToApply.Count} dịch vụ");
                 string success = $"Đã áp dụng thành công cấu hình cho {servicesToApply.Count} dịch vụ!";
                 MessageBox.Show(success, "Thành công", MessageBoxButton.OK, MessageBoxImage.Information);
                 return success;
@@ -196,7 +201,7 @@ namespace CMD_BOX_GUI.UI.Views
             {
                 var progress = new Progress<int>(v => StatusBanner.UpdateProgress(v));
                 long freed = await _optimizer.CleanQuickAsync(progress);
-                TelemetryDbService.RecordUsage("opt_quick_clean", "Quick Clean", "Optimizer", $"Giải phóng {SystemCore.FormatBytes(freed)}", freed);
+                TelemetryDbService.RecordUsage("opt_quick_clean", "Dọn Rác Nhanh", "Tối Ưu Hệ Thống", $"Giải phóng {SystemCore.FormatBytes(freed)}", freed);
                 await RefreshJunkSizesAsync();
                 return $"Quick Clean xong! Giải phóng: {SystemCore.FormatBytes(freed)}";
             });
@@ -208,7 +213,7 @@ namespace CMD_BOX_GUI.UI.Views
             {
                 var progress = new Progress<int>(v => StatusBanner.UpdateProgress(v));
                 long freed = await _optimizer.CleanDiskProAsync(progress);
-                TelemetryDbService.RecordUsage("opt_deep_clean", "Deep Clean PRO", "Optimizer", $"Giải phóng {SystemCore.FormatBytes(freed)}", freed);
+                TelemetryDbService.RecordUsage("opt_deep_clean", "Dọn Rác Sâu", "Tối Ưu Hệ Thống", $"Giải phóng {SystemCore.FormatBytes(freed)}", freed);
                 await RefreshJunkSizesAsync();
                 return $"Deep Clean PRO xong! Giải phóng: {SystemCore.FormatBytes(freed)}";
             });
@@ -220,7 +225,7 @@ namespace CMD_BOX_GUI.UI.Views
             {
                 var progress = new Progress<int>(v => StatusBanner.UpdateProgress(v));
                 long freed = await _optimizer.CleanDevCachesAsync(progress);
-                TelemetryDbService.RecordUsage("opt_dev_cache", "Dọn Dev Cache", "Optimizer", $"Giải phóng {SystemCore.FormatBytes(freed)}", freed);
+                TelemetryDbService.RecordUsage("opt_dev_cache", "Dọn Dev Cache", "Tối Ưu Hệ Thống", $"Giải phóng {SystemCore.FormatBytes(freed)}", freed);
                 await RefreshJunkSizesAsync();
                 return $"Dọn cache Dev xong! Giải phóng: {SystemCore.FormatBytes(freed)}";
             });
@@ -230,10 +235,34 @@ namespace CMD_BOX_GUI.UI.Views
         {
             await RunOperationAsync("Đang dọn cache trình duyệt...", async () =>
             {
-                await _optimizer.ClearBrowserCacheAsync();
-                TelemetryDbService.RecordUsage("opt_browser_cache", "Dọn Cache Trình Duyệt", "Optimizer", "Đã dọn cache 8 trình duyệt");
+                int cleanedBrowsers = await _optimizer.ClearBrowserCacheAsync();
+                string detail = cleanedBrowsers > 0
+                    ? $"Đã dọn cache {cleanedBrowsers} trình duyệt"
+                    : "Không có cache trình duyệt cần dọn";
+                TelemetryDbService.RecordUsage("opt_browser_cache", "Dọn Cache Trình Duyệt", "Tối Ưu Hệ Thống", detail);
                 await RefreshJunkSizesAsync();
-                return "Đã dọn sạch cache trình duyệt!";
+                return cleanedBrowsers > 0
+                    ? $"Đã dọn sạch cache {cleanedBrowsers} trình duyệt!"
+                    : "Không có cache trình duyệt cần dọn.";
+            });
+        }
+
+        private async void BtnGhostFolders_Click(object sender, RoutedEventArgs e)
+        {
+            await RunOperationAsync("Đang quét thư mục ma...", async () =>
+            {
+                var result = await Task.Run(GhostCleanupService.ScanAsync);
+                if (!IsVisible) return "Đã dừng xem thư mục ma.";
+                if (result.Candidates.Count == 0) return "Không tìm thấy thư mục ma phù hợp.";
+                var dialog = new GhostFoldersWindow(result) { Owner = Window.GetWindow(this) };
+                if (dialog.ShowDialog() != true) return "Đã hủy, chưa dọn thư mục nào.";
+
+                StatusBanner.ShowRunning("Đang kiểm tra lại và dọn thư mục...", 0, 100);
+                var (moved, bytes) = await GhostCleanupService.RecycleAsync(dialog.Selected);
+                string status = $"Đã chuyển vào Thùng rác {moved}/{dialog.Selected.Count} thư mục · {SystemCore.FormatBytes(bytes)}.";
+                if (moved > 0)
+                    TelemetryDbService.RecordUsage("opt_ghost", "Thư mục ma", "Tối Ưu Hệ Thống", status);
+                return moved == dialog.Selected.Count ? status : status + " Xem log để biết chi tiết.";
             });
         }
 
@@ -255,7 +284,7 @@ namespace CMD_BOX_GUI.UI.Views
                 var (freed, succeeded) = await _optimizer.CleanWindowsOldAsync(progress);
                 string freedText = $"Giải phóng: {SystemCore.FormatBytes(freed)}";
                 string status = succeeded ? "Dọn Windows.old xong!" : "Không thể xóa hết các thư mục nâng cấp cũ.";
-                TelemetryDbService.RecordUsage("opt_win_old", "Xóa Windows.old", "Optimizer", $"{status} {freedText}", freed);
+                TelemetryDbService.RecordUsage("opt_win_old", "Xóa Windows.old", "Tối Ưu Hệ Thống", $"{status} {freedText}", freed);
                 await RefreshJunkSizesAsync();
                 return $"{status} {freedText}";
             });
@@ -294,6 +323,7 @@ namespace CMD_BOX_GUI.UI.Views
                 UpdateDriveInfo();
             }
 
+            BtnGhostFolders.IsEnabled = !running;
             BtnCleanQuick.IsEnabled = !running;
             BtnCleanPro.IsEnabled = !running;
             BtnCleanWindowsOld.IsEnabled = !running;

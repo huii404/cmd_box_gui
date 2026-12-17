@@ -89,7 +89,7 @@ namespace CMD_BOX_GUI.UI.Views
             BtnStartSpam.IsEnabled = false;
             try
             {
-                TelemetryDbService.RecordUsage("util_spam_text", "Spam Text", "Tiện Ích", $"{count} lần");
+                TelemetryDbService.RecordUsage("util_spam_text", "Gửi Lặp Văn Bản", "Tiện Ích", $"{count} lần");
                 await _utility.SpamTextAsync(content, count, delay);
             }
             finally { BtnStartSpam.IsEnabled = true; }
@@ -105,7 +105,7 @@ namespace CMD_BOX_GUI.UI.Views
             BtnAutoPasteLines.IsEnabled = false;
             try
             {
-                TelemetryDbService.RecordUsage("util_auto_paste", "Auto Paste Dòng", "Tiện Ích", "Dán nhiều dòng");
+                TelemetryDbService.RecordUsage("util_auto_paste", "Dán Từng Dòng", "Tiện Ích", "Dán nhiều dòng");
                 await _utility.AutoPasteMultiLinesAsync(content, SpamDelayMs);
             }
             finally { BtnAutoPasteLines.IsEnabled = true; }

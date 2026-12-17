@@ -137,7 +137,7 @@ namespace CMD_BOX_GUI.UI.Views
             }
             else
             {
-                StatusBanner.ShowStatus($"[{card.Title}] Không tìm thấy tệp Word phù hợp.");
+                StatusBanner.ShowStatus($"[{card.Title}] Không tìm thấy tệp phù hợp.");
             }
             e.Handled = true;
         }
@@ -209,8 +209,8 @@ namespace CMD_BOX_GUI.UI.Views
         private bool _isStopping;
 
         public string RunButtonText => _cards.TryGetValue(_activeCardKey, out var card)
-            ? $"▶ Chạy: {card.Title} ({card.Files.Count})"
-            : "▶ Chạy (0)";
+                ? $"▶ Chạy: {card.Title} ({card.Files.Count})"
+                : "▶ Chạy (0)";
 
         public string RunButtonToolTip => "Thực thi tác vụ của Card đang chọn";
         public bool IsBusy => _isBusy;
@@ -299,7 +299,7 @@ namespace CMD_BOX_GUI.UI.Views
                             if (ok)
                             {
                                 successCount++;
-                                TelemetryDbService.RecordUsage($"file_{card.Key}", card.Title, "File", fileName);
+                                TelemetryDbService.RecordUsage($"file_{card.Key}", "Chuyển Word ➔ PDF", "Xử Lý File", fileName);
                             }
                             else
                             {

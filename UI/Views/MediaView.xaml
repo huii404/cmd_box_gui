@@ -172,17 +172,38 @@
                                 </Button>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="✂️ Cắt Video Nhanh" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                    <TextBlock Text="Cắt đoạn tức thì không render lại" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0"/>
+                                    <TextBlock x:Name="TrimSummary" Text="15 giây đầu · Stream Copy" TextTrimming="CharacterEllipsis" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0"/>
                                 </StackPanel>
                             </DockPanel>
                         </Button>
 
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
-                            <TextBlock Text="Từ (s):" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBox x:Name="TxtTrimStart" Style="{StaticResource FlatTextBox}" Text="0" Width="62" Height="30" Padding="6,5" FontSize="11" VerticalContentAlignment="Center" Margin="0,0,10,0"/>
-                            <TextBlock Text="Độ dài (s):" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBox x:Name="TxtTrimDuration" Style="{StaticResource FlatTextBox}" Text="15" Width="62" Height="30" Padding="6,5" FontSize="11" VerticalContentAlignment="Center"/>
-                        </StackPanel>
+                        <Button Grid.Column="1" Content="Chọn đoạn" Style="{StaticResource SecondaryButton}" Margin="16,0,0,0"
+                                Height="30" Padding="12,5" FontSize="11" Click="OpenTrim_Click" ToolTip="Kéo mốc cắt, thêm đoạn và chọn cách xuất"/>
+                    </Grid>
+                </Border>
+
+                <!-- Nối video -->
+                <Border x:Name="Card_join_video" Style="{StaticResource DropFeatureCard}" Tag="join_video" Drop="Card_Drop" MouseLeftButtonDown="Card_MouseLeftButtonDown">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MinWidth="260"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Button Grid.Column="0" Style="{StaticResource CardPickerZone}" Tag="join_video" Click="CardPickFiles_Click" ToolTip="Nhấn để chọn video cần nối">
+                            <DockPanel>
+                                <Button Style="{StaticResource FileCountBadgeButton}" DockPanel.Dock="Right" Margin="12,0,0,0" Tag="join_video" Click="BadgeCount_Click" ToolTip="Bấm để xem hoặc xóa từng tệp đã nạp">
+                                    <TextBlock x:Name="TxtCount_join_video" Text="0 tệp"/>
+                                </Button>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="🎞 Nối Video" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                    <TextBlock Text="Ghép nhiều video thành một tệp MP4" TextTrimming="CharacterEllipsis" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Button>
+
+                        <Button Grid.Column="1" Content="Xếp thứ tự" Style="{StaticResource SecondaryButton}" Margin="16,0,0,0"
+                                Height="30" Padding="12,5" FontSize="11" Click="OpenJoin_Click" ToolTip="Sắp xếp và nối video"/>
                     </Grid>
                 </Border>
 

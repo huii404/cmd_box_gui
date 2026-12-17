@@ -142,50 +142,99 @@ namespace CMD_BOX_GUI.Services
             return freed;
         }
 
-        // ================= 3. BROWSER CACHE =================
-        public async Task ClearBrowserCacheAsync()
+        private static List<string[]> GetBrowserCacheGroups(string localApp, string appData)
         {
-            Logger.Info("[Optimizer] Purging Browser Caches...");
-            await Task.Run(() =>
+            var groups = new List<string[]>
             {
-                string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-
-                string[] browserCaches = {
+                new[]
+                {
                     Path.Combine(localApp, "Google", "Chrome", "User Data", "Default", "Cache"),
                     Path.Combine(localApp, "Google", "Chrome", "User Data", "Default", "Code Cache"),
                     Path.Combine(localApp, "Google", "Chrome", "User Data", "Default", "GPUCache"),
-                    Path.Combine(localApp, "Google", "Chrome", "User Data", "ShaderCache"),
+                    Path.Combine(localApp, "Google", "Chrome", "User Data", "ShaderCache")
+                },
+                new[]
+                {
                     Path.Combine(localApp, "Microsoft", "Edge", "User Data", "Default", "Cache"),
                     Path.Combine(localApp, "Microsoft", "Edge", "User Data", "Default", "Code Cache"),
-                    Path.Combine(localApp, "Microsoft", "Edge", "User Data", "Default", "GPUCache"),
+                    Path.Combine(localApp, "Microsoft", "Edge", "User Data", "Default", "GPUCache")
+                },
+                new[]
+                {
                     Path.Combine(localApp, "BraveSoftware", "Brave-Browser", "User Data", "Default", "Cache"),
-                    Path.Combine(localApp, "BraveSoftware", "Brave-Browser", "User Data", "Default", "Code Cache"),
+                    Path.Combine(localApp, "BraveSoftware", "Brave-Browser", "User Data", "Default", "Code Cache")
+                },
+                new[]
+                {
                     Path.Combine(localApp, "CocCoc", "Browser", "User Data", "Default", "Cache"),
-                    Path.Combine(localApp, "CocCoc", "Browser", "User Data", "Default", "Code Cache"),
-                    Path.Combine(appData, "Opera Software", "Opera Stable", "Cache"),
+                    Path.Combine(localApp, "CocCoc", "Browser", "User Data", "Default", "Code Cache")
+                },
+                new[]
+                {
+                    Path.Combine(appData, "Opera Software", "Opera Stable", "Cache")
+                },
+                new[]
+                {
                     Path.Combine(appData, "Opera Software", "Opera GX Stable", "Cache"),
-                    Path.Combine(localApp, "Opera Software", "Opera GX Stable", "Cache"),
-                    Path.Combine(localApp, "Vivaldi", "User Data", "Default", "Cache"),
+                    Path.Combine(localApp, "Opera Software", "Opera GX Stable", "Cache")
+                },
+                new[]
+                {
+                    Path.Combine(localApp, "Vivaldi", "User Data", "Default", "Cache")
+                },
+                new[]
+                {
                     Path.Combine(localApp, "Arc", "User Data", "Default", "Cache")
-                };
-
-                foreach (var path in browserCaches)
-                {
-                    if (Directory.Exists(path)) WipeDirectory(path);
                 }
+            };
 
-                string ffProfile = Path.Combine(localApp, "Mozilla", "Firefox", "Profiles");
-                if (Directory.Exists(ffProfile))
+            string ffProfile = Path.Combine(localApp, "Mozilla", "Firefox", "Profiles");
+            if (Directory.Exists(ffProfile))
+            {
+                try
                 {
-                    foreach (var p in Directory.GetDirectories(ffProfile))
+                    var ffCaches = Directory.GetDirectories(ffProfile)
+                        .Select(p => Path.Combine(p, "cache2"))
+                        .ToArray();
+                    if (ffCaches.Length > 0)
                     {
-                        string cache2 = Path.Combine(p, "cache2");
-                        if (Directory.Exists(cache2)) WipeDirectory(cache2);
+                        groups.Add(ffCaches);
                     }
                 }
+                catch { }
+            }
+
+            return groups;
+        }
+
+        // ================= 3. BROWSER CACHE =================
+        public async Task<int> ClearBrowserCacheAsync()
+        {
+            Logger.Info("[Optimizer] Purging Browser Caches...");
+            int cleanedBrowsers = await Task.Run(() =>
+            {
+                string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+                int count = 0;
+
+                foreach (var paths in GetBrowserCacheGroups(localApp, appData))
+                {
+                    bool anyFound = false;
+                    foreach (var path in paths)
+                    {
+                        if (Directory.Exists(path))
+                        {
+                            anyFound = true;
+                            WipeDirectory(path);
+                        }
+                    }
+                    if (anyFound) count++;
+                }
+
+                return count;
             });
-            Logger.Success("[Optimizer] Browser caches purged!");
+            Logger.Success($"[Optimizer] Browser caches purged ({cleanedBrowsers} browsers)!");
+            return cleanedBrowsers;
         }
 
         // ================= 4. DEV CACHES =================
@@ -425,32 +474,20 @@ namespace CMD_BOX_GUI.Services
                               + GetDirectorySizeSafe(Path.Combine(appData, "npm-cache"))
                               + GetDirectorySizeSafe(Path.Combine(localApp, "pip", "cache"));
 
-                string[] browserDirs =
-                {
-                    Path.Combine(localApp, @"Google\Chrome\User Data\Default\Cache"),
-                    Path.Combine(localApp, @"Google\Chrome\User Data\Default\Code Cache"),
-                    Path.Combine(localApp, @"Microsoft\Edge\User Data\Default\Cache"),
-                    Path.Combine(localApp, @"Microsoft\Edge\User Data\Default\Code Cache"),
-                    Path.Combine(localApp, @"BraveSoftware\Brave-Browser\User Data\Default\Cache"),
-                    Path.Combine(localApp, @"CocCoc\Browser\User Data\Default\Cache"),
-                    Path.Combine(localApp, @"Opera Software\Opera Stable\Cache"),
-                    Path.Combine(localApp, @"Vivaldi\User Data\Default\Cache")
-                };
-
                 long browser = 0;
-                foreach (var dir in browserDirs) browser += GetDirectorySizeSafe(dir);
-
-                string ffProfile = Path.Combine(localApp, @"Mozilla\Firefox\Profiles");
-                if (Directory.Exists(ffProfile))
+                int detectedBrowsers = 0;
+                foreach (var paths in GetBrowserCacheGroups(localApp, appData))
                 {
-                    try
+                    bool anyExists = false;
+                    foreach (var dir in paths)
                     {
-                        foreach (var p in Directory.GetDirectories(ffProfile))
+                        if (Directory.Exists(dir))
                         {
-                            browser += GetDirectorySizeSafe(Path.Combine(p, "cache2"));
+                            anyExists = true;
+                            browser += GetDirectorySizeSafe(dir);
                         }
                     }
-                    catch { }
+                    if (anyExists) detectedBrowsers++;
                 }
 
                 return new Models.JunkScanSummary
@@ -459,7 +496,8 @@ namespace CMD_BOX_GUI.Services
                     DeepCleanProBytes = proExtra,
                     WindowsOldBytes = winOld,
                     DevCacheBytes = devCache,
-                    BrowserCacheBytes = browser
+                    BrowserCacheBytes = browser,
+                    DetectedBrowserCount = detectedBrowsers
                 };
             });
         }

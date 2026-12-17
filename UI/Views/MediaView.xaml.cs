@@ -50,6 +50,7 @@ namespace CMD_BOX_GUI.UI.Views
             SetActiveCard("compress_media");
         }
 
+
         private void MediaView_Loaded(object sender, RoutedEventArgs e)
         {
             _ = RefreshFfmpegStatusAsync(false);
@@ -73,7 +74,7 @@ namespace CMD_BOX_GUI.UI.Views
                 {
                     const int standardLevel = 1;
                     string ext = MediaService.IsVideoFile(input) ? ".mp4" : Path.GetExtension(input);
-                    string outPath = BuildUniqueOutputPath(outDir, input, "_compressed", ext);
+                    string outPath = BuildUniqueOutputPath(outDir, input, "", ext);
                     return _mediaService.CompressMediaAsync(input, outPath, standardLevel, ct);
                 }
             });
@@ -107,7 +108,7 @@ namespace CMD_BOX_GUI.UI.Views
                 {
                     int level = CmbEnhanceLevel.SelectedIndex;
                     string ext = MediaService.IsVideoFile(input) ? ".mp4" : Path.GetExtension(input);
-                    string outPath = BuildUniqueOutputPath(outDir, input, "_enhanced", ext);
+                    string outPath = BuildUniqueOutputPath(outDir, input, "", ext);
                     return _mediaService.EnhanceMediaAsync(input, outPath, level, ct);
                 }
             });
@@ -125,7 +126,7 @@ namespace CMD_BOX_GUI.UI.Views
                     string ext = MediaService.IsImageFile(input)
                         ? MediaService.GetDefaultTargetExtension(input)
                         : Path.GetExtension(input);
-                    string outPath = BuildUniqueOutputPath(outDir, input, "_clean", ext);
+                    string outPath = BuildUniqueOutputPath(outDir, input, "", ext);
                     return _mediaService.StripMetadataAsync(input, outPath, ct);
                 }
             });
@@ -142,7 +143,7 @@ namespace CMD_BOX_GUI.UI.Views
                 {
                     int style = CmbExifFrameStyle.SelectedIndex;
                     string ext = Path.GetExtension(input).Equals(".png", StringComparison.OrdinalIgnoreCase) ? ".png" : ".jpg";
-                    string outPath = BuildUniqueOutputPath(outDir, input, "_exif", ext);
+                    string outPath = BuildUniqueOutputPath(outDir, input, "", ext);
                     return _mediaService.CreateExifFrameAsync(input, outPath, style, ct);
                 }
             });
@@ -157,7 +158,7 @@ namespace CMD_BOX_GUI.UI.Views
                 CardBorder = Card_extract_audio,
                 ProcessFileAsync = (input, outDir, ct) =>
                 {
-                    string outPath = BuildUniqueOutputPath(outDir, input, "_audio", ".mp3");
+                    string outPath = BuildUniqueOutputPath(outDir, input, "", ".mp3");
                     return _mediaService.ExtractAudioAsync(input, outPath, "mp3", ct);
                 }
             });
@@ -172,12 +173,19 @@ namespace CMD_BOX_GUI.UI.Views
                 CardBorder = Card_trim_video,
                 ProcessFileAsync = (input, outDir, ct) =>
                 {
-                    double start = ParseDoubleOrDefault(TxtTrimStart.Text, 0);
-                    double dur = ParseDoubleOrDefault(TxtTrimDuration.Text, 15);
-                    string ext = Path.GetExtension(input);
-                    string outPath = BuildUniqueOutputPath(outDir, input, $"_cut_{start:0}s", ext);
-                    return _mediaService.TrimVideoAsync(input, outPath, start, dur, ct);
+                    return _mediaService.ExportSegmentsAsync(input, _trimPlans.GetValueOrDefault(input, DefaultTrim), _joinedFiles.Contains(input),
+                        suffix => BuildUniqueOutputPath(outDir, input, suffix, Path.GetExtension(input)), ct);
                 }
+            });
+
+            RegisterCard(new MediaCardConfig
+            {
+                Key = "join_video",
+                Title = "Nối Video",
+                DialogFilter = VideoFilter,
+                FileFilter = MediaService.IsVideoFile,
+                CountLabel = TxtCount_join_video,
+                CardBorder = Card_join_video
             });
 
             RegisterCard(new MediaCardConfig
@@ -211,7 +219,7 @@ namespace CMD_BOX_GUI.UI.Views
             }
         }
 
-        private void SetActiveCard(string key)
+        internal void SetActiveCard(string key)
         {
             if (!_cards.TryGetValue(key, out var activeCard)) return;
             _activeCardKey = key;
@@ -228,6 +236,111 @@ namespace CMD_BOX_GUI.UI.Views
             }
 
             UpdateGlobalRunButton();
+        }
+
+        private static readonly VideoSegment[] DefaultTrim = [new(0, 15)];
+        private HashSet<string> _joinedFiles = new(StringComparer.OrdinalIgnoreCase);
+
+        private Dictionary<string, VideoSegment[]> _trimPlans = new(StringComparer.OrdinalIgnoreCase);
+
+        private async void OpenJoin_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isRunning) return;
+            SetActiveCard("join_video");
+            await RunActiveCardAsync();
+        }
+
+        private async Task OpenJoinAsync()
+        {
+            if (_isRunning) return;
+            var card = _cards["join_video"];
+            var dialog = new JoinVideoWindow(_mediaService, card.Files, VideoFilter) { Owner = Window.GetWindow(this) };
+            if (dialog.ShowDialog() != true) return;
+            string[] files = dialog.Files.ToArray();
+            card.Files.Clear();
+            card.Files.AddRange(files);
+            UpdateCardCountDisplay(card);
+            _isRunning = true;
+            using var operation = new CancellationTokenSource();
+            _cts = operation;
+            SetControlsEnabled(false);
+            StatusBanner.ShowRunning("Đang chuẩn bị nối video…", 0, files.Length + 1);
+            try
+            {
+                var status = await _mediaService.GetFFmpegStatusAsync();
+                operation.Token.ThrowIfCancellationRequested();
+                if (!status.isAvailable) { StatusBanner.ShowStatus("Chọn FFmpeg trong Cấu hình media."); return; }
+                string folder = GetDefaultOutputDirectory();
+                string output = BuildUniqueOutputPath(folder, files[0], "_joined", ".mp4");
+                var progress = new Progress<int>(i =>
+                {
+                    if (_cts == operation)
+                        StatusBanner.UpdateProgress(i, i == files.Length ? "Đang nối video…" :
+                            $"[{i + 1}/{files.Length}] {Path.GetFileName(files[i])}");
+                });
+                await _mediaService.JoinVideosAsync(files, output, progress, operation.Token);
+                _lastOutputDirectory = folder;
+                Logger.Success($"[Nối video] Đã xuất {output}");
+                StatusBanner.ShowStatus($"Đã nối {files.Length} video · {Path.GetFileName(output)}");
+                TelemetryDbService.RecordUsage("media_join_video", card.Title, "Media", $"{files.Length} video");
+            }
+            catch (OperationCanceledException) when (operation.IsCancellationRequested)
+            {
+                StatusBanner.ShowStatus("Đã dừng nối video.");
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Nối video] {ex.Message}");
+                StatusBanner.ShowStatus("Nối video thất bại. Xem log để biết chi tiết.");
+            }
+            finally
+            {
+                _cts = null;
+                _isRunning = false;
+                SetControlsEnabled(true);
+            }
+        }
+
+        private async void OpenTrim_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isRunning) return;
+            SetActiveCard("trim_video");
+            var card = _cards["trim_video"];
+            if (card.Files.Count == 0)
+            {
+                var picker = new OpenFileDialog { Filter = card.DialogFilter, Multiselect = true };
+                if (picker.ShowDialog() != true) return;
+                AddFilesToCard(card, picker.FileNames);
+                if (card.Files.Count == 0) return;
+            }
+
+            var dialog = new TrimVideoWindow(_mediaService, card.Files, _joinedFiles, _trimPlans)
+            {
+                Owner = Window.GetWindow(this)
+            };
+            if (dialog.ShowDialog() != true) return;
+
+            _trimPlans = dialog.Plans.ToDictionary(pair => pair.Key, pair => pair.Value.ToArray(), StringComparer.OrdinalIgnoreCase);
+            _joinedFiles = dialog.JoinedFiles;
+            UpdateTrimSummary(card);
+            if (dialog.StartNow) await ExecuteCardsAsync([card]);
+        }
+
+        private void UpdateTrimSummary(MediaCardConfig card)
+        {
+            foreach (var path in _trimPlans.Keys.Where(p => !card.Files.Contains(p, StringComparer.OrdinalIgnoreCase)).ToArray())
+                _trimPlans.Remove(path);
+            _joinedFiles.RemoveWhere(path => !card.Files.Contains(path, StringComparer.OrdinalIgnoreCase));
+            if (card.Files.Count == 0)
+            {
+                TrimSummary.Text = "Chọn video và đặt mốc cắt";
+                return;
+            }
+            int outputs = card.Files.Sum(file => _joinedFiles.Contains(file) ? 1 :
+                _trimPlans.GetValueOrDefault(file, DefaultTrim).Length);
+            var first = _trimPlans.GetValueOrDefault(card.Files[0], DefaultTrim);
+            TrimSummary.Text = card.Files.Count == 1 && first.Length == 1
+                ? first[0].ToString() : $"{card.Files.Count} video → {outputs} tệp";
         }
 
         private void CardPickFiles_Click(object sender, RoutedEventArgs e)
@@ -328,6 +441,7 @@ namespace CMD_BOX_GUI.UI.Views
 
         private void UpdateCardCountDisplay(MediaCardConfig card)
         {
+            if (card.Key == "trim_video") UpdateTrimSummary(card);
             int count = card.Files.Count;
             card.CountLabel.Text = count == 0 ? "0 tệp" : $"📂 {count} tệp";
             card.CountLabel.Foreground = count > 0
@@ -375,8 +489,10 @@ namespace CMD_BOX_GUI.UI.Views
                 if (activeCard.Files.Count == 0) return;
             }
 
-            await ExecuteCardsAsync(new[] { activeCard });
+            if (activeCard.Key == "join_video") await OpenJoinAsync();
+            else await ExecuteCardsAsync(new[] { activeCard });
         }
+
 
         private async Task ExecuteCardsAsync(IReadOnlyList<MediaCardConfig> cardsToRun)
         {
@@ -410,35 +526,59 @@ namespace CMD_BOX_GUI.UI.Views
 
                 foreach (var card in cardsToRun)
                 {
-                    foreach (var inputPath in card.Files.ToList())
+                    string baseOutDir = GetDefaultOutputDirectory();
+                    string? cardOutDir = null;
+
+                    try
                     {
-                        _cts.Token.ThrowIfCancellationRequested();
-
-                        processed++;
-                        string fileName = Path.GetFileName(inputPath);
-                        StatusBanner.UpdateProgress(processed - 1, $"[{card.Title}] Đang xử lý ({processed}/{totalFiles}): {fileName}...");
-
-                        try
+                        foreach (var inputPath in card.Files.ToList())
                         {
-                            string outDir = GetDefaultOutputDirectory();
-                            Directory.CreateDirectory(outDir);
-                            _lastOutputDirectory = outDir;
+                            _cts.Token.ThrowIfCancellationRequested();
 
-                            bool ok = await card.ProcessFileAsync(inputPath, outDir, _cts.Token);
-                            if (ok)
+                            processed++;
+                            string fileName = Path.GetFileName(inputPath);
+                            StatusBanner.UpdateProgress(processed - 1, $"[{card.Title}] Đang xử lý ({processed}/{totalFiles}): {fileName}...");
+
+                            try
                             {
-                                successCount++;
-                                TelemetryDbService.RecordUsage($"media_{card.Key}", card.Title, "Media", fileName);
-                            }
-                            else failCount++;
-                        }
-                        catch (Exception ex) when (ex is not OperationCanceledException || !_cts.IsCancellationRequested)
-                        {
-                            failCount++;
-                            Logger.Error($"[Media] [{card.Title}] Lỗi xử lý {fileName}: {ex.Message}");
-                        }
+                                if (cardOutDir == null)
+                                {
+                                    cardOutDir = MediaService.CreateExportFolder(baseOutDir, $"{card.Key}_{DateTime.Now:yyyyMMdd_HHmmss}");
+                                    _lastOutputDirectory = cardOutDir;
+                                    Logger.Info($"[Media] [{card.Title}] Thư mục xuất: {cardOutDir}");
+                                }
 
-                        StatusBanner.UpdateProgress(processed);
+                                bool ok = await card.ProcessFileAsync(inputPath, cardOutDir, _cts.Token);
+                                if (ok)
+                                {
+                                    successCount++;
+                                    TelemetryDbService.RecordUsage($"media_{card.Key}", card.Title, "Media", fileName);
+                                }
+                                else failCount++;
+                            }
+                            catch (Exception ex) when (ex is not OperationCanceledException || !_cts.IsCancellationRequested)
+                            {
+                                failCount++;
+                                Logger.Error($"[Media] [{card.Title}] Lỗi xử lý {fileName}: {ex.Message}");
+                            }
+
+                            StatusBanner.UpdateProgress(processed);
+                        }
+                    }
+                    finally
+                    {
+                        if (cardOutDir != null && Directory.Exists(cardOutDir) && !Directory.EnumerateFileSystemEntries(cardOutDir).Any())
+                        {
+                            try
+                            {
+                                Directory.Delete(cardOutDir);
+                                if (string.Equals(_lastOutputDirectory, cardOutDir, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    _lastOutputDirectory = null;
+                                }
+                            }
+                            catch { }
+                        }
                     }
                 }
 

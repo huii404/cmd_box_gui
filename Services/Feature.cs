@@ -1,0 +1,60 @@
+using System.Globalization;
+using System.Text;
+
+namespace CMD_BOX_GUI.Services;
+
+internal sealed record Feature(string Title, string Section, string Target, string Aliases)
+{
+    private readonly string _title = Normalize(Title);
+    private readonly string _terms = Normalize($"{Title} {Section} {Aliases}");
+
+    internal static readonly Feature[] All =
+    [
+        new("Cắt video nhanh", "Media", "Card_trim_video", "trim clip chia doan"),
+        new("Nối video", "Media", "Card_join_video", "ghep video merge mp4"),
+        new("Nén dung lượng", "Media", "Card_compress_media", "giam size anh video compress"),
+        new("Đổi định dạng", "Media", "Card_convert_media", "chuyen doi anh video heic jpg png mp4 convert"),
+        new("Làm nét media", "Media", "Card_enhance_media", "anh video sharpen"),
+        new("Xóa metadata", "Media", "Card_strip_metadata", "exif gps vi tri anh video"),
+        new("Tạo khung EXIF ảnh", "Media", "Card_exif_frame", "leica polaroid"),
+        new("Tách âm thanh", "Media", "Card_extract_audio", "video mp3 audio nhac"),
+        new("Cắt ảnh từ video", "Media", "Card_extract_frame", "trich khung hinh frame"),
+        new("Cấu hình FFmpeg", "Media", "TxtFfmpegPathInfo", "duong dan"),
+        new("Word sang PDF", "Xử lý file", "Card_word_to_pdf", "chuyen doc docx libreoffice"),
+        new("Cấu hình LibreOffice", "Xử lý file", "TxtLibreOfficePathInfo", "soffice"),
+        new("Quick Clean", "Dọn rác", "BtnCleanQuick", "don nhanh xoa rac temp dns thung rac"),
+        new("Deep Clean PRO", "Dọn rác", "BtnCleanPro", "don sau windows cache"),
+        new("Dọn Windows.old", "Dọn rác", "BtnCleanWindowsOld", "xoa ban cu"),
+        new("Dọn Dev Cache", "Dọn rác", "BtnCleanDev", "npm pip nuget yarn"),
+        new("Dọn cache trình duyệt", "Dọn rác", "BtnCleanBrowser", "chrome edge firefox browser"),
+        new("Thư mục ma", "Dọn rác", "BtnGhostFolders", "ghost folder go ung dung"),
+        new("Quét dung lượng", "Dọn rác", "BtnScanJunkSizes", "o dia"),
+        new("Quản lý dịch vụ", "Hệ thống", "DgServices", "windows services"),
+        new("Auto Clicker", "Tiện ích", "BtnStartAutoClick", "tu dong click chuot"),
+        new("Spam Text", "Tiện ích", "TxtSpamContent", "go van ban"),
+        new("Auto Paste", "Tiện ích", "BtnAutoPasteLines", "dan clipboard"),
+        new("Báo cáo pin", "Phần cứng", "BtnExportBatteryHtml", "battery laptop"),
+        new("Cập nhật ứng dụng", "Profile", "BtnCheck", "github update phien ban"),
+        new("Thống kê sử dụng", "Profile", "TxtTotalUses", "ho so dung luong"),
+        new("Nhật ký hoạt động", "Profile", "TxtLogCount", "lich su log")
+    ];
+
+    internal static Feature[] Find(string query)
+    {
+        string text = Normalize(query).Trim();
+        if (text.Length == 0) return All;
+        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return All.Where(f => words.All(w => f._terms.Contains(w, StringComparison.Ordinal)))
+            .OrderByDescending(f => f._title.StartsWith(text, StringComparison.Ordinal))
+            .ThenByDescending(f => f._title.Contains(text, StringComparison.Ordinal)).ToArray();
+    }
+
+    private static string Normalize(string value)
+    {
+        var result = new StringBuilder(value.Length);
+        foreach (char c in value.ToLowerInvariant().Normalize(NormalizationForm.FormD))
+            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
+                result.Append(c == 'đ' ? 'd' : c);
+        return result.ToString();
+    }
+}

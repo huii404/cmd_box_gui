@@ -68,6 +68,32 @@
                     </Menu>
                 </StackPanel>
 
+                <Grid Grid.Column="1" MaxWidth="390" Margin="12,4">
+                    <TextBox x:Name="FeatureQuery" Style="{StaticResource FlatTextBox}" Padding="10,2,56,2" VerticalContentAlignment="Center"
+                             MaxLength="100" TextChanged="SearchChanged" GotKeyboardFocus="SearchFocused"
+                             PreviewMouseLeftButtonDown="SearchClicked" LostKeyboardFocus="SearchBlurred" AutomationProperties.Name="Tìm tính năng"/>
+                    <TextBlock x:Name="SearchHint" Text="Tìm tính năng…" IsHitTestVisible="False" Margin="12,0" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                    <TextBlock Text="Ctrl+K" FontSize="11" Margin="0,0,10,0" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Right" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                    <Popup x:Name="SearchPopup" PlacementTarget="{Binding ElementName=FeatureQuery}" Placement="Bottom" StaysOpen="False" VerticalOffset="3">
+                        <Border Width="{Binding ActualWidth, ElementName=FeatureQuery}" Style="{StaticResource CardPanel}" Padding="4">
+                            <Grid>
+                                <ListBox x:Name="Matches" Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
+                                         BorderThickness="0" MaxHeight="310" HorizontalContentAlignment="Stretch"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" PreviewMouseLeftButtonDown="ResultClicked">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="8,6">
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Section}" FontSize="11" Margin="8,0,0,0"/>
+                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <TextBlock x:Name="EmptySearch" Margin="10,6" Foreground="{DynamicResource TextMuted}" Text="Không tìm thấy tính năng" Visibility="Collapsed"/>
+                            </Grid>
+                        </Border>
+                    </Popup>
+                </Grid>
                 <!-- Right: Theme Switch Button -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Style="{StaticResource IconToolButton}" Padding="7,4"
@@ -249,7 +275,7 @@
                         </Border>
 
                         <!-- TextBox Log -->
-                        <TextBox x:Name="TxtTerminal" Grid.Row="1" 
+                        <TextBox x:Name="TxtTerminal" IsUndoEnabled="False" Grid.Row="1"
                                  Background="Transparent" Foreground="{DynamicResource TerminalText}" 
                                  BorderThickness="0" FontFamily="Cascadia Code, Consolas, Courier New, monospace" 
                                  FontSize="12" IsReadOnly="True" TextWrapping="Wrap"
@@ -278,10 +304,14 @@
                         <TextBlock x:Name="TxtStatusTerminal" Text="⬓ Terminal: Hiện" FontSize="11" Foreground="{DynamicResource StatusBarFg}"/>
                     </Button>
 
-                    <Button Click="BtnToggleAdminCmd_Click" Background="Transparent" BorderThickness="0" Cursor="Hand" Padding="5,0" Margin="0,0,8,0" ToolTip="Bật / Tắt cho phép chạy quyền Admin">
-                        <TextBlock x:Name="TxtStatusAdmin" Text="🔒 Admin: TẮT" FontSize="11" Foreground="{DynamicResource StatusBarFg}"/>
-                    </Button>
+                    <TextBlock x:Name="TxtStatusBattery" Text="🔋 Pin: --%" FontSize="11" Foreground="{DynamicResource StatusBarFg}" VerticalAlignment="Center" Padding="5,0" Margin="0,0,8,0" ToolTip="Trạng thái pin laptop"/>
                 </StackPanel>
+
+                <!-- Right Status: App Version -->
+                <TextBlock x:Name="TxtAppVersion" Grid.Column="1" Text="v1.0.0" FontSize="11"
+                           Foreground="{DynamicResource StatusBarFg}" Opacity="0.85"
+                           HorizontalAlignment="Right" VerticalAlignment="Center"
+                           ToolTip="Phiên bản ứng dụng"/>
             </Grid>
         </Border>
     </Grid>

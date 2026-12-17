@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Threading;
 using System.Windows;
@@ -37,8 +38,10 @@ namespace CMD_BOX_GUI
 
         private readonly Queue<string> _logHistory = new();
         private readonly DispatcherTimer _logBatchTimer;
+        private readonly DispatcherTimer _batteryTimer;
         private const int MaxLogLines = 500;
-        private const int MaxLogBatchSize = 100;
+        private const int MaxLogBatchSize = 16384;
+        private readonly LogEntry?[] _recentLogs = new LogEntry?[MaxLogLines];
 
         public MainWindow()
         {
@@ -46,8 +49,8 @@ namespace CMD_BOX_GUI
 
             TabStripItems.ItemsSource = _openTabs;
 
+            TxtAppVersion.Text = GetAppVersionLabel();
             UpdateThemeUIState();
-            UpdateAdminCmdUIState();
 
             // Hiển thị module chính mặc định (System Optimizer) trực tiếp, không tạo thẻ tab
             SwitchToModule("Optimizer");
@@ -60,10 +63,24 @@ namespace CMD_BOX_GUI
             _logBatchTimer.Tick += FlushLogQueue;
             _logBatchTimer.Start();
 
+            UpdateBatteryStatus();
+            _batteryTimer = new DispatcherTimer(DispatcherPriority.Background)
+            {
+                Interval = TimeSpan.FromSeconds(30)
+            };
+            _batteryTimer.Tick += (_, _) => UpdateBatteryStatus();
+            _batteryTimer.Start();
+
             bool isAdmin = SystemCore.IsAdministrator();
             Logger.Info(isAdmin
                 ? "CMD BOX GUI khởi động (Admin)."
                 : "CMD BOX GUI khởi động (Standard User).");
+        }
+
+        private static string GetAppVersionLabel()
+        {
+            var v = Assembly.GetExecutingAssembly().GetName().Version;
+            return v != null ? $"CMD BOX GUI v{v.Major}.{v.Minor}.{v.Build}" : "CMD BOX GUI";
         }
 
         // ================= ĐIỀU HƯỚNG MODULE CHÍNH & TAB TỆP =================
@@ -482,6 +499,7 @@ namespace CMD_BOX_GUI
 
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (HandleSearchKey(e)) { e.Handled = true; return; }
             if (Keyboard.Modifiers == ModifierKeys.Control)
             {
                 switch (e.Key)
@@ -545,55 +563,49 @@ namespace CMD_BOX_GUI
 
         private void FlushLogQueue(object? sender, EventArgs e)
         {
-            var batch = Logger.DequeueBatch(MaxLogBatchSize);
-            if (batch.Count == 0) return;
+            int drained = Logger.DrainLatest(_recentLogs, MaxLogBatchSize);
+            if (drained == 0) return;
 
-            var appended = new StringBuilder();
-            foreach (var entry in batch)
+            int kept = Math.Min(drained, MaxLogLines);
+            bool replace = _logHistory.Count + drained > MaxLogLines;
+            while (_logHistory.Count + kept > MaxLogLines)
+                _logHistory.Dequeue();
+
+            var appended = replace ? null : new StringBuilder();
+            for (int i = drained - kept; i < drained; i++)
             {
-                string line = entry + Environment.NewLine;
+                int slot = i % MaxLogLines;
+                string line = _recentLogs[slot] + Environment.NewLine;
+                _recentLogs[slot] = null;
                 _logHistory.Enqueue(line);
-                appended.Append(line);
+                appended?.Append(line);
             }
 
-            if (_logHistory.Count > MaxLogLines)
-            {
-                while (_logHistory.Count > MaxLogLines)
-                    _logHistory.Dequeue();
-                TxtTerminal.Text = string.Concat(_logHistory);
-            }
-            else
-            {
-                TxtTerminal.AppendText(appended.ToString());
-            }
-
+            if (replace) TxtTerminal.Text = string.Concat(_logHistory);
+            else TxtTerminal.AppendText(appended!.ToString());
             TxtTerminal.ScrollToEnd();
         }
 
-        private void BtnToggleAdminCmd_Click(object sender, RoutedEventArgs e)
+        private void UpdateBatteryStatus()
         {
-            bool nextState = !SettingsService.Current.AllowAdminCmd;
-            SettingsService.UpdateAllowAdminCmd(nextState);
-            UpdateAdminCmdUIState();
+            if (TxtStatusBattery == null) return;
 
-            if (nextState)
+            if (!NativeMethods.GetSystemPowerStatus(out var status) ||
+                (status.BatteryFlag & 128) != 0 ||
+                status.BatteryLifePercent > 100)
             {
-                Logger.Success("Admin CMD: BẬT.");
+                TxtStatusBattery.Text = "🔌 Nguồn AC";
+                TxtStatusBattery.ToolTip = "Không phát hiện pin laptop";
+                return;
             }
-            else
-            {
-                Logger.Info("Admin CMD: TẮT.");
-            }
-        }
 
-        private void UpdateAdminCmdUIState()
-        {
-            bool isAllowed = SettingsService.Current.AllowAdminCmd;
-
-            if (TxtStatusAdmin != null)
-            {
-                TxtStatusAdmin.Text = isAllowed ? "🛡️ Admin: BẬT" : "🔒 Admin: TẮT";
-            }
+            bool isCharging = status.ACLineStatus == 1;
+            TxtStatusBattery.Text = isCharging
+                ? $"⚡ Pin: {status.BatteryLifePercent}%"
+                : $"🔋 Pin: {status.BatteryLifePercent}%";
+            TxtStatusBattery.ToolTip = isCharging
+                ? $"Pin laptop: {status.BatteryLifePercent}% (Đang cắm sạc)"
+                : $"Pin laptop: {status.BatteryLifePercent}% (Đang dùng pin)";
         }
 
         protected override void OnSourceInitialized(EventArgs e)

@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using CMD_BOX_GUI.Core;
@@ -16,17 +15,111 @@ namespace CMD_BOX_GUI.UI.Views
             InitializeComponent();
         }
 
-        private void ReviewView_Loaded(object sender, RoutedEventArgs e)
+        private AppUpdateService.Release? _release;
+        private DateTime _lastCheck;
+        private CancellationTokenSource? _download;
+        private bool _installed;
+
+        private async void ReviewView_Loaded(object sender, RoutedEventArgs e)
         {
             RefreshData();
+            TxtVersion.Text = $"v{AppUpdateService.Current}";
+            if (DateTime.UtcNow - _lastCheck >= TimeSpan.FromHours(1))
+                await CheckForUpdateAsync();
         }
 
-        private void TabReview_Click(object sender, RoutedEventArgs e)
-        {
-            if (PnlReviewOverview == null || PnlReviewHistory == null) return;
+        private async void Check_Click(object sender, RoutedEventArgs e) => await CheckForUpdateAsync();
 
-            PnlReviewOverview.Visibility = TabReviewOverview.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-            PnlReviewHistory.Visibility = TabReviewHistory.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        private async Task CheckForUpdateAsync()
+        {
+            if (!BtnCheck.IsEnabled || _installed) return;
+            BtnCheck.IsEnabled = false;
+            BtnInstall.Visibility = Visibility.Collapsed;
+            TxtUpdateStatus.Text = "Đang kiểm tra GitHub…";
+            _lastCheck = DateTime.UtcNow;
+            try
+            {
+                _release = await AppUpdateService.CheckAsync();
+                if (_release == null) TxtUpdateStatus.Text = "Chưa tìm thấy bản phát hành.";
+                else if (_release.Version <= AppUpdateService.Current)
+                    TxtUpdateStatus.Text = $"Không có bản mới hơn · GitHub v{_release.Version}";
+                else
+                {
+                    bool install = AppUpdateService.CanInstall && _release.Digest != null;
+                    TxtUpdateStatus.Text = $"Có bản mới v{_release.Version}" +
+                        (install ? $" · {SystemCore.FormatBytes(_release.Size)}" : " · Tải thủ công từ GitHub");
+                    BtnInstall.Content = install ? "Tải và cập nhật" : "Mở trang tải";
+                    BtnInstall.Visibility = Visibility.Visible;
+                }
+            }
+            catch (Exception ex)
+            {
+                TxtUpdateStatus.Text = "Không kiểm tra được. Thử lại sau.";
+                Logger.Warning($"[Update] {ex.Message}");
+            }
+            finally { BtnCheck.IsEnabled = true; }
+        }
+
+        private void Release_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                    _release?.Page ?? AppUpdateService.ReleasesPage) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                Logger.Warning($"[Update] {ex.Message}");
+                TxtUpdateStatus.Text = "Không mở được trình duyệt.";
+            }
+        }
+
+        private async void Install_Click(object sender, RoutedEventArgs e)
+        {
+            if (_download != null) { _download.Cancel(); return; }
+            if (_release is not { } release || _installed) return;
+            if (!AppUpdateService.CanInstall || release.Digest == null)
+            {
+                Release_Click(sender, e);
+                return;
+            }
+            if (MessageBox.Show(Window.GetWindow(this),
+                $"Tải v{release.Version} từ GitHub và thay tệp ứng dụng?\nBản cũ sẽ được sao lưu bên cạnh ứng dụng. Mở lại ứng dụng để dùng bản mới.",
+                "Cập nhật ứng dụng", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+
+            using var download = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+            _download = download;
+            BtnCheck.IsEnabled = false;
+            BtnInstall.Content = "Hủy tải";
+            UpdateProgress.Value = 0;
+            UpdateProgress.Visibility = Visibility.Visible;
+            TxtUpdateStatus.Text = $"Đang tải v{release.Version}…";
+            try
+            {
+                var progress = new Progress<int>(value =>
+                {
+                    if (_download != download) return;
+                    UpdateProgress.Value = value;
+                    if (value == 100) TxtUpdateStatus.Text = "Đang kiểm tra gói cập nhật…";
+                });
+                await Task.Run(() => AppUpdateService.InstallAsync(release, progress, download.Token));
+                _installed = true;
+                BtnInstall.Visibility = Visibility.Collapsed;
+                TxtUpdateStatus.Text = $"Đã cài v{release.Version}. Hãy mở lại ứng dụng.";
+            }
+            catch (OperationCanceledException) { TxtUpdateStatus.Text = "Đã hủy hoặc hết thời gian tải."; }
+            catch (Exception ex)
+            {
+                Logger.Warning($"[Update] {ex.Message}");
+                TxtUpdateStatus.Text = "Cập nhật thất bại. Xem log hoặc tải từ GitHub.";
+            }
+            finally
+            {
+                _download = null;
+                BtnCheck.IsEnabled = !_installed;
+                BtnInstall.Content = "Thử lại";
+                UpdateProgress.Visibility = Visibility.Collapsed;
+            }
         }
 
         public void RefreshData()
@@ -36,10 +129,6 @@ namespace CMD_BOX_GUI.UI.Views
 
             TxtProfileName.Text = userName;
             TxtProfileHandle.Text = $"@{machineName.ToLowerInvariant()}";
-            TxtMachineInfo.Text = machineName;
-
-            var appVer = Assembly.GetExecutingAssembly().GetName().Version;
-            TxtAppVersion.Text = appVer != null ? $"v{appVer.Major}.{appVer.Minor}.{appVer.Build}" : "v1.2.2";
 
             ReviewDashboardData data;
             try
@@ -48,8 +137,6 @@ namespace CMD_BOX_GUI.UI.Views
             }
             catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
             {
-                TxtDbPath.Text = "Lỗi đọc SQLite";
-                TxtDbPath.ToolTip = ex.Message;
                 Logger.Error($"[Review SQL] Không thể đọc dữ liệu thống kê SQLite. {ex.Message}");
                 return;
             }
@@ -58,48 +145,11 @@ namespace CMD_BOX_GUI.UI.Views
             TxtTotalFreed.Text = SystemCore.FormatBytes(data.TotalBytesFreed);
             TxtLastActivity.Text = data.LastActivityTime;
 
-            TxtDbPath.Text = Path.GetFileName(data.DatabasePath);
-            TxtDbPath.ToolTip = data.DatabasePath;
-
-            UpdateProfileRank(data.TotalUses, data.TotalBytesFreed, data.Features.Count > 0 ? data.TopFeatureName : null);
-
-            IcFeatureStats.ItemsSource = data.Features;
-            TxtFeatureCount.Text = $"{data.Features.Count} tính năng";
-            TxtEmptyFeatures.Visibility = data.Features.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-
             IcRecentLogs.ItemsSource = data.RecentLogs;
             TxtLogCount.Text = $"{data.RecentLogs.Count} hoạt động";
             TxtEmptyLogs.Visibility = data.RecentLogs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        private void UpdateProfileRank(int totalUses, long bytesFreed, string? topFeature)
-        {
-            (string badge, string avatar, string levelTitle, int nextTarget, string bio) = totalUses switch
-            {
-                >= 100 => ("👑 Chúa Tể CMD", "🧙‍♂️", "Cấp 4 • Huyền Thoại Hệ Thống", 250,
-                    $"Đã luyện thành thạo {totalUses:N0} chiêu thức. Máy chạy mượt như lụa!"),
-                >= 30 => ("⚡ Pháp Sư Windows", "⚡", "Cấp 3 • Pháp Sư Hệ Thống", 100,
-                    topFeature != null
-                        ? $"Fan cứng của \"{topFeature}\" • Đam mê tối ưu Windows ✨"
-                        : "Đam mê tối ưu Windows & dọn dẹp hệ thống ✨"),
-                >= 10 => ("🔧 Thợ Máy Chăm Chỉ", "🛠️", "Cấp 2 • Thợ Máy Hệ Thống", 30,
-                    $"Đã giải phóng {SystemCore.FormatBytes(bytesFreed)} rác và vẫn đang tiếp tục!"),
-                _ => ("🌱 Tân Binh Hệ Thống", "🧑‍💻", "Cấp 1 • Tân Binh", 10,
-                    "Đam mê dọn rác, tối ưu Windows & bấm nút cho đỡ buồn tay ✨")
-            };
-
-            TxtRankBadge.Text = badge;
-            TxtAvatarEmoji.Text = avatar;
-            TxtLevelTitle.Text = levelTitle;
-            TxtProfileBio.Text = bio;
-
-            double progress = Math.Min(100.0, Math.Round((double)totalUses / nextTarget * 100.0, 1));
-            PbLevelProgress.Value = progress;
-            int remaining = Math.Max(0, nextTarget - totalUses);
-            TxtLevelHint.Text = remaining == 0
-                ? "Đã chạm mốc tối đa hiện tại!"
-                : $"Còn {remaining} lượt chạy nữa để lên cấp tiếp theo";
-        }
 
         private void BtnRefresh_Click(object sender, RoutedEventArgs e)
         {
@@ -122,7 +172,6 @@ namespace CMD_BOX_GUI.UI.Views
             }
             catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
             {
-                TxtDbPath.Text = "Lỗi đặt lại SQLite";
                 Logger.Error($"[Review SQL] Không thể đặt lại dữ liệu thống kê SQLite. {ex.Message}");
                 return;
             }

@@ -82,14 +82,5 @@ namespace CMD_BOX_GUI.Services
                 SaveSettings();
             }
         }
-
-        public static void UpdateAllowAdminCmd(bool allow)
-        {
-            lock (_lock)
-            {
-                Current.AllowAdminCmd = allow;
-                SaveSettings();
-            }
-        }
     }
 }

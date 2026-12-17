@@ -5,17 +5,6 @@ using Microsoft.Data.Sqlite;
 
 namespace CMD_BOX_GUI.Services
 {
-    public sealed class FeatureUsageStat
-    {
-        public string FeatureKey { get; init; } = string.Empty;
-        public string FeatureName { get; init; } = string.Empty;
-        public string ModuleName { get; init; } = string.Empty;
-        public int UseCount { get; init; }
-        public long BytesFreed { get; init; }
-        public double BarPercent { get; set; }
-        public string UseCountLabel => $"{UseCount} lượt";
-    }
-
     public sealed class ActivityLogStat
     {
         public long Id { get; init; }
@@ -23,16 +12,15 @@ namespace CMD_BOX_GUI.Services
         public string ActionName { get; init; } = string.Empty;
         public string Detail { get; init; } = string.Empty;
         public string CreatedAt { get; init; } = string.Empty;
+        public int UseCount { get; init; }
+        public string UseCountBadge => UseCount > 0 ? $"+{UseCount}" : string.Empty;
     }
 
     public sealed class ReviewDashboardData
     {
         public int TotalUses { get; init; }
         public long TotalBytesFreed { get; init; }
-        public string TopFeatureName { get; init; } = "Chưa có dữ liệu";
         public string LastActivityTime { get; init; } = "—";
-        public string DatabasePath { get; init; } = string.Empty;
-        public List<FeatureUsageStat> Features { get; init; } = new();
         public List<ActivityLogStat> RecentLogs { get; init; } = new();
     }
 
@@ -141,7 +129,7 @@ namespace CMD_BOX_GUI.Services
             {
                 EnsureInitialized();
 
-                var features = new List<FeatureUsageStat>();
+                var usageByFeature = new Dictionary<(string Module, string Feature), int>();
                 var logs = new List<ActivityLogStat>();
                 int totalUses = 0;
                 long totalBytesFreed = 0;
@@ -152,32 +140,20 @@ namespace CMD_BOX_GUI.Services
                 using (var cmd = conn.CreateCommand())
                 {
                     cmd.CommandText = @"
-                        SELECT feature_key, feature_name, module_name, use_count, bytes_freed
-                        FROM feature_usage
-                        ORDER BY use_count DESC, last_used_at DESC;";
+                        SELECT feature_name, module_name, use_count, bytes_freed
+                        FROM feature_usage;";
                     using var reader = cmd.ExecuteReader();
                     while (reader.Read())
                     {
-                        int count = reader.GetInt32(3);
-                        long freed = reader.GetInt64(4);
+                        string featureName = reader.GetString(0);
+                        string moduleName = reader.GetString(1);
+                        int count = reader.GetInt32(2);
+                        long freed = reader.GetInt64(3);
                         totalUses += count;
                         totalBytesFreed += freed;
 
-                        features.Add(new FeatureUsageStat
-                        {
-                            FeatureKey = reader.GetString(0),
-                            FeatureName = reader.GetString(1),
-                            ModuleName = reader.GetString(2),
-                            UseCount = count,
-                            BytesFreed = freed
-                        });
+                        usageByFeature[(moduleName, featureName)] = count;
                     }
-                }
-
-                int maxCount = features.Count > 0 ? Math.Max(1, features[0].UseCount) : 1;
-                foreach (var f in features)
-                {
-                    f.BarPercent = Math.Round((double)f.UseCount / maxCount * 100.0, 1);
                 }
 
                 using (var logCmd = conn.CreateCommand())
@@ -190,13 +166,18 @@ namespace CMD_BOX_GUI.Services
                     using var reader = logCmd.ExecuteReader();
                     while (reader.Read())
                     {
+                        string moduleName = reader.GetString(1);
+                        string actionName = reader.GetString(2);
+                        usageByFeature.TryGetValue((moduleName, actionName), out int useCount);
+
                         logs.Add(new ActivityLogStat
                         {
                             Id = reader.GetInt64(0),
-                            ModuleName = reader.GetString(1),
-                            ActionName = reader.GetString(2),
+                            ModuleName = moduleName,
+                            ActionName = actionName,
                             Detail = reader.GetString(3),
-                            CreatedAt = reader.GetString(4)
+                            CreatedAt = reader.GetString(4),
+                            UseCount = useCount
                         });
                     }
                 }
@@ -205,10 +186,7 @@ namespace CMD_BOX_GUI.Services
                 {
                     TotalUses = totalUses,
                     TotalBytesFreed = totalBytesFreed,
-                    TopFeatureName = features.Count > 0 ? features[0].FeatureName : "Chưa có dữ liệu",
                     LastActivityTime = logs.Count > 0 ? logs[0].CreatedAt : "—",
-                    DatabasePath = DbPath,
-                    Features = features,
                     RecentLogs = logs
                 };
             }
