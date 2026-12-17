@@ -1,4 +1,4 @@
-# 📋 Tính Năng — CMD BOX GUI
+# 📋 Tính Năng — CMD BOX GUI v1.4.0
 
 ## 🧹 System Optimizer (`OptimizerView`)
 - **Dọn ổ đĩa & Cache**:
@@ -18,16 +18,18 @@
 - **Media (`MediaView`)**:
   - **Video & Ảnh**: Nén dung lượng (H.264 2-pass / `JPG`, `WEBP`, `PNG`), đổi định dạng (tự động `HEIC/HEIF/AVIF ➔ JPG`, Video ➔ `MP4` hoặc tùy chỉnh), làm nét 3 cấp độ, xóa metadata/EXIF/GPS, tạo khung EXIF (Leica, Điện ảnh, Polaroid; hỗ trợ `.HEIC`/`.AVIF` qua FFmpeg).
   - **Âm thanh & Cắt**: Tách âm thanh (`MP3`, `WAV`, `AAC`, `FLAC`, `OGG`); cắt video nhanh bằng Stream Copy.
-  - **Cắt Video Nhanh → Chọn đoạn**: Kéo mốc đầu và cuối, dùng ← → để chỉnh 0,1 giây, xem ảnh tại mốc và thêm nhiều đoạn. Xuất từng đoạn hoặc nối theo thứ tự danh sách cho mỗi video. Mặc định lấy 15 giây đầu. Khi nạp nhiều tệp, xem trước trên tệp đầu và dùng chung bộ mốc. “Đến cuối video” theo thời lượng riêng của từng tệp. Bỏ qua tệp nếu một đoạn bắt đầu ngoài thời lượng. Stream Copy có thể lệch mốc theo khung hình chính.
+  - **Cắt Video Nhanh → Chọn đoạn**: Mỗi video lưu mốc và cách xuất riêng. Tệp mới bắt đầu với 15 giây đầu hoặc toàn bộ nếu ngắn hơn. Kéo hai đầu để chỉnh mốc, kéo giữa để dời đoạn. Dùng ←/→ để chỉnh 0,1 giây hoặc **Đến cuối** để lấy phần còn lại. **Áp mốc cho tất cả** sao chép một lần, giữ cách xuất của từng video. Từ hai đoạn, chọn **Nối đoạn** hoặc **Xuất riêng**. **Lưu mốc** quay lại card, **Cắt ngay** chạy trực tiếp. Nếu mốc bắt đầu của một đoạn vượt hoặc trùng thời lượng, ứng dụng bỏ qua video đó và ghi log. Stream Copy có thể lệch theo khung hình chính.
+  - **Nối Video → Xếp thứ tự**: Chọn ít nhất hai video, kéo thả hoặc dùng Lên/Xuống để sắp xếp. Nối ngay xuất một MP4 H.264/AAC 30 fps theo khung hình video đầu, thêm viền khi khác tỷ lệ và chèn khoảng lặng khi thiếu tiếng. Tệp xuất có hậu tố `_joined` trong thư mục tải xuống mặc định.
   - **Cấu hình**: Tự nhận diện hoặc chọn `ffmpeg.exe`; mặc định xuất ra `Downloads`.
 - **Tài liệu (`FileToolsView`)**: Chuyển hàng loạt `.docx`, `.doc`, `.rtf`, `.odt` sang `.pdf` (nhấn chọn hoặc kéo thả tệp/thư mục); ưu tiên Microsoft Word (COM), fallback LibreOffice (`soffice.exe --headless`, hỗ trợ chọn bản Portable), xuất ra `Downloads`.
 
 ## 📊 Profile & Thống Kê (`ReviewView`)
 - **Cập nhật ứng dụng**: Khi mở Profile, kiểm tra bản ổn định trên [GitHub Releases](https://github.com/huii404/cmd_box_gui/releases/latest) tối đa một lần mỗi giờ, hoặc bấm **Kiểm tra lại**. Hỗ trợ tag GUI_V1.2.3, v1.2.3 và 1.2.3.
 - Bản portable win-x64 chạy với quyền người dùng có thể tải sau khi xác nhận. Ứng dụng kiểm tra SHA-256 do GitHub cung cấp và phiên bản EXE, lưu bản cũ cạnh ứng dụng dưới tên CMD_BOX_GUI.exe.vX.Y.Z.bak. Mở lại để dùng bản mới. Nếu không thể cài trực tiếp, dùng nút GitHub tải ZIP thủ công.
-- Hiển thị cấp bậc, danh hiệu, tổng dung lượng đã dọn, top tính năng, thông tin máy, nhật ký hoạt động gần đây (lưu tại `%LOCALAPPDATA%\CMD_BOX_GUI\usage_stats.db`) và nút làm mới / đặt lại.
+- Hiển thị tên người dùng, tên máy, lượt chạy, tổng dung lượng đã dọn và nhật ký hoạt động gần đây (lưu tại `%LOCALAPPDATA%\CMD_BOX_GUI\usage_stats.db`) và nút làm mới / đặt lại.
 
 ## 🖥️ Không Gian Làm Việc (`MainWindow`)
+- **Tìm tính năng**: Nhấn Ctrl+K, nhập tên hoặc từ khóa như `ghep video`, `don rac`, `pdf`. Dùng ↑/↓ rồi Enter hoặc bấm kết quả để đến đúng mục. Esc đóng tìm kiếm. Tác vụ chỉ chạy khi bạn chọn chạy.
 - **Tab & Kéo thả**: Xem tệp văn bản/script chỉ đọc, kéo thả tệp vào cửa sổ để mở tab hoặc nạp vào Media / File.
-- **Terminal Log**: Log thời gian thực, hỗ trợ thu gọn/mở rộng, sao chép và xuất file.
+- **Terminal Log**: Hiển thị tối đa 500 mục gần nhất. Có thể thu gọn, sao chép và xuất lịch sử này ra tệp.
 - **Menu Hệ Thống**: Mở nhanh Task Manager, Device Manager, Services, Network Connections, Regedit, CMD/PowerShell ngoài.

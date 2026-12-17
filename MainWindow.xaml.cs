@@ -40,7 +40,8 @@ namespace CMD_BOX_GUI
         private readonly DispatcherTimer _logBatchTimer;
         private readonly DispatcherTimer _batteryTimer;
         private const int MaxLogLines = 500;
-        private const int MaxLogBatchSize = 100;
+        private const int MaxLogBatchSize = 16384;
+        private readonly LogEntry?[] _recentLogs = new LogEntry?[MaxLogLines];
 
         public MainWindow()
         {
@@ -498,6 +499,7 @@ namespace CMD_BOX_GUI
 
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (HandleSearchKey(e)) { e.Handled = true; return; }
             if (Keyboard.Modifiers == ModifierKeys.Control)
             {
                 switch (e.Key)
@@ -561,28 +563,26 @@ namespace CMD_BOX_GUI
 
         private void FlushLogQueue(object? sender, EventArgs e)
         {
-            var batch = Logger.DequeueBatch(MaxLogBatchSize);
-            if (batch.Count == 0) return;
+            int drained = Logger.DrainLatest(_recentLogs, MaxLogBatchSize);
+            if (drained == 0) return;
 
-            var appended = new StringBuilder();
-            foreach (var entry in batch)
+            int kept = Math.Min(drained, MaxLogLines);
+            bool replace = _logHistory.Count + drained > MaxLogLines;
+            while (_logHistory.Count + kept > MaxLogLines)
+                _logHistory.Dequeue();
+
+            var appended = replace ? null : new StringBuilder();
+            for (int i = drained - kept; i < drained; i++)
             {
-                string line = entry + Environment.NewLine;
+                int slot = i % MaxLogLines;
+                string line = _recentLogs[slot] + Environment.NewLine;
+                _recentLogs[slot] = null;
                 _logHistory.Enqueue(line);
-                appended.Append(line);
+                appended?.Append(line);
             }
 
-            if (_logHistory.Count > MaxLogLines)
-            {
-                while (_logHistory.Count > MaxLogLines)
-                    _logHistory.Dequeue();
-                TxtTerminal.Text = string.Concat(_logHistory);
-            }
-            else
-            {
-                TxtTerminal.AppendText(appended.ToString());
-            }
-
+            if (replace) TxtTerminal.Text = string.Concat(_logHistory);
+            else TxtTerminal.AppendText(appended!.ToString());
             TxtTerminal.ScrollToEnd();
         }
 

@@ -173,9 +173,19 @@ namespace CMD_BOX_GUI.UI.Views
                 CardBorder = Card_trim_video,
                 ProcessFileAsync = (input, outDir, ct) =>
                 {
-                    return _mediaService.ExportSegmentsAsync(input, _segments, _joinSegments,
+                    return _mediaService.ExportSegmentsAsync(input, _trimPlans.GetValueOrDefault(input, DefaultTrim), _joinedFiles.Contains(input),
                         suffix => BuildUniqueOutputPath(outDir, input, suffix, Path.GetExtension(input)), ct);
                 }
+            });
+
+            RegisterCard(new MediaCardConfig
+            {
+                Key = "join_video",
+                Title = "Nối Video",
+                DialogFilter = VideoFilter,
+                FileFilter = MediaService.IsVideoFile,
+                CountLabel = TxtCount_join_video,
+                CardBorder = Card_join_video
             });
 
             RegisterCard(new MediaCardConfig
@@ -209,7 +219,7 @@ namespace CMD_BOX_GUI.UI.Views
             }
         }
 
-        private void SetActiveCard(string key)
+        internal void SetActiveCard(string key)
         {
             if (!_cards.TryGetValue(key, out var activeCard)) return;
             _activeCardKey = key;
@@ -228,10 +238,70 @@ namespace CMD_BOX_GUI.UI.Views
             UpdateGlobalRunButton();
         }
 
-        private VideoSegment[] _segments = [new(0, 15)];
-        private bool _joinSegments;
+        private static readonly VideoSegment[] DefaultTrim = [new(0, 15)];
+        private HashSet<string> _joinedFiles = new(StringComparer.OrdinalIgnoreCase);
 
-        private void OpenTrim_Click(object sender, RoutedEventArgs e)
+        private Dictionary<string, VideoSegment[]> _trimPlans = new(StringComparer.OrdinalIgnoreCase);
+
+        private async void OpenJoin_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isRunning) return;
+            SetActiveCard("join_video");
+            await RunActiveCardAsync();
+        }
+
+        private async Task OpenJoinAsync()
+        {
+            if (_isRunning) return;
+            var card = _cards["join_video"];
+            var dialog = new JoinVideoWindow(_mediaService, card.Files, VideoFilter) { Owner = Window.GetWindow(this) };
+            if (dialog.ShowDialog() != true) return;
+            string[] files = dialog.Files.ToArray();
+            card.Files.Clear();
+            card.Files.AddRange(files);
+            UpdateCardCountDisplay(card);
+            _isRunning = true;
+            using var operation = new CancellationTokenSource();
+            _cts = operation;
+            SetControlsEnabled(false);
+            StatusBanner.ShowRunning("Đang chuẩn bị nối video…", 0, files.Length + 1);
+            try
+            {
+                var status = await _mediaService.GetFFmpegStatusAsync();
+                operation.Token.ThrowIfCancellationRequested();
+                if (!status.isAvailable) { StatusBanner.ShowStatus("Chọn FFmpeg trong Cấu hình media."); return; }
+                string folder = GetDefaultOutputDirectory();
+                string output = BuildUniqueOutputPath(folder, files[0], "_joined", ".mp4");
+                var progress = new Progress<int>(i =>
+                {
+                    if (_cts == operation)
+                        StatusBanner.UpdateProgress(i, i == files.Length ? "Đang nối video…" :
+                            $"[{i + 1}/{files.Length}] {Path.GetFileName(files[i])}");
+                });
+                await _mediaService.JoinVideosAsync(files, output, progress, operation.Token);
+                _lastOutputDirectory = folder;
+                Logger.Success($"[Nối video] Đã xuất {output}");
+                StatusBanner.ShowStatus($"Đã nối {files.Length} video · {Path.GetFileName(output)}");
+                TelemetryDbService.RecordUsage("media_join_video", card.Title, "Media", $"{files.Length} video");
+            }
+            catch (OperationCanceledException) when (operation.IsCancellationRequested)
+            {
+                StatusBanner.ShowStatus("Đã dừng nối video.");
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Nối video] {ex.Message}");
+                StatusBanner.ShowStatus("Nối video thất bại. Xem log để biết chi tiết.");
+            }
+            finally
+            {
+                _cts = null;
+                _isRunning = false;
+                SetControlsEnabled(true);
+            }
+        }
+
+        private async void OpenTrim_Click(object sender, RoutedEventArgs e)
         {
             if (_isRunning) return;
             SetActiveCard("trim_video");
@@ -244,16 +314,33 @@ namespace CMD_BOX_GUI.UI.Views
                 if (card.Files.Count == 0) return;
             }
 
-            var dialog = new TrimVideoWindow(_mediaService, card.Files, _segments, _joinSegments)
+            var dialog = new TrimVideoWindow(_mediaService, card.Files, _joinedFiles, _trimPlans)
             {
                 Owner = Window.GetWindow(this)
             };
             if (dialog.ShowDialog() != true) return;
-            _segments = dialog.Segments.ToArray();
-            _joinSegments = dialog.Join;
-            TrimSummary.Text = _segments.Length == 1
-                ? $"{_segments[0]} · Stream Copy"
-                : $"{_segments.Length} đoạn · {(_joinSegments ? "Nối thành một video" : "Xuất riêng")} · {_segments.Sum(s => s.Length):0.##} giây";
+
+            _trimPlans = dialog.Plans.ToDictionary(pair => pair.Key, pair => pair.Value.ToArray(), StringComparer.OrdinalIgnoreCase);
+            _joinedFiles = dialog.JoinedFiles;
+            UpdateTrimSummary(card);
+            if (dialog.StartNow) await ExecuteCardsAsync([card]);
+        }
+
+        private void UpdateTrimSummary(MediaCardConfig card)
+        {
+            foreach (var path in _trimPlans.Keys.Where(p => !card.Files.Contains(p, StringComparer.OrdinalIgnoreCase)).ToArray())
+                _trimPlans.Remove(path);
+            _joinedFiles.RemoveWhere(path => !card.Files.Contains(path, StringComparer.OrdinalIgnoreCase));
+            if (card.Files.Count == 0)
+            {
+                TrimSummary.Text = "Chọn video và đặt mốc cắt";
+                return;
+            }
+            int outputs = card.Files.Sum(file => _joinedFiles.Contains(file) ? 1 :
+                _trimPlans.GetValueOrDefault(file, DefaultTrim).Length);
+            var first = _trimPlans.GetValueOrDefault(card.Files[0], DefaultTrim);
+            TrimSummary.Text = card.Files.Count == 1 && first.Length == 1
+                ? first[0].ToString() : $"{card.Files.Count} video → {outputs} tệp";
         }
 
         private void CardPickFiles_Click(object sender, RoutedEventArgs e)
@@ -354,6 +441,7 @@ namespace CMD_BOX_GUI.UI.Views
 
         private void UpdateCardCountDisplay(MediaCardConfig card)
         {
+            if (card.Key == "trim_video") UpdateTrimSummary(card);
             int count = card.Files.Count;
             card.CountLabel.Text = count == 0 ? "0 tệp" : $"📂 {count} tệp";
             card.CountLabel.Foreground = count > 0
@@ -401,7 +489,8 @@ namespace CMD_BOX_GUI.UI.Views
                 if (activeCard.Files.Count == 0) return;
             }
 
-            await ExecuteCardsAsync(new[] { activeCard });
+            if (activeCard.Key == "join_video") await OpenJoinAsync();
+            else await ExecuteCardsAsync(new[] { activeCard });
         }
 
 

@@ -47,6 +47,16 @@ namespace CMD_BOX_GUI.Core
             _queue.Enqueue(entry);
         }
 
+        // The terminal only retains its latest entries. Bound work even if producers never stop.
+        internal static int DrainLatest(Span<LogEntry?> buffer, int limit)
+        {
+            ArgumentOutOfRangeException.ThrowIfZero(buffer.Length);
+            int count = 0;
+            while (count < limit && _queue.TryDequeue(out var entry))
+                buffer[count++ % buffer.Length] = entry;
+            return count;
+        }
+
         public static List<LogEntry> DequeueBatch(int maxEntries)
         {
             var list = new List<LogEntry>();

@@ -11,61 +11,156 @@ namespace CMD_BOX_GUI.UI.Views;
 public partial class TrimVideoWindow : Window
 {
     private readonly MediaService _media;
-    private readonly string _source;
+    private readonly string[] _files;
+    private string _source = "";
     private readonly CancellationTokenSource _lifetime = new();
     private CancellationTokenSource? _preview;
+    private CancellationTokenSource? _probe;
+    private readonly Dictionary<string, double> _durations = new();
     private double _duration;
     private int _index = -1;
+    private readonly Dictionary<string, int> _lastSelection = new();
     private double WidthForTime => Math.Max(1, Track.ActualWidth - LeftMarker.Width - RightMarker.Width);
-    internal List<VideoSegment> Segments { get; }
-    internal bool Join => Mode.SelectedIndex == 1;
+    internal Dictionary<string, List<VideoSegment>> Plans { get; }
+    private List<VideoSegment> Segments => Plans[_source];
+    internal HashSet<string> JoinedFiles { get; }
+    internal bool StartNow { get; private set; }
 
-    internal TrimVideoWindow(MediaService media, IReadOnlyList<string> files, VideoSegment[] segments, bool join)
+    internal TrimVideoWindow(MediaService media, IReadOnlyList<string> files,
+        IEnumerable<string> joinedFiles, Dictionary<string, VideoSegment[]> overrides)
     {
         InitializeComponent();
         _media = media;
-        _source = files[0];
-        Segments = [.. segments];
-        SourceName.Text = Path.GetFileName(_source);
-        SourceName.ToolTip = _source;
-        Mode.SelectedIndex = join ? 1 : 0;
-        Hint.Text = (files.Count > 1
-            ? $"Dùng mốc của video đầu cho {files.Count} tệp. Bỏ qua tệp nếu có đoạn bắt đầu ngoài video. "
-            : "") + "Stream Copy có thể lệch mốc theo khung hình chính.";
+        _files = files.ToArray();
+
+        Plans = overrides.ToDictionary(k => k.Key, k => k.Value.ToList(), StringComparer.OrdinalIgnoreCase);
+        JoinedFiles = new(joinedFiles, StringComparer.OrdinalIgnoreCase);
+        if (files.Count == 1)
+        {
+            SingleName.Text = Path.GetFileName(files[0]);
+            SingleName.Visibility = Visibility.Visible;
+        }
+        Sources.ItemsSource = _files.Select((path, i) => $"{i + 1}. {Path.GetFileName(path)}").ToArray();
+        Sources.Visibility = Navigation.Visibility = CopyAll.Visibility = files.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+
+        Sources.IsEnabled = files.Count > 1;
+        Apply.Content = files.Count > 1 ? $"Cắt {files.Count} video" : "Cắt ngay";
         Closed += (_, _) => { _lifetime.Cancel(); _lifetime.Dispose(); };
     }
 
-    private async void LoadVideo(object sender, RoutedEventArgs e)
+    private void LoadVideo(object sender, RoutedEventArgs e) => Sources.SelectedIndex = 0;
+    private void Previous_Click(object sender, RoutedEventArgs e) => Sources.SelectedIndex--;
+    private void Next_Click(object sender, RoutedEventArgs e) => Sources.SelectedIndex++;
+
+    private async void SourceChanged(object sender, SelectionChangedEventArgs e)
     {
-        var ct = _lifetime.Token;
+        int i = Sources.SelectedIndex;
+        if (i < 0) return;
+        _probe?.Cancel();
+        _preview?.Cancel();
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _probe = request;
+        var ct = request.Token;
+        if (_index >= 0) _lastSelection[_source] = _index;
+        _index = -1;
+        _source = _files[i];
+
+        Sources.ToolTip = _source;
+        Previous.IsEnabled = i > 0;
+        Next.IsEnabled = i + 1 < _files.Length;
+        Position.Text = $"{i + 1} / {_files.Length}";
+        Frame.Source = null;
+        Clips.Items.Clear();
+        _duration = 0;
+        Join.IsChecked = JoinedFiles.Contains(_source);
+        Split.IsChecked = Join.IsChecked != true;
+
+        OutputMode.Visibility = SegmentPanel.Visibility = Visibility.Collapsed;
+        Duration.Text = Total.Text = From.Text = To.Text = SpanLabel.Text = Hint.Text = "";
+        Editor.IsEnabled = Timeline.IsEnabled = Apply.IsEnabled = false;
+        Timeline.Visibility = Visibility.Hidden;
+        PreviewStatus.Text = "Đang đọc video…";
+
         try
         {
-            var ffmpeg = await _media.GetFFmpegStatusAsync();
-            if (!ffmpeg.isAvailable) { PreviewStatus.Text = "Chọn FFmpeg trong Cấu hình media."; return; }
-            (_duration, _) = await _media.ProbeMediaInfoAsync(_source, ffmpeg.path, ct);
-            ct.ThrowIfCancellationRequested();
-            if (!double.IsFinite(_duration) || _duration <= 0)
+            if (!_durations.TryGetValue(_source, out double duration))
             {
-                PreviewStatus.Text = "Không đọc được thời lượng video.";
-                return;
+                var ffmpeg = await _media.GetFFmpegStatusAsync();
+                ct.ThrowIfCancellationRequested();
+                if (!ffmpeg.isAvailable) { PreviewStatus.Text = "Chọn FFmpeg trong Cấu hình media."; return; }
+                (duration, _) = await _media.ProbeMediaInfoAsync(_source, ffmpeg.path, ct);
+                ct.ThrowIfCancellationRequested();
+                if (!double.IsFinite(duration) || duration <= 0)
+                {
+                    PreviewStatus.Text = "Không đọc được thời lượng video.";
+                    return;
+                }
+                _durations[_source] = duration;
             }
-            Duration.Text = VideoSegment.Time(_duration);
-            Segments.RemoveAll(s => s.Start >= _duration);
-            if (Segments.Count == 0) Segments.Add(new(0, Math.Min(15, _duration)));
-            for (int i = 0; i < Segments.Count; i++)
-            {
-                Segments[i] = Segments[i] with { End = Segments[i].UntilEnd ? _duration : Math.Min(_duration, Segments[i].End) };
-                Clips.Items.Add(new TextBlock());
-            }
+            _duration = duration;
+            Duration.Text = VideoSegment.Time(duration);
+            Timeline.Visibility = Visibility.Visible;
             Editor.IsEnabled = Timeline.IsEnabled = Apply.IsEnabled = true;
-            Clips.SelectedIndex = 0;
+            Plans.TryAdd(_source, [new(0, Math.Min(15, duration))]);
+            RefreshSegments();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception ex)
         {
+            if (ct.IsCancellationRequested) return;
             PreviewStatus.Text = "Không thể mở video.";
             Logger.Warning($"[Media] {ex.Message}");
         }
+        finally { if (_probe == request) _probe = null; }
+    }
+
+    private void ModeChanged(object sender, RoutedEventArgs e)
+    {
+        if (Join.IsChecked == true) JoinedFiles.Add(_source);
+        else JoinedFiles.Remove(_source);
+        UpdateSpanLabel();
+    }
+
+    private void UpdateSpanLabel()
+    {
+        if (_index < 0 || _duration <= 0) return;
+        string output = Segments.Count == 1 ? "1 tệp" : JoinedFiles.Contains(_source)
+            ? "Nối thành 1 tệp" : $"Xuất riêng {Segments.Count} tệp";
+        SpanLabel.Text = $"{VisibleRange(Segments[_index]).Length:0.##} giây · {output}";
+    }
+
+    private void CopyTimes(object sender, RoutedEventArgs e)
+    {
+        if (Plans.Any(p => p.Key != _source && !p.Value.SequenceEqual(Segments)) &&
+            MessageBox.Show(this, "Thay mốc cắt của các video khác? Cách xuất vẫn giữ riêng.",
+                "Áp mốc cho tất cả", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                MessageBoxResult.No) != MessageBoxResult.Yes) return;
+
+        foreach (var file in _files)
+        {
+            if (file == _source) continue;
+            Plans[file] = [.. Segments];
+            _lastSelection.Remove(file);
+        }
+        Hint.Text = $"Đã áp mốc cho {_files.Length} video";
+    }
+
+    private void RefreshSegments()
+    {
+        Clips.Items.Clear();
+        foreach (var segment in Segments) Clips.Items.Add(new TextBlock());
+        Clips.SelectedIndex = Math.Min(_lastSelection.GetValueOrDefault(_source), Segments.Count - 1);
+        Clips.ScrollIntoView(Clips.SelectedItem);
+    }
+
+    // Clamp copied timestamps for preview only.
+    private VideoSegment VisibleRange(VideoSegment s) =>
+        s with { Start = Math.Min(s.Start, _duration), End = s.UntilEnd ? _duration : Math.Min(s.End, _duration) };
+
+    private void RunNow(object sender, RoutedEventArgs e)
+    {
+        StartNow = true;
+        DialogResult = true;
     }
 
     private void SelectSegment(object sender, SelectionChangedEventArgs e)
@@ -79,19 +174,22 @@ public partial class TrimVideoWindow : Window
     private void RenderRange()
     {
         if (_index < 0 || _duration <= 0) return;
-        var segment = Segments[_index];
+        var segment = VisibleRange(Segments[_index]);
         From.Text = $"Từ  {VideoSegment.Time(segment.Start)}";
         To.Text = $"Đến  {VideoSegment.Time(segment.End)}";
-        SpanLabel.Text = $"Dài {segment.Length:0.##} giây";
-        Total.Text = $"{Segments.Count} đoạn  ·  {VideoSegment.Time(Segments.Sum(s => s.Length))}";
+        UpdateSpanLabel();
+        Total.Text = $"{Segments.Count} đoạn  ·  {VideoSegment.Time(Segments.Sum(s => VisibleRange(s).Length))}";
         double x = WidthForTime * segment.Start / _duration;
         Canvas.SetLeft(LeftMarker, x);
         Canvas.SetLeft(RangeBar, x + LeftMarker.Width);
         RangeBar.Width = WidthForTime * segment.Length / _duration;
         Canvas.SetLeft(RightMarker, x + LeftMarker.Width + RangeBar.Width);
+        Hint.Text = Segments.Any(s => s.Start >= _duration) ? "Có đoạn ngoài thời lượng" : "";
+        OutputMode.Visibility = SegmentPanel.Visibility = Segments.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         Remove.IsEnabled = Segments.Count > 1;
         for (int i = 0; i < Segments.Count; i++)
-            ((TextBlock)Clips.Items[i]).Text = $"{i + 1:D2}  {Segments[i]}";
+            ((TextBlock)Clips.Items[i]).Text = Segments[i].Start >= _duration
+                ? $"{i + 1:D2}  Ngoài thời lượng" : $"{i + 1:D2}  {VisibleRange(Segments[i])}";
     }
 
     private void ResizeTrack(object sender, SizeChangedEventArgs e) => RenderRange();
@@ -99,16 +197,30 @@ public partial class TrimVideoWindow : Window
     private void MoveMarker(bool start, double time, bool untilEnd = false)
     {
         if (_index < 0) return;
-        var s = Segments[_index];
+        var s = VisibleRange(Segments[_index]);
         double gap = Math.Min(_duration, 0.01);
         time = Math.Round(time, 2);
         var next = start
             ? s with { Start = Math.Clamp(time, 0, Math.Max(0, s.End - gap)) }
             : s with { End = Math.Clamp(time, Math.Min(_duration, s.Start + gap), _duration), UntilEnd = untilEnd };
-        if (next == s) return;
+
+        if (next.Start >= _duration || next == Segments[_index]) return;
         Segments[_index] = next;
         RenderRange();
         Preview(start ? next.Start : next.End);
+    }
+
+    private void DragRange(object sender, DragDeltaEventArgs e)
+    {
+        if (_index < 0) return;
+        var segment = VisibleRange(Segments[_index]);
+        if (segment.Length <= 0) return;
+        double start = Math.Clamp(Math.Round(segment.Start + e.HorizontalChange * _duration / WidthForTime, 2),
+            0, Math.Max(0, _duration - segment.Length));
+        if (start == segment.Start) return;
+        Segments[_index] = new(start, Math.Round(start + segment.Length, 2));
+        RenderRange();
+        Preview(start);
     }
 
     private void DragMarker(object sender, DragDeltaEventArgs e)
@@ -124,7 +236,7 @@ public partial class TrimVideoWindow : Window
     {
         if (_index < 0 || e.Handled) return;
         double t = (e.GetPosition(Track).X - LeftMarker.Width) * _duration / WidthForTime;
-        var s = Segments[_index];
+        var s = VisibleRange(Segments[_index]);
         bool start = t < (s.Start + s.End) / 2;
         (start ? LeftMarker : RightMarker).Focus();
         MoveMarker(start, t);
@@ -133,7 +245,7 @@ public partial class TrimVideoWindow : Window
     private void Nudge(object sender, KeyEventArgs e)
     {
         if (_index < 0 || e.Key is not (Key.Left or Key.Right)) return;
-        var s = Segments[_index];
+        var s = VisibleRange(Segments[_index]);
         bool start = sender == LeftMarker;
         MoveMarker(start, (start ? s.Start : s.End) + (e.Key == Key.Left ? -0.1 : 0.1));
         e.Handled = true;
@@ -143,7 +255,7 @@ public partial class TrimVideoWindow : Window
 
     private void AddSegment(object sender, RoutedEventArgs e)
     {
-        double start = Segments[^1].End;
+        double start = VisibleRange(Segments[^1]).End;
         if (start >= _duration) start = 0;
         Segments.Add(new(start, Math.Min(start + 15, _duration)));
         Clips.Items.Add(new TextBlock());

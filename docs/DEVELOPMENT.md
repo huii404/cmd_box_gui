@@ -1,9 +1,13 @@
-# 🛠️ Hướng Dẫn Phát Triển — CMD BOX GUI
+# 🛠️ Hướng Dẫn Phát Triển — CMD BOX GUI v1.4.0
 
 ## 1. Bản đồ mã nguồn
 
 | Khi sửa | Đọc theo thứ tự |
 | :--- | :--- |
+| Tìm tính năng | `MainWindow.xaml` → `MainWindow.Search.cs` → `Services/Feature.cs`. Khi thêm card, đăng ký từ khóa, tên vùng và x:Name của đích. |
+| Cắt và nối video | `MediaView` → `TrimVideoWindow` / `JoinVideoWindow` → `Services/MediaTrim.cs` / `Services/MediaJoin.cs` |
+| Thư mục ma | `GhostFoldersWindow` → `GhostCleanupService` → `Services/GhostFolders/` |
+| Cập nhật | `ReviewView` → `Services/AppUpdateService.cs` |
 | Điều hướng, tab tệp, console | `MainWindow.xaml(.cs)` → `UI/Views/FileTabView.xaml.cs` → `Core/ProcessRunner.cs`, `Core/Logger.cs` |
 | Nén, chuyển đổi, EXIF | `UI/Views/FileProcessingView.xaml(.cs)` → `UI/Views/MediaView.xaml.cs` → `Services/MediaService.cs` → `Core/ProcessRunner.cs`, `Core/NativeImageEnhancer.cs` |
 | Xử lý File (Word ➔ PDF) | `UI/Views/FileProcessingView.xaml(.cs)` → `UI/Views/FileToolsView.xaml.cs` → `Services/DocumentService.cs` → `Core/ProcessRunner.cs` |
@@ -29,6 +33,12 @@
   - **Loại B (không có setting phụ)**: `Padding="0"`, phủ 1 `Button` `SingleCardButton` toàn Card.
 - **Text ngắn gọn**: Tiêu đề 2–5 từ kèm icon; mô tả tối đa 1 dòng; nhãn nút 2–4 từ; thông báo đi thẳng vào kết quả.
 
+### Tổ chức popup và hộp thoại
+
+- Đặt popup nhỏ gắn với một control ngay trong XAML của trang, như danh sách tìm kiếm trong `MainWindow.xaml`.
+- Giữ `FileQueuePopup` trong `UI/Controls/` vì Media và Xử lý file cùng dùng.
+- Các cửa sổ mở bằng `ShowDialog()` có trạng thái và kết quả riêng. `TrimVideoWindow` quản lý mốc từng tệp, `JoinVideoWindow` quản lý thứ tự và `GhostFoldersWindow` quản lý lựa chọn dọn. Giữ mỗi cửa sổ cùng tệp code-behind trong `UI/Views/`.
+
 ## 4. Phiên bản, Commit & Build
 
 - **SemVer (`vX.Y.Z`)**: `MAJOR` (breaking change kiến trúc/`config.json`/SQLite), `MINOR` (tính năng/module/card mới), `PATCH` (sửa lỗi, tối ưu, UI, docs). Đồng bộ `<Version>` trong `CMD_BOX_GUI.csproj`.
@@ -40,5 +50,8 @@ dotnet build CMD_BOX_GUI.slnx
 dotnet run --project CMD_BOX_GUI.csproj
 git diff --check
 dotnet build CMD_BOX_GUI.csproj -c Release
+dotnet run --project tests/Performance -c Release
+# Chỉ khi phát hành, đồng bộ Version trong csproj và tag
+.\build_release\build-release.ps1
 git tag -a vX.Y.Z -m "vX.Y.Z: Mô tả ngắn"
 ```

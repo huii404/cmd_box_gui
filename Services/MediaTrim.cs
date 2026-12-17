@@ -71,19 +71,7 @@ public partial class MediaService
 
             if (join && clips.Count > 1)
             {
-                string list = Path.Combine(work.FullName, "clips.txt");
-                // Relative concat URLs break when an ancestor contains '#'. Only use our generated local clips.
-                static string LocalClip(string path) =>
-                    "file 'file:" + path.Replace('\\', '/').Replace("'", "'\\''") + "'";
-                await File.WriteAllLinesAsync(list, clips.Select(LocalClip), ct);
-                string merged = Path.Combine(work.FullName, "joined" + ext);
-                string args = $"-nostdin -loglevel error -f concat -safe 0 -protocol_whitelist file -i \"{list}\" -c copy \"{merged}\"";
-                int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, onErrorLine: Logger.Warning, cancellationToken: ct);
-                if (code != 0 || !File.Exists(merged) || new FileInfo(merged).Length == 0)
-                {
-                    Logger.Error($"[FFmpeg] Không nối được các đoạn của {Path.GetFileName(input)}.");
-                    return false;
-                }
+                string merged = await ConcatClipsAsync(ffmpeg, work.FullName, clips, ext, ct);
                 clips = [merged];
             }
 
