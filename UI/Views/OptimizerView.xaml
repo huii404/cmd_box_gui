@@ -117,12 +117,24 @@
 
                     <!-- Khối 5: Dọn Cache Trình Duyệt -->
                     <Border Style="{StaticResource CleanupFeatureCard}">
-                        <Button x:Name="BtnCleanBrowser" Style="{StaticResource CleanupActionButton}" Click="BtnCleanBrowser_Click" ToolTip="Dọn bộ nhớ đệm của 8 trình duyệt.">
+                        <Button x:Name="BtnCleanBrowser" Style="{StaticResource CleanupActionButton}" Click="BtnCleanBrowser_Click" ToolTip="Dọn bộ nhớ đệm các trình duyệt được phát hiện.">
                             <DockPanel>
                                 <TextBlock x:Name="TxtSizeBrowser" Text="..." FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="🌐 Dọn Cache Trình Duyệt" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                    <TextBlock Text="Dọn bộ nhớ đệm của 8 trình duyệt" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="TxtBrowserDesc" Text="Đang quét trình duyệt..." FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Button>
+                    </Border>
+                    <Border Style="{StaticResource CleanupFeatureCard}">
+                        <Button x:Name="BtnGhostFolders" Style="{StaticResource CleanupActionButton}" Click="BtnGhostFolders_Click"
+                                ToolTip="Quét thư mục rỗng và cache cũ từ 30 ngày. Chọn từng mục trước khi dọn.">
+                            <DockPanel>
+                                <TextBlock Text="Quét và chọn" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="👻 Thư mục ma" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                    <TextBlock Text="Tìm thư mục rỗng và cache có thể còn sót sau khi gỡ ứng dụng" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
                             </DockPanel>
                         </Button>

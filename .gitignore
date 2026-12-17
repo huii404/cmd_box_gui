@@ -44,3 +44,4 @@ config.json
 
 publish/
 *.exe
+tests/*

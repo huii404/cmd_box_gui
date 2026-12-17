@@ -1,61 +1,33 @@
-# 📋 Danh Sách Tính Năng — CMD BOX GUI
+# 📋 Tính Năng — CMD BOX GUI
 
-Tài liệu chi tiết toàn bộ các tính năng **hiện có** của **CMD BOX GUI**.
+## 🧹 System Optimizer (`OptimizerView`)
+- **Dọn ổ đĩa & Cache**:
+  - **Quick Clean**: `%temp%`, `C:\Windows\Temp`, WER, DirectX Shader Cache, Flush DNS, Thùng rác.
+  - **Deep Clean PRO**: `Prefetch`, `WinSxS`, Delivery Optimization, Shader GPU (NVIDIA/AMD), Event Logs.
+  - **Windows.old & Dev/Browser Cache**: Xóa `Windows.old`/`$Windows.~BT`/`$Windows.~WS`; dọn cache NPM, Yarn, Pip, NuGet, Gradle, Cargo, Composer và 8 trình duyệt (Chrome, Edge, Brave, Cốc Cốc, Firefox, Opera, Vivaldi, Arc).
+  - **Thư mục ma**: Quét thư mục rỗng và cache cũ từ 30 ngày, xem đường dẫn và chọn từng mục để đưa vào Thùng rác. Kiểm tra lại trước khi dọn. Quick Clean sẽ làm trống Thùng rác.
+  - **Quét dung lượng**: Đo dung lượng rác từng mục và theo dõi dung lượng trống ổ `C:`.
+- **Quản lý Dịch vụ (`Services Manager`)**: Liệt kê dịch vụ kèm mức độ an toàn (`Safe`, `Moderate`, `Complex`), lọc/tìm kiếm, đổi chế độ khởi động (`Disabled`, `Manual`, `Auto`, `Auto Delayed`) đơn lẻ hoặc hàng loạt.
 
-Quay lại trang tổng quan dự án: [README.md](../README.md)
+## ⚡ Tiện Ích & Tự Động (`UtilitiesView`)
+- **Auto Clicker**: Click theo tọa độ `X, Y` (hỗ trợ lấy tọa độ sau 3 giây), tùy chỉnh số lần, độ trễ (ms) và nút Dừng.
+- **Spam Text / Auto Paste**: Gửi lặp văn bản hoặc dán từng dòng qua clipboard theo độ trễ.
+- **Báo Cáo Pin**: Xuất `battery-report-*.html` (`powercfg /batteryreport`) vào thư mục chọn trước hoặc mở trực tiếp trên trình duyệt.
 
----
+## 📁 Xử Lý Tệp (`FileProcessingView`)
+- **Media (`MediaView`)**:
+  - **Video & Ảnh**: Nén dung lượng (H.264 2-pass / `JPG`, `WEBP`, `PNG`), đổi định dạng (tự động `HEIC/HEIF/AVIF ➔ JPG`, Video ➔ `MP4` hoặc tùy chỉnh), làm nét 3 cấp độ, xóa metadata/EXIF/GPS, tạo khung EXIF (Leica, Điện ảnh, Polaroid; hỗ trợ `.HEIC`/`.AVIF` qua FFmpeg).
+  - **Âm thanh & Cắt**: Tách âm thanh (`MP3`, `WAV`, `AAC`, `FLAC`, `OGG`); cắt video nhanh bằng Stream Copy.
+  - **Cắt Video Nhanh → Chọn đoạn**: Kéo mốc đầu và cuối, dùng ← → để chỉnh 0,1 giây, xem ảnh tại mốc và thêm nhiều đoạn. Xuất từng đoạn hoặc nối theo thứ tự danh sách cho mỗi video. Mặc định lấy 15 giây đầu. Khi nạp nhiều tệp, xem trước trên tệp đầu và dùng chung bộ mốc. “Đến cuối video” theo thời lượng riêng của từng tệp. Bỏ qua tệp nếu một đoạn bắt đầu ngoài thời lượng. Stream Copy có thể lệch mốc theo khung hình chính.
+  - **Cấu hình**: Tự nhận diện hoặc chọn `ffmpeg.exe`; mặc định xuất ra `Downloads`.
+- **Tài liệu (`FileToolsView`)**: Chuyển hàng loạt `.docx`, `.doc`, `.rtf`, `.odt` sang `.pdf` (nhấn chọn hoặc kéo thả tệp/thư mục); ưu tiên Microsoft Word (COM), fallback LibreOffice (`soffice.exe --headless`, hỗ trợ chọn bản Portable), xuất ra `Downloads`.
 
-## 1. Tính năng hiện có
+## 📊 Profile & Thống Kê (`ReviewView`)
+- **Cập nhật ứng dụng**: Khi mở Profile, kiểm tra bản ổn định trên [GitHub Releases](https://github.com/huii404/cmd_box_gui/releases/latest) tối đa một lần mỗi giờ, hoặc bấm **Kiểm tra lại**. Hỗ trợ tag GUI_V1.2.3, v1.2.3 và 1.2.3.
+- Bản portable win-x64 chạy với quyền người dùng có thể tải sau khi xác nhận. Ứng dụng kiểm tra SHA-256 do GitHub cung cấp và phiên bản EXE, lưu bản cũ cạnh ứng dụng dưới tên CMD_BOX_GUI.exe.vX.Y.Z.bak. Mở lại để dùng bản mới. Nếu không thể cài trực tiếp, dùng nút GitHub tải ZIP thủ công.
+- Hiển thị cấp bậc, danh hiệu, tổng dung lượng đã dọn, top tính năng, thông tin máy, nhật ký hoạt động gần đây (lưu tại `%LOCALAPPDATA%\CMD_BOX_GUI\usage_stats.db`) và nút làm mới / đặt lại.
 
-### 🧹 System Optimizer (`OptimizerView`)
-- **Dọn Dẹp Ổ Đĩa & Bộ Nhớ Đệm (Disk Cleanup)**:
-  - **Quick Clean**: Dọn nhanh `%temp%`, `C:\Windows\Temp`, WER, DirectX Shader Cache, Flush DNS và Thùng rác.
-  - **Deep Clean PRO**: Quét sâu đa tầng (`Prefetch`, `WinSxS`, `Delivery Optimization`, Shader GPU NVIDIA/AMD, Event Logs...).
-  - **Xóa `Windows.old`**: Dọn thư mục nâng cấp Windows cũ (`Windows.old`, `$Windows.~BT`, `$Windows.~WS`).
-  - **Dọn Dev Cache**: Xóa cache của NPM, Yarn, Pip, NuGet, Gradle, Cargo, Composer.
-  - **Dọn Cache Trình Duyệt**: Hỗ trợ 8 trình duyệt (Chrome, Edge, Brave, Cốc Cốc, Firefox, Opera, Vivaldi, Arc).
-  - **Quét dung lượng rác thực tế** trên từng phân mục và theo dõi dung lượng trống ổ `C:`.
-- **Quản Lý Dịch Vụ Rác (Services Manager)**:
-  - Liệt kê dịch vụ tiêu hao RAM/CPU/Disk kèm mức độ an toàn (`Safe`, `Moderate`, `Complex`).
-  - Lọc/tìm kiếm theo tên, đặt 4 chế độ khởi động (`Disabled`, `Manual`, `Auto`, `Auto Delayed`), chạy lẻ hoặc áp dụng hàng loạt trong 1 lần.
-
-### ⚡ Tiện Ích & Tự Động (`UtilitiesView`)
-- **Auto Clicker**: Tự động click theo tọa độ `X, Y` (có nút lấy tọa độ sau 3 giây), tùy chỉnh số lần và độ trễ (ms), có nút **Dừng Lại**.
-- **Spam Text & Auto Paste Dòng**: Gửi lặp lại văn bản hoặc dán lần lượt từng dòng qua clipboard với độ trễ tùy chỉnh.
-- **Báo Cáo Pin Laptop (Battery Report)**:
-  - **Xuất file `.html`**: Chọn thư mục lưu `battery-report-*.html` qua `powercfg /batteryreport` và mở Explorer trỏ tới file.
-  - **Mở trên Web**: Trích xuất và mở trực tiếp báo cáo pin trên trình duyệt.
-
-### 📁 Xử lý tệp (`FileProcessingView`)
-
-#### Tab Media (`MediaView`)
-- **Video & Ảnh**:
-  - **Nén Dung Lượng**: Nén video (H.264 CRF/Bitrate thích ứng 2-pass) và nén ảnh (`JPG`, `WEBP`, `PNG`) ở mức tiêu chuẩn cân bằng chất lượng và dung lượng.
-  - **Đổi Định Dạng**: Chế độ tự động thông minh (`HEIC/HEIF/AVIF ➔ JPG`, Video ➔ `MP4`) hoặc bảng tùy chỉnh định dạng & chất lượng đầu ra.
-  - **Làm Nét Media**: Khử nhiễu và tăng độ nét cho video/ảnh với 3 cấp độ.
-  - **Xóa Metadata**: Loại bỏ toàn bộ EXIF, GPS, thiết bị, ngày chụp khỏi ảnh và xóa metadata/chapters khỏi video (Stream Copy).
-  - **Tạo Khung EXIF Ảnh**: Trích xuất thông số máy ảnh (Model, Tiêu cự, Khẩu độ, Tốc, ISO, Ống kính, Ngày chụp) gắn viền nghệ thuật với 3 kiểu khung (*Trắng Tối Giản Leica*, *Đen Điện Ảnh*, *Polaroid Cổ Điển*), hỗ trợ giải mã `.HEIC`/`.HEIF`/`.AVIF` qua FFmpeg fallback.
-- **Âm Thanh & Cắt Video**:
-  - **Tách Âm Thanh**: Trích xuất nhạc từ video ra `MP3`, `WAV`, `AAC`, `FLAC`, `OGG`.
-  - **Cắt Video Nhanh**: Cắt đoạn theo giây bắt đầu và độ dài bằng Stream Copy tức thì không render lại.
-- **Cấu Hình & Lưu Trữ**:
-  - Tự động nhận diện hoặc chọn thủ công `ffmpeg.exe`.
-  - Mặc định lưu tệp đầu ra vào thư mục **Tải xuống (`Downloads`)** của Windows.
-
-#### Tab Xử lý file (`FileToolsView`)
-- **Chuyển Word ➔ PDF hàng loạt**:
-  - Nhận nhiều tệp `.docx`, `.doc`, `.rtf`, `.odt` qua nút chọn tệp hoặc kéo thả trực tiếp tệp/thư mục vào Card.
-  - Tự động chọn Engine sẵn có trên máy: ưu tiên **Microsoft Word (COM)**, tự fallback sang **LibreOffice (`soffice.exe --headless`)**.
-- **Cấu Hình & Lưu Trữ**:
-  - Tự động kiểm tra trạng thái Word / LibreOffice, cho phép chọn thủ công `soffice.exe` khi dùng bản Portable.
-  - Mặc định lưu tệp PDF đầu ra vào thư mục **Tải xuống (`Downloads`)** và tự đổi tên nếu bị trùng.
-
-### 📊 Profile & Thống Kê (`ReviewView`)
-- **Hồ Sơ & Thành Tích**: Hiển thị cấp bậc, danh hiệu theo số lượt chạy, tổng dung lượng rác đã giải phóng, bảng xếp hạng tính năng hay dùng, thông tin máy, phiên bản ứng dụng và tệp SQLite (`%LOCALAPPDATA%\CMD_BOX_GUI\usage_stats.db`).
-- **Dòng Thời Gian**: Nhật ký hoạt động gần đây kèm tính năng làm mới và đặt lại dữ liệu thống kê.
-
-### 🖥️ Không Gian Làm Việc (`MainWindow`)
-- **Quản lý Tab & Kéo Thả**: Xem văn bản và script ở chế độ chỉ đọc, kéo thả tệp trực tiếp vào ứng dụng để mở tab hoặc nạp vào Media / File.
-- **Terminal Log**: Ghi log trực tiếp theo thời gian thực, hỗ trợ thu gọn/mở rộng, sao chép và xuất log ra file.
-- **Menu Hệ Thống Nhanh**: Truy cập nhanh Task Manager, Device Manager, Services, Regedit, CMD/PowerShell ngoài.
+## 🖥️ Không Gian Làm Việc (`MainWindow`)
+- **Tab & Kéo thả**: Xem tệp văn bản/script chỉ đọc, kéo thả tệp vào cửa sổ để mở tab hoặc nạp vào Media / File.
+- **Terminal Log**: Log thời gian thực, hỗ trợ thu gọn/mở rộng, sao chép và xuất file.
+- **Menu Hệ Thống**: Mở nhanh Task Manager, Device Manager, Services, Network Connections, Regedit, CMD/PowerShell ngoài.

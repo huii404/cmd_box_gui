@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using CMD_BOX_GUI.Services;
 
 namespace CMD_BOX_GUI.Core
 {
@@ -18,13 +17,7 @@ namespace CMD_BOX_GUI.Core
             bool runAsAdmin = false)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            bool allowAdmin = SettingsService.Current.AllowAdminCmd;
-            bool elevate = runAsAdmin && allowAdmin && !SystemCore.IsAdministrator();
-
-            if (runAsAdmin && !allowAdmin && !SystemCore.IsAdministrator())
-            {
-                Logger.Info($"[Standard Mode] Đang chạy '{fileName}' với quyền thường (Lệnh Admin đang TẮT).");
-            }
+            bool elevate = runAsAdmin && !SystemCore.IsAdministrator();
 
             var psi = new ProcessStartInfo
             {

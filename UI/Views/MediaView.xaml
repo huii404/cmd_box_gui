@@ -172,17 +172,13 @@
                                 </Button>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="✂️ Cắt Video Nhanh" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                    <TextBlock Text="Cắt đoạn tức thì không render lại" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0"/>
+                                    <TextBlock x:Name="TrimSummary" Text="15 giây đầu · Stream Copy" TextTrimming="CharacterEllipsis" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0"/>
                                 </StackPanel>
                             </DockPanel>
                         </Button>
 
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
-                            <TextBlock Text="Từ (s):" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBox x:Name="TxtTrimStart" Style="{StaticResource FlatTextBox}" Text="0" Width="62" Height="30" Padding="6,5" FontSize="11" VerticalContentAlignment="Center" Margin="0,0,10,0"/>
-                            <TextBlock Text="Độ dài (s):" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBox x:Name="TxtTrimDuration" Style="{StaticResource FlatTextBox}" Text="15" Width="62" Height="30" Padding="6,5" FontSize="11" VerticalContentAlignment="Center"/>
-                        </StackPanel>
+                        <Button Grid.Column="1" Content="Chọn đoạn" Style="{StaticResource SecondaryButton}" Margin="16,0,0,0"
+                                Height="30" Padding="12,5" FontSize="11" Click="OpenTrim_Click" ToolTip="Kéo mốc cắt, thêm đoạn và chọn cách xuất"/>
                     </Grid>
                 </Border>
 

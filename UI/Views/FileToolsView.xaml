@@ -35,6 +35,7 @@
                     </Button>
                 </Border>
 
+
                 <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Margin="0,4,0,8" Padding="0,8,0,0">
                     <TextBlock Text="Cấu hình tài liệu" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
                 </Border>

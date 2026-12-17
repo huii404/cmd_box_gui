@@ -1,31 +1,44 @@
-# Bản đồ mã nguồn và kiểm tra
+# 🛠️ Hướng Dẫn Phát Triển — CMD BOX GUI
+
+## 1. Bản đồ mã nguồn
 
 | Khi sửa | Đọc theo thứ tự |
-| --- | --- |
+| :--- | :--- |
 | Điều hướng, tab tệp, console | `MainWindow.xaml(.cs)` → `UI/Views/FileTabView.xaml.cs` → `Core/ProcessRunner.cs`, `Core/Logger.cs` |
-| Nén, chuyển đổi, EXIF | `UI/Views/FileProcessingView.xaml(.cs)` → `UI/Views/MediaView.xaml.cs` → `Services/MediaService.cs` → `Core/ProcessRunner.cs` hoặc `Core/NativeImageEnhancer.cs` |
+| Nén, chuyển đổi, EXIF | `UI/Views/FileProcessingView.xaml(.cs)` → `UI/Views/MediaView.xaml.cs` → `Services/MediaService.cs` → `Core/ProcessRunner.cs`, `Core/NativeImageEnhancer.cs` |
 | Xử lý File (Word ➔ PDF) | `UI/Views/FileProcessingView.xaml(.cs)` → `UI/Views/FileToolsView.xaml.cs` → `Services/DocumentService.cs` → `Core/ProcessRunner.cs` |
 | Dọn hệ thống, dịch vụ Windows | `UI/Views/OptimizerView.xaml.cs` → `Services/OptimizerService.cs` → `Core/SystemCore.cs`, `Core/NativeMethods.cs` |
 | Auto click, clipboard, báo cáo pin | `UI/Views/UtilitiesView.xaml.cs` → `Services/UtilityService.cs` → `Core/SystemCore.cs`, `Core/NativeMethods.cs` |
 | Theme và tùy chọn | `MainWindow.xaml.cs` → `Services/ThemeService.cs`, `Services/SettingsService.cs` → `Models/AppModels.cs` |
 | Thống kê sử dụng (Profile) | `UI/Views/ReviewView.xaml.cs` → `Services/TelemetryDbService.cs` |
-| Đồng bộ giao diện UX/UI | `docs/UI_UX_GUIDELINES.md` → `UI/Styles/Colors.xaml`, `UI/Styles/Controls.xaml`, `UI/Controls/*` |
+| Giao diện & Styles | `UI/Styles/Colors.xaml`, `UI/Styles/Controls.xaml`, `UI/Controls/*` |
 
-## Hợp đồng cần giữ
+## 2. Hợp đồng Core & Lưu trữ
 
-- `ProcessRunner.RunProcessAsync` trả mã thoát của tiến trình hoặc `-1` khi thực thi lỗi. Khi hủy, phương thức ném `OperationCanceledException` sau khi thử dừng cây tiến trình. Windows có thể từ chối dừng tiến trình chạy ở mức quyền cao hơn. Luồng `runas` dùng shell nên không thu stdout/stderr.
-- `RunCommandAndGetOutputAsync` gộp stdout và stderr. Thứ tự giữa hai luồng phụ thuộc thời điểm nhận dữ liệu. FFmpeg ghi thông tin probe vào stderr, kể cả khi lệnh probe trả mã khác 0.
-- `config.json` nằm cạnh ứng dụng. `SettingsService` ghi tệp tạm cùng thư mục rồi thay thế tệp đích. Cơ sở dữ liệu thống kê nằm tại `%LOCALAPPDATA%\CMD_BOX_GUI\usage_stats.db`. Bộ đếm và nhật ký của một lượt dùng được ghi trong cùng giao dịch.
+- **`ProcessRunner.RunProcessAsync`**: Trả mã thoát tiến trình hoặc `-1` khi lỗi; khi hủy ném `OperationCanceledException` sau khi thử dừng cây tiến trình (tiến trình quyền cao hơn có thể từ chối dừng; luồng `runas` dùng shell nên không thu stdout/stderr).
+- **`RunCommandAndGetOutputAsync`**: Gộp stdout + stderr theo thứ tự nhận; FFmpeg ghi probe vào stderr kể cả khi mã thoát khác 0.
+- **Lưu trữ**: `config.json` nằm cạnh ứng dụng (`SettingsService` ghi file tạm rồi thay thế). SQLite thống kê nằm tại `%LOCALAPPDATA%\CMD_BOX_GUI\usage_stats.db` (ghi bộ đếm và nhật ký trong cùng giao dịch).
+- **Luồng bất đồng bộ**: Tác vụ nền chạy ngoài UI thread, hỗ trợ `CancellationToken`, cập nhật WPF control qua `Dispatcher` và ghi log qua `Logger`.
 
-## Build và kiểm tra
+## 3. Quy chuẩn UI/UX
+
+- **Màu sắc & Theme**: Bắt buộc dùng `{DynamicResource ...}` từ `UI/Styles/Colors.xaml` (không hardcode hex trong View) để `ThemeService` chuyển mượt Dark/Light Mode. Mỗi màn hình tối đa 1 `PrimaryButton` (hành động chính); nút phụ dùng `SecondaryButton`; thao tác nguy hiểm dùng `DangerButton`.
+- **Cấu trúc Module xử lý tệp**: Top Bar (`SubTabButton` trái + nút hành động phải) → Workspace (`ScrollViewer` chứa các Card) → Bottom Status Bar (`FlatProgressBar` + trạng thái).
+- **Card Pattern** (`Border` kế thừa `CardPanel`, hỗ trợ cả Click lẫn Drag & Drop, đổi viền `AccentCyan` qua `SetActiveCard`):
+  - **Loại A (có setting phụ)**: `Padding="12,10"`, `Grid` 2 cột — trái là `Button` `CardPickerZone` (tiêu đề + mô tả 1 dòng + badge số tệp), phải là control chỉnh thông số.
+  - **Loại B (không có setting phụ)**: `Padding="0"`, phủ 1 `Button` `SingleCardButton` toàn Card.
+- **Text ngắn gọn**: Tiêu đề 2–5 từ kèm icon; mô tả tối đa 1 dòng; nhãn nút 2–4 từ; thông báo đi thẳng vào kết quả.
+
+## 4. Phiên bản, Commit & Build
+
+- **SemVer (`vX.Y.Z`)**: `MAJOR` (breaking change kiến trúc/`config.json`/SQLite), `MINOR` (tính năng/module/card mới), `PATCH` (sửa lỗi, tối ưu, UI, docs). Đồng bộ `<Version>` trong `CMD_BOX_GUI.csproj`.
+- **Cú pháp Commit**: `vX.Y.Z [loại] Động từ + mô tả ngắn (<= 72 ký tự)` với `[code]`, `[bug]`, `[error]`, `[docs]`, `[ui]`, `[perf]`, `[refactor]`, `[chore]`.
+- **Kiểm tra & Phát hành**:
 
 ```powershell
 dotnet build CMD_BOX_GUI.slnx
 dotnet run --project CMD_BOX_GUI.csproj
 git diff --check
+dotnet build CMD_BOX_GUI.csproj -c Release
+git tag -a vX.Y.Z -m "vX.Y.Z: Mô tả ngắn"
 ```
-
-- Dùng lệnh con vô hại để kiểm tra stdout, stderr, mã thoát và hủy. Kiểm tra riêng đường dẫn chứa khoảng trắng.
-- Dùng ảnh/video mẫu để thử thành công, tệp đầu vào lỗi, thiếu FFmpeg và hủy giữa chừng. Kiểm tra cả tệp đầu ra lẫn trạng thái hiển thị.
-- Đổi một tùy chọn, khởi động lại và kiểm tra giá trị được giữ. Thử cấu hình hỏng trên bản chạy riêng. Dùng hồ sơ Windows thử nghiệm để kiểm tra Review nếu cần xóa thống kê.
-- Dùng máy ảo để xác minh dọn hệ thống, thay đổi dịch vụ và hành vi UAC.

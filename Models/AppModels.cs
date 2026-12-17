@@ -8,7 +8,6 @@ namespace CMD_BOX_GUI.Models
     public class AppSettings
     {
         public bool IsDarkMode { get; set; } = true;
-        public bool AllowAdminCmd { get; set; } = false;
         public bool IsIpMasked { get; set; } = false;
         public string LastSelectedTab { get; set; } = "Optimizer";
         public DateTime LastSavedTime { get; set; } = DateTime.Now;
@@ -130,5 +129,6 @@ namespace CMD_BOX_GUI.Models
         public long WindowsOldBytes { get; set; }
         public long DevCacheBytes { get; set; }
         public long BrowserCacheBytes { get; set; }
+        public int DetectedBrowserCount { get; set; }
     }
 }

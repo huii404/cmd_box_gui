@@ -1,10 +1,18 @@
-﻿param(
-    [string]$Version = "v1.2.2"
+param(
+    [string]$Version
 )
 
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $repoRoot
+
+# Keep the asset name in sync with the version embedded in the portable executable.
+[xml]$project = Get-Content -LiteralPath (Join-Path $repoRoot "CMD_BOX_GUI.csproj") -Raw
+$projectVersion = "v$($project.Project.PropertyGroup.Version)"
+if ($Version -and $Version -cne $projectVersion) {
+    throw "Version $Version không khớp CMD_BOX_GUI.csproj ($projectVersion)."
+}
+$Version = $projectVersion
 
 $publishDir = Join-Path $repoRoot "publish"
 $outDir = Join-Path $publishDir "win-x64"

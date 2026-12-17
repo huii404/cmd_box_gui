@@ -13,7 +13,7 @@ using CMD_BOX_GUI.Core;
 
 namespace CMD_BOX_GUI.Services
 {
-    public class MediaService
+    public partial class MediaService
     {
 
         private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -40,6 +40,36 @@ namespace CMD_BOX_GUI.Services
         {
             if (string.IsNullOrWhiteSpace(path)) return false;
             return VideoExtensions.Contains(Path.GetExtension(path));
+        }
+
+        /// <summary>
+        /// Tạo thư mục con bọc dữ liệu xuất cho các tính năng Media, tự động xử lý ký tự không hợp lệ và trùng tên.
+        /// </summary>
+        public static string CreateExportFolder(string baseOutDir, string folderName)
+        {
+            Directory.CreateDirectory(baseOutDir);
+
+            string safeName = SanitizeFolderName(folderName);
+            string candidate = Path.Combine(baseOutDir, safeName);
+
+            int idx = 1;
+            while (Directory.Exists(candidate))
+            {
+                candidate = Path.Combine(baseOutDir, $"{safeName}_{idx}");
+                idx++;
+            }
+
+            Directory.CreateDirectory(candidate);
+            return candidate;
+        }
+
+        private static string SanitizeFolderName(string? name)
+        {
+            string trimmed = string.IsNullOrWhiteSpace(name) ? "media_export" : name.Trim();
+            char[] invalid = Path.GetInvalidFileNameChars();
+            var chars = trimmed.Select(c => invalid.Contains(c) ? '_' : c).ToArray();
+            string cleaned = new string(chars).Trim('.', ' ');
+            return string.IsNullOrWhiteSpace(cleaned) ? "media_export" : cleaned;
         }
 
         public static string GetDefaultTargetExtension(string path)
@@ -596,9 +626,16 @@ namespace CMD_BOX_GUI.Services
                 return false;
             }
 
+            return await CopySegmentAsync(ffmpeg, inputPath, outputPath, startTimeSec, durationSec, cancellationToken);
+        }
+
+        private static async Task<bool> CopySegmentAsync(string ffmpeg, string inputPath, string outputPath,
+            double startTimeSec, double durationSec, CancellationToken cancellationToken)
+        {
             string startArg = startTimeSec.ToString(CultureInfo.InvariantCulture);
             string durArg = durationSec > 0 ? FormattableString.Invariant($"-t {durationSec}") : "";
-            Logger.Info($"[FFmpeg] Cắt Video [{Path.GetFileName(inputPath)}] từ {startTimeSec}s ({durationSec}s) qua Stream Copy 0.1s...");
+            string length = durationSec > 0 ? $"{durationSec}s" : "đến cuối video";
+            Logger.Info($"[FFmpeg] Cắt Video [{Path.GetFileName(inputPath)}] từ {startTimeSec}s ({length}) qua Stream Copy...");
 
             string args = $"-y -ss {startArg} -i \"{inputPath}\" {durArg} -map_metadata 0 -c copy \"{outputPath}\"";
             int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
@@ -633,14 +670,7 @@ namespace CMD_BOX_GUI.Services
             var (durationSec, _) = await ProbeMediaInfoAsync(inputPath, ffmpeg, cancellationToken);
             Logger.Info($"[FFmpeg] Cắt đều {frameCount} ảnh từ [{fileName}] (Thời lượng: {durationSec:0.#}s)...");
 
-            string framesDir = Path.Combine(outDir, $"{baseName}_frames");
-            int dirDup = 1;
-            while (Directory.Exists(framesDir))
-            {
-                framesDir = Path.Combine(outDir, $"{baseName}_frames_{dirDup}");
-                dirDup++;
-            }
-            Directory.CreateDirectory(framesDir);
+            string framesDir = CreateExportFolder(outDir, $"{baseName}_frames");
 
             int success = 0;
             for (int i = 0; i < frameCount; i++)

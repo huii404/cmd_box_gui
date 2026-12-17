@@ -278,10 +278,14 @@
                         <TextBlock x:Name="TxtStatusTerminal" Text="⬓ Terminal: Hiện" FontSize="11" Foreground="{DynamicResource StatusBarFg}"/>
                     </Button>
 
-                    <Button Click="BtnToggleAdminCmd_Click" Background="Transparent" BorderThickness="0" Cursor="Hand" Padding="5,0" Margin="0,0,8,0" ToolTip="Bật / Tắt cho phép chạy quyền Admin">
-                        <TextBlock x:Name="TxtStatusAdmin" Text="🔒 Admin: TẮT" FontSize="11" Foreground="{DynamicResource StatusBarFg}"/>
-                    </Button>
+                    <TextBlock x:Name="TxtStatusBattery" Text="🔋 Pin: --%" FontSize="11" Foreground="{DynamicResource StatusBarFg}" VerticalAlignment="Center" Padding="5,0" Margin="0,0,8,0" ToolTip="Trạng thái pin laptop"/>
                 </StackPanel>
+
+                <!-- Right Status: App Version -->
+                <TextBlock x:Name="TxtAppVersion" Grid.Column="1" Text="v1.0.0" FontSize="11"
+                           Foreground="{DynamicResource StatusBarFg}" Opacity="0.85"
+                           HorizontalAlignment="Right" VerticalAlignment="Center"
+                           ToolTip="Phiên bản ứng dụng"/>
             </Grid>
         </Border>
     </Grid>
