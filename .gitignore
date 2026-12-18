@@ -44,9 +44,3 @@ config.json
 
 publish/
 *.exe
-tests/*
-
-!tests/Performance/
-tests/Performance/*
-!tests/Performance/Performance.csproj
-!tests/Performance/Program.cs

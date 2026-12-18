@@ -31,14 +31,6 @@ namespace CMD_BOX_GUI.UI.Views
             PnlUtilHardware.Visibility = TabUtilHardware.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        private void SetRunning(bool running, string statusText)
-        {
-            if (running)
-                StatusBanner.ShowRunning(statusText, 0, 100, isIndeterminate: true);
-            else
-                StatusBanner.ShowStatus(statusText);
-        }
-
         private async void BtnGetCurrentMousePos_Click(object sender, RoutedEventArgs e)
         {
             BtnGetCurrentMousePos.IsEnabled = false;
@@ -125,14 +117,12 @@ namespace CMD_BOX_GUI.UI.Views
 
             BtnExportBatteryHtml.IsEnabled = false;
             BtnOpenBatteryHtml.IsEnabled = false;
-            SetRunning(true, "Đang xuất file báo cáo pin...");
             try
             {
                 bool ok = await _utility.ExportBatteryReportHtmlAsync(dlg.FileName);
                 if (ok)
                 {
                     TelemetryDbService.RecordUsage("util_battery_export", "Xuất Báo Cáo Pin", "Tiện Ích", Path.GetFileName(dlg.FileName));
-                    SetRunning(false, $"Đã xuất báo cáo pin: {Path.GetFileName(dlg.FileName)}");
                     string? folder = Path.GetDirectoryName(dlg.FileName);
                     if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
                     {
@@ -141,7 +131,6 @@ namespace CMD_BOX_GUI.UI.Views
                 }
                 else
                 {
-                    SetRunning(false, "Xuất báo cáo pin thất bại (máy không hỗ trợ pin hoặc lỗi powercfg).");
                 }
             }
             finally
@@ -155,17 +144,14 @@ namespace CMD_BOX_GUI.UI.Views
         {
             BtnExportBatteryHtml.IsEnabled = false;
             BtnOpenBatteryHtml.IsEnabled = false;
-            SetRunning(true, "Đang trích xuất và mở báo cáo pin trên web...");
             try
             {
                 if (!await _utility.OpenBatteryReportHtmlAsync())
                 {
-                    SetRunning(false, "Không thể xuất hoặc mở báo cáo pin. Xem log để biết chi tiết.");
                     return;
                 }
 
                 TelemetryDbService.RecordUsage("util_battery_web", "Mở Báo Cáo Pin Web", "Tiện Ích", "Xem trên trình duyệt");
-                SetRunning(false, "Đã mở báo cáo pin trên trình duyệt.");
             }
             finally
             {

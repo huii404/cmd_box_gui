@@ -851,13 +851,11 @@ namespace CMD_BOX_GUI.Services
                     int imgH = source.PixelHeight;
                     int shortSide = Math.Min(imgW, imgH);
 
-                    bool isDark = frameStyle == 1;
-                    bool isPolaroid = frameStyle == 2;
-                    bool isGlass = frameStyle == 3;
+                    bool isGlass = frameStyle == 1;
 
-                    double sidePad = Math.Max(24, Math.Round(shortSide * (isPolaroid ? 0.055 : (isGlass ? 0.045 : 0.032))));
+                    double sidePad = Math.Max(24, Math.Round(shortSide * (isGlass ? 0.045 : 0.032)));
                     double topPad = sidePad;
-                    double bottomPad = Math.Max(90, Math.Round(shortSide * (isPolaroid ? 0.175 : (isGlass ? 0.135 : 0.125))));
+                    double bottomPad = Math.Max(90, Math.Round(shortSide * (isGlass ? 0.135 : 0.125)));
 
                     int canvasW = (int)Math.Round(imgW + sidePad * 2);
                     int canvasH = (int)Math.Round(imgH + topPad + bottomPad);
@@ -878,13 +876,13 @@ namespace CMD_BOX_GUI.Services
                     double drawImgW = canvasW - sidePad * 2;
                     double drawImgH = canvasH - topPad - bottomPad;
 
-                    Brush bgBrush = (isDark || isGlass) ? new SolidColorBrush(Color.FromRgb(18, 18, 22)) : Brushes.White;
-                    Brush primaryText = (isDark || isGlass) ? new SolidColorBrush(Color.FromRgb(248, 250, 252)) : new SolidColorBrush(Color.FromRgb(24, 24, 27));
-                    Brush secondaryText = (isDark || isGlass) ? new SolidColorBrush(Color.FromRgb(203, 213, 225)) : new SolidColorBrush(Color.FromRgb(113, 113, 122));
+                    Brush bgBrush = isGlass ? new SolidColorBrush(Color.FromRgb(18, 18, 22)) : Brushes.White;
+                    Brush primaryText = isGlass ? new SolidColorBrush(Color.FromRgb(248, 250, 252)) : new SolidColorBrush(Color.FromRgb(24, 24, 27));
+                    Brush secondaryText = isGlass ? new SolidColorBrush(Color.FromRgb(203, 213, 225)) : new SolidColorBrush(Color.FromRgb(113, 113, 122));
                     Brush accentBrush = new SolidColorBrush(Color.FromRgb(220, 38, 38)); // Chấm đỏ kiểu Leica
                     Pen dividerPen = new Pen(isGlass
                         ? new SolidColorBrush(Color.FromArgb(110, 255, 255, 255))
-                        : (isDark ? new SolidColorBrush(Color.FromRgb(55, 55, 62)) : new SolidColorBrush(Color.FromRgb(228, 228, 231))),
+                        : new SolidColorBrush(Color.FromRgb(228, 228, 231)),
                         Math.Max(1.0, bottomPad * 0.014));
 
                     string cameraTitle = BuildCameraTitle(exif);
@@ -920,46 +918,32 @@ namespace CMD_BOX_GUI.Services
                         double barTop = topPad + drawImgH;
                         double centerY = barTop + bottomPad * 0.5;
 
-                        if (isPolaroid)
+                        var ftLeftTitle = CreateFormattedText(cameraTitle, typefaceBold, titleSize, primaryText);
+                        var ftLeftSub = CreateFormattedText(leftSub, typefaceReg, subSize, secondaryText);
+
+                        var ftRightTitle = CreateFormattedText(specsText, typefaceSemi, titleSize * 0.92, primaryText);
+                        var ftRightSub = CreateFormattedText(rightSub, typefaceReg, subSize, secondaryText);
+
+                        double leftH = ftLeftTitle.Height + ftLeftSub.Height + bottomPad * 0.05;
+                        double leftY = centerY - leftH / 2.0;
+                        dc.DrawText(ftLeftTitle, new Point(sidePad, leftY));
+                        dc.DrawText(ftLeftSub, new Point(sidePad, leftY + ftLeftTitle.Height + bottomPad * 0.05));
+
+                        double rightH = ftRightTitle.Height + ftRightSub.Height + bottomPad * 0.05;
+                        double rightY = centerY - rightH / 2.0;
+                        double rightTitleX = canvasW - sidePad - ftRightTitle.Width;
+                        double rightSubX = canvasW - sidePad - ftRightSub.Width;
+                        dc.DrawText(ftRightTitle, new Point(rightTitleX, rightY));
+                        dc.DrawText(ftRightSub, new Point(rightSubX, rightY + ftRightTitle.Height + bottomPad * 0.05));
+
+                        // Dấu chấm đỏ + vạch ngăn tinh tế bên trái cụm thông số
+                        double rightBlockLeft = Math.Min(rightTitleX, rightSubX);
+                        double divX = rightBlockLeft - sidePad * 0.65;
+                        if (divX > sidePad + ftLeftTitle.Width + sidePad * 0.5)
                         {
-                            var ftTitle = CreateFormattedText(cameraTitle, typefaceBold, titleSize, primaryText);
-                            var ftSpecs = CreateFormattedText($"{specsText}   |   {leftSub}", typefaceReg, subSize, secondaryText);
-
-                            double totalTextH = ftTitle.Height + ftSpecs.Height + bottomPad * 0.08;
-                            double startY = centerY - totalTextH / 2.0;
-
-                            dc.DrawText(ftTitle, new Point((canvasW - ftTitle.Width) / 2.0, startY));
-                            dc.DrawText(ftSpecs, new Point((canvasW - ftSpecs.Width) / 2.0, startY + ftTitle.Height + bottomPad * 0.08));
-                        }
-                        else
-                        {
-                            var ftLeftTitle = CreateFormattedText(cameraTitle, typefaceBold, titleSize, primaryText);
-                            var ftLeftSub = CreateFormattedText(leftSub, typefaceReg, subSize, secondaryText);
-
-                            var ftRightTitle = CreateFormattedText(specsText, typefaceSemi, titleSize * 0.92, primaryText);
-                            var ftRightSub = CreateFormattedText(rightSub, typefaceReg, subSize, secondaryText);
-
-                            double leftH = ftLeftTitle.Height + ftLeftSub.Height + bottomPad * 0.05;
-                            double leftY = centerY - leftH / 2.0;
-                            dc.DrawText(ftLeftTitle, new Point(sidePad, leftY));
-                            dc.DrawText(ftLeftSub, new Point(sidePad, leftY + ftLeftTitle.Height + bottomPad * 0.05));
-
-                            double rightH = ftRightTitle.Height + ftRightSub.Height + bottomPad * 0.05;
-                            double rightY = centerY - rightH / 2.0;
-                            double rightTitleX = canvasW - sidePad - ftRightTitle.Width;
-                            double rightSubX = canvasW - sidePad - ftRightSub.Width;
-                            dc.DrawText(ftRightTitle, new Point(rightTitleX, rightY));
-                            dc.DrawText(ftRightSub, new Point(rightSubX, rightY + ftRightTitle.Height + bottomPad * 0.05));
-
-                            // Dấu chấm đỏ + vạch ngăn tinh tế bên trái cụm thông số
-                            double rightBlockLeft = Math.Min(rightTitleX, rightSubX);
-                            double divX = rightBlockLeft - sidePad * 0.65;
-                            if (divX > sidePad + ftLeftTitle.Width + sidePad * 0.5)
-                            {
-                                double dotRadius = Math.Max(3.0, bottomPad * 0.065);
-                                dc.DrawEllipse(accentBrush, null, new Point(divX - dotRadius * 2.4, centerY), dotRadius, dotRadius);
-                                dc.DrawLine(dividerPen, new Point(divX, centerY - bottomPad * 0.24), new Point(divX, centerY + bottomPad * 0.24));
-                            }
+                            double dotRadius = Math.Max(3.0, bottomPad * 0.065);
+                            dc.DrawEllipse(accentBrush, null, new Point(divX - dotRadius * 2.4, centerY), dotRadius, dotRadius);
+                            dc.DrawLine(dividerPen, new Point(divX, centerY - bottomPad * 0.24), new Point(divX, centerY + bottomPad * 0.24));
                         }
                     }
 

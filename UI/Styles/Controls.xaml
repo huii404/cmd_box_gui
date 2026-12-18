@@ -34,6 +34,32 @@
         </Setter>
     </Style>
 
+    <!-- Nút full-card phần bên trái khi Card có chừa vùng setting ở cuối -->
+    <Style x:Key="SplitCardButton" TargetType="Button">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Padding" Value="14,11"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                            CornerRadius="7,0,0,7" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgCardHover}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Card kéo-thả dùng chung cho MediaView / FileToolsView -->
     <Style x:Key="DropFeatureCard" TargetType="Border" BasedOn="{StaticResource CardPanel}">
         <Setter Property="HorizontalAlignment" Value="Stretch"/>
@@ -44,64 +70,26 @@
         <Setter Property="Cursor" Value="Hand"/>
     </Style>
 
-    <!-- Vùng bấm chọn tệp bên trong Card có setting phụ -->
-    <Style x:Key="CardPickerZone" TargetType="Button">
-        <Setter Property="Background" Value="{DynamicResource BgInput}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
-        <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="Padding" Value="12,8"/>
-        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="6" Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgCardHover}"/>
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentCyan}"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
+    <!-- Card cấu hình/thông tin không kéo-thả (đồng bộ bo góc và khoảng cách với DropFeatureCard) -->
+    <Style x:Key="InfoFeatureCard" TargetType="Border" BasedOn="{StaticResource CardPanel}">
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="CornerRadius" Value="8"/>
+        <Setter Property="Margin" Value="0,0,0,10"/>
+        <Setter Property="Padding" Value="14,12"/>
     </Style>
 
-    <!-- Badge số lượng tệp có thể bấm để xem/xóa từng tệp -->
-    <Style x:Key="FileCountBadgeButton" TargetType="Button">
+    <!-- Badge hiển thị số lượng tệp đã nạp -->
+    <Style x:Key="FileCountBadge" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource BgCard}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
-        <Setter Property="FontSize" Value="10.5"/>
-        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="CornerRadius" Value="10"/>
         <Setter Property="Padding" Value="10,3"/>
-        <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="10" Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgCardHover}"/>
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentCyan}"/>
-                            <Setter Property="Foreground" Value="{DynamicResource AccentCyan}"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
+        <Setter Property="IsHitTestVisible" Value="False"/>
+        <Setter Property="TextBlock.Foreground" Value="{DynamicResource TextSecondary}"/>
+        <Setter Property="TextBlock.FontSize" Value="10.5"/>
+        <Setter Property="TextBlock.FontWeight" Value="SemiBold"/>
     </Style>
 
     <!-- Nút bấm chính (VS Code Primary Button) -->

@@ -4,7 +4,6 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:models="clr-namespace:CMD_BOX_GUI.Models"
-             xmlns:controls="clr-namespace:CMD_BOX_GUI.UI.Controls"
              mc:Ignorable="d" 
              d:DesignHeight="720" d:DesignWidth="920"
              Loaded="UserControl_Loaded">
@@ -30,22 +29,20 @@
             <RowDefinition Height="Auto"/>
             <!-- 1. Main Tab Content Host -->
             <RowDefinition Height="*"/>
-            <!-- 2. Bottom Progress & Status Feedback -->
-            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <DockPanel Grid.Row="0" Margin="0,0,0,12">
             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Right">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding Visibility, ElementName=PnlOptGeneral}">
-                    <TextBlock x:Name="TxtDriveFree" Text="Đang đọc dung lượng ổ C:" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <Button x:Name="BtnRefreshDrive" Content="🔄" Style="{StaticResource SecondaryButton}" Padding="6,4" FontSize="10.5" Margin="0,0,8,0" Click="BtnRefreshDrive_Click" ToolTip="Cập nhật lại dung lượng ổ đĩa khả dụng"/>
-                    <Button x:Name="BtnScanJunkSizes" Content="🔍 Quét dung lượng" Style="{StaticResource SecondaryButton}"
+                    <TextBlock x:Name="TxtDriveFree" Text="Đang đọc dung lượng ổ C:" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <Button x:Name="BtnRefreshDrive" Content="🔄" Style="{StaticResource SecondaryButton}" Width="30" Height="30" Padding="0" FontSize="11.5" Margin="0,0,6,0" Click="BtnRefreshDrive_Click" ToolTip="Cập nhật lại dung lượng ổ đĩa khả dụng"/>
+                    <Button x:Name="BtnScanJunkSizes" Content="🔍 Quét dung lượng" Style="{StaticResource SecondaryButton}" Height="30" Padding="12,0" FontSize="11.5"
                             Click="BtnScanJunkSizes_Click" ToolTip="Quét lại dung lượng rác theo từng mục"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Visibility="{Binding Visibility, ElementName=PnlOptServices}">
-                    <Button x:Name="BtnRefreshServices" Content="🔄 Quét lại" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0"
+                    <Button x:Name="BtnRefreshServices" Content="🔄 Quét lại" Style="{StaticResource SecondaryButton}" Height="30" MinWidth="96" Padding="12,0" FontSize="11.5" Margin="0,0,6,0"
                             Click="BtnRefreshServices_Click" ToolTip="Đọc lại trạng thái dịch vụ"/>
-                    <Button x:Name="BtnDisableAllSelectedServices" Content="Áp dụng toàn bộ" Style="{StaticResource PrimaryButton}"
+                    <Button x:Name="BtnDisableAllSelectedServices" Content="Áp dụng toàn bộ" Style="{StaticResource PrimaryButton}" Height="30" MinWidth="118" Padding="14,0" FontSize="11.5"
                             Click="BtnDisableAllSelectedServices_Click" ToolTip="Áp dụng chế độ đã đặt cho danh sách dịch vụ"/>
                 </StackPanel>
             </WrapPanel>
@@ -129,7 +126,7 @@
                     </Border>
                     <Border Style="{StaticResource CleanupFeatureCard}">
                         <Button x:Name="BtnGhostFolders" Style="{StaticResource CleanupActionButton}" Click="BtnGhostFolders_Click"
-                                ToolTip="Quét thư mục rỗng và cache cũ từ 30 ngày. Chọn từng mục trước khi dọn.">
+                                ToolTip="Tìm thư mục rỗng và cache cũ từ 30 ngày. Các mục ở gốc ổ đĩa chỉ được xem.">
                             <DockPanel>
                                 <TextBlock Text="Quét và chọn" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                 <StackPanel VerticalAlignment="Center">
@@ -220,7 +217,5 @@
             </Grid>
         </Grid>
 
-        <!-- ================= 2. PROGRESS & STATUS FEEDBACK (AUTO-HIDE WHEN IDLE) ================= -->
-        <controls:StatusBanner x:Name="StatusBanner" Grid.Row="2" Margin="0,10,0,0"/>
     </Grid>
 </UserControl>

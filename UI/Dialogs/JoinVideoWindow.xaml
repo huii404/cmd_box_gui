@@ -1,4 +1,4 @@
-<Window x:Class="CMD_BOX_GUI.UI.Views.JoinVideoWindow"
+<Window x:Class="CMD_BOX_GUI.UI.Dialogs.JoinVideoWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Nối video" Width="830" Height="460" MinWidth="700" MinHeight="380"

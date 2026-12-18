@@ -63,6 +63,7 @@ namespace CMD_BOX_GUI
             _logBatchTimer.Tick += FlushLogQueue;
             _logBatchTimer.Start();
 
+
             UpdateBatteryStatus();
             _batteryTimer = new DispatcherTimer(DispatcherPriority.Background)
             {
@@ -465,7 +466,7 @@ namespace CMD_BOX_GUI
             if (e.Data.GetData(DataFormats.FileDrop) is not string[] paths) return;
 
             if (MainContentHost.Content == _fileProcessingView && _fileProcessingView.IsFileToolsSelected &&
-                paths.Any(p => DocumentService.IsWordDocument(p) || Directory.Exists(p)))
+                paths.Any(p => DocumentService.IsSupportedDocument(p) || Directory.Exists(p)))
             {
                 _fileProcessingView.DocumentTools.ImportExternalFiles(paths);
                 e.Handled = true;

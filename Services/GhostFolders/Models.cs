@@ -4,7 +4,8 @@ public enum GhostFolderKind
 {
     EmptyFolder,
     OrphanCache,
-    OrphanApp
+    OrphanApp,
+    ReviewOnly
 }
 
 public enum ScanConfidence
@@ -38,5 +39,5 @@ public sealed record GhostScanResult(
     TimeSpan Elapsed
 )
 {
-    public long TotalReclaimableBytes => Candidates.Sum(c => c.SizeBytes);
+    public long TotalReclaimableBytes => Candidates.Where(c => c.Kind != GhostFolderKind.ReviewOnly).Sum(c => c.SizeBytes);
 }

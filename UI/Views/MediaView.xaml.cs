@@ -11,6 +11,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using CMD_BOX_GUI.Core;
 using CMD_BOX_GUI.Services;
+using CMD_BOX_GUI.UI.Dialogs;
 using Microsoft.Win32;
 
 namespace CMD_BOX_GUI.UI.Views
@@ -30,6 +31,7 @@ namespace CMD_BOX_GUI.UI.Views
         }
 
         private readonly MediaService _mediaService = new();
+        internal MediaService Service => _mediaService;
         private readonly Dictionary<string, MediaCardConfig> _cards = new(StringComparer.OrdinalIgnoreCase);
         private string _activeCardKey = "compress_media";
         private bool _isAutoFormatMode = true;
@@ -53,7 +55,6 @@ namespace CMD_BOX_GUI.UI.Views
 
         private void MediaView_Loaded(object sender, RoutedEventArgs e)
         {
-            _ = RefreshFfmpegStatusAsync(false);
         }
 
         // =========================================================================
@@ -254,8 +255,8 @@ namespace CMD_BOX_GUI.UI.Views
         {
             if (_isRunning) return;
             var card = _cards["join_video"];
-            var dialog = new JoinVideoWindow(_mediaService, card.Files, VideoFilter) { Owner = Window.GetWindow(this) };
-            if (dialog.ShowDialog() != true) return;
+            var dialog = new JoinVideoWindow(_mediaService, card.Files, VideoFilter);
+            if (!DialogService.Show(this, dialog)) return;
             string[] files = dialog.Files.ToArray();
             card.Files.Clear();
             card.Files.AddRange(files);
@@ -264,34 +265,25 @@ namespace CMD_BOX_GUI.UI.Views
             using var operation = new CancellationTokenSource();
             _cts = operation;
             SetControlsEnabled(false);
-            StatusBanner.ShowRunning("Đang chuẩn bị nối video…", 0, files.Length + 1);
             try
             {
                 var status = await _mediaService.GetFFmpegStatusAsync();
                 operation.Token.ThrowIfCancellationRequested();
-                if (!status.isAvailable) { StatusBanner.ShowStatus("Chọn FFmpeg trong Cấu hình media."); return; }
+                if (!status.isAvailable) { Logger.Warning("Chọn FFmpeg trong Cấu hình media."); return; }
                 string folder = GetDefaultOutputDirectory();
                 string output = BuildUniqueOutputPath(folder, files[0], "_joined", ".mp4");
-                var progress = new Progress<int>(i =>
-                {
-                    if (_cts == operation)
-                        StatusBanner.UpdateProgress(i, i == files.Length ? "Đang nối video…" :
-                            $"[{i + 1}/{files.Length}] {Path.GetFileName(files[i])}");
-                });
-                await _mediaService.JoinVideosAsync(files, output, progress, operation.Token);
+                await _mediaService.JoinVideosAsync(files, output, new Progress<int>(_ => { }), operation.Token);
                 _lastOutputDirectory = folder;
                 Logger.Success($"[Nối video] Đã xuất {output}");
-                StatusBanner.ShowStatus($"Đã nối {files.Length} video · {Path.GetFileName(output)}");
                 TelemetryDbService.RecordUsage("media_join_video", card.Title, "Media", $"{files.Length} video");
             }
             catch (OperationCanceledException) when (operation.IsCancellationRequested)
             {
-                StatusBanner.ShowStatus("Đã dừng nối video.");
+                Logger.Warning("[Nối video] Đã dừng nối video.");
             }
             catch (Exception ex)
             {
                 Logger.Error($"[Nối video] {ex.Message}");
-                StatusBanner.ShowStatus("Nối video thất bại. Xem log để biết chi tiết.");
             }
             finally
             {
@@ -314,11 +306,8 @@ namespace CMD_BOX_GUI.UI.Views
                 if (card.Files.Count == 0) return;
             }
 
-            var dialog = new TrimVideoWindow(_mediaService, card.Files, _joinedFiles, _trimPlans)
-            {
-                Owner = Window.GetWindow(this)
-            };
-            if (dialog.ShowDialog() != true) return;
+            var dialog = new TrimVideoWindow(_mediaService, card.Files, _joinedFiles, _trimPlans);
+            if (!DialogService.Show(this, dialog)) return;
 
             _trimPlans = dialog.Plans.ToDictionary(pair => pair.Key, pair => pair.Value.ToArray(), StringComparer.OrdinalIgnoreCase);
             _joinedFiles = dialog.JoinedFiles;
@@ -379,7 +368,6 @@ namespace CMD_BOX_GUI.UI.Views
             }
             else
             {
-                StatusBanner.ShowStatus($"[{card.Title}] Không tìm thấy tệp phù hợp.");
             }
             e.Handled = true;
         }
@@ -435,7 +423,6 @@ namespace CMD_BOX_GUI.UI.Views
 
             if (statusMsg != null)
             {
-                StatusBanner.ShowStatus(statusMsg);
             }
         }
 
@@ -505,7 +492,6 @@ namespace CMD_BOX_GUI.UI.Views
             _cts = new CancellationTokenSource();
             SetControlsEnabled(false);
 
-            StatusBanner.ShowRunning($"[{cardsToRun[0].Title}] Đang chuẩn bị (0/{totalFiles})...", 0, totalFiles);
 
             int processed = 0;
             int successCount = 0;
@@ -537,7 +523,6 @@ namespace CMD_BOX_GUI.UI.Views
 
                             processed++;
                             string fileName = Path.GetFileName(inputPath);
-                            StatusBanner.UpdateProgress(processed - 1, $"[{card.Title}] Đang xử lý ({processed}/{totalFiles}): {fileName}...");
 
                             try
                             {
@@ -562,7 +547,6 @@ namespace CMD_BOX_GUI.UI.Views
                                 Logger.Error($"[Media] [{card.Title}] Lỗi xử lý {fileName}: {ex.Message}");
                             }
 
-                            StatusBanner.UpdateProgress(processed);
                         }
                     }
                     finally
@@ -582,12 +566,10 @@ namespace CMD_BOX_GUI.UI.Views
                     }
                 }
 
-                StatusBanner.ShowStatus($"Hoàn tất! Thành công: {successCount} tệp | Thất bại: {failCount} tệp.");
                 Logger.Success($"[Media] Hoàn tất xử lý {processed} tệp (Thành công: {successCount}, Lỗi: {failCount}).");
             }
             catch (OperationCanceledException) when (_cts.IsCancellationRequested)
             {
-                StatusBanner.ShowStatus($"Đã dừng. Thành công: {successCount} tệp | Thất bại: {failCount} tệp.");
                 Logger.Warning("[Media] Đã dừng tác vụ theo yêu cầu người dùng.");
             }
             finally
@@ -599,39 +581,11 @@ namespace CMD_BOX_GUI.UI.Views
             }
         }
 
-        private void BadgeCount_Click(object sender, RoutedEventArgs e)
-        {
-            e.Handled = true;
-            if (sender is not FrameworkElement el || el.Tag is not string key) return;
-            if (!_cards.TryGetValue(key, out var card)) return;
-
-            SetActiveCard(key);
-            FileQueuePopup.ShowFor(
-                el,
-                card.Title,
-                card.Files,
-                fullPath =>
-                {
-                    if (_isRunning) return;
-                    card.Files.Remove(fullPath);
-                    UpdateCardCountDisplay(card);
-                    FileQueuePopup.Refresh(card.Title, card.Files);
-                },
-                () =>
-                {
-                    if (_isRunning) return;
-                    card.Files.Clear();
-                    UpdateCardCountDisplay(card);
-                    StatusBanner.ShowStatus($"Đã xóa danh sách tệp của '{card.Title}'.");
-                });
-        }
-
         public void ClearActiveCard()
         {
             if (!_cards.TryGetValue(_activeCardKey, out var activeCard)) return;
             activeCard.Files.Clear();
             UpdateCardCountDisplay(activeCard);
-            StatusBanner.ShowStatus($"Đã xóa danh sách tệp của '{activeCard.Title}'.");
         }
 
         public void OpenLastOutput()
@@ -661,44 +615,11 @@ namespace CMD_BOX_GUI.UI.Views
         // 4. TRẠNG THÁI FFMPEG & HELPERS
         // =========================================================================
 
-        private async void BtnRefreshFfmpeg_Click(object sender, RoutedEventArgs e) => await RefreshFfmpegStatusAsync(true);
-
-        private async void BtnBrowseFfmpeg_Click(object sender, RoutedEventArgs e)
-        {
-            var dlg = new OpenFileDialog
-            {
-                Title = "Chọn tệp ffmpeg.exe",
-                Filter = "FFmpeg Executable (ffmpeg.exe)|ffmpeg.exe|All Files (*.*)|*.*"
-            };
-
-            if (dlg.ShowDialog() == true && File.Exists(dlg.FileName))
-            {
-                _mediaService.SetManualFfmpegPath(dlg.FileName);
-                await RefreshFfmpegStatusAsync(true);
-            }
-        }
-
-        private async Task RefreshFfmpegStatusAsync(bool force)
-        {
-            var status = await _mediaService.GetFFmpegStatusAsync(force);
-            if (status.isAvailable)
-            {
-                StatusBanner.SetRightStatus("FFmpeg: Sẵn sàng ✓", "AccentSuccess");
-                TxtFfmpegPathInfo.Text = $"Đang sử dụng: {status.path}";
-            }
-            else
-            {
-                StatusBanner.SetRightStatus("FFmpeg: Chưa tìm thấy ✕", "AccentDanger");
-                TxtFfmpegPathInfo.Text = "Không tìm thấy ffmpeg.exe trong PATH hoặc thư mục ứng dụng. Nhấn nút bên dưới để chỉ định thủ công.";
-            }
-        }
-
         public void StopBatch()
         {
             _cts?.Cancel();
             _isStopping = true;
             ActionStateChanged?.Invoke();
-            StatusBanner.UpdateProgress(0, "Đang dừng tác vụ...");
         }
 
         private void SetControlsEnabled(bool enabled)
@@ -740,58 +661,14 @@ namespace CMD_BOX_GUI.UI.Views
             e.Handled = true;
             SetActiveCard("convert_media");
 
-            if (FormatPopup.IsOpen)
-            {
-                FormatPopup.IsOpen = false;
-                return;
-            }
+            var win = new FormatSettingsWindow(_isAutoFormatMode, _customImageFormat, _customVideoFormat, _customFormatQuality);
+            if (!DialogService.Show(this, win)) return;
 
-            RbFormatAuto.IsChecked = _isAutoFormatMode;
-            RbFormatCustom.IsChecked = !_isAutoFormatMode;
-            SelectComboItemByTag(CmbFormatTargetImage, _customImageFormat);
-            SelectComboItemByTag(CmbFormatTargetVideo, _customVideoFormat);
-            CmbFormatQuality.SelectedIndex = Math.Clamp(_customFormatQuality, 0, 2);
-
-            UpdateCustomFormatPanelState();
-            FormatPopup.IsOpen = true;
-        }
-
-        private void BtnCloseFormatModal_Click(object sender, RoutedEventArgs e)
-        {
-            FormatPopup.IsOpen = false;
-        }
-
-        private void FormatModeRadio_Changed(object sender, RoutedEventArgs e)
-        {
-            UpdateCustomFormatPanelState();
-        }
-
-        private void UpdateCustomFormatPanelState()
-        {
-            if (PnlCustomFormatOptions == null) return;
-            bool isCustom = RbFormatCustom?.IsChecked == true;
-            PnlCustomFormatOptions.IsEnabled = isCustom;
-            PnlCustomFormatOptions.Opacity = isCustom ? 1.0 : 0.6;
-        }
-
-        private void BtnResetFormatAuto_Click(object sender, RoutedEventArgs e)
-        {
-            RbFormatAuto.IsChecked = true;
-            CmbFormatTargetImage.SelectedIndex = 0;
-            CmbFormatTargetVideo.SelectedIndex = 0;
-            CmbFormatQuality.SelectedIndex = 0;
-            UpdateCustomFormatPanelState();
-        }
-
-        private void BtnApplyFormatModal_Click(object sender, RoutedEventArgs e)
-        {
-            _isAutoFormatMode = RbFormatAuto.IsChecked == true;
-            _customImageFormat = (CmbFormatTargetImage.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "auto";
-            _customVideoFormat = (CmbFormatTargetVideo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? ".mp4";
-            _customFormatQuality = Math.Max(0, CmbFormatQuality.SelectedIndex);
-
+            _isAutoFormatMode = win.IsAutoMode;
+            _customImageFormat = win.ImageFormat;
+            _customVideoFormat = win.VideoFormat;
+            _customFormatQuality = win.QualityIndex;
             UpdateConvertModeSummary();
-            FormatPopup.IsOpen = false;
         }
 
         private void UpdateConvertModeSummary()
@@ -799,28 +676,15 @@ namespace CMD_BOX_GUI.UI.Views
             if (_isAutoFormatMode)
             {
                 TxtConvertModeSummary.Text = "Tự động: Ảnh giữ chuẩn (HEIC ➔ JPG) • Video ➔ MP4";
-                BtnOpenFormatModal.Content = "🎛️ Bảng Định Dạng";
+                BtnOpenFormatModal.Content = "Định Dạng";
             }
             else
             {
                 string imgLabel = _customImageFormat == "auto" ? "Tự động" : _customImageFormat.ToUpperInvariant();
                 string vidLabel = _customVideoFormat == "keep" ? "Giữ gốc" : _customVideoFormat.ToUpperInvariant();
                 TxtConvertModeSummary.Text = $"Tùy chỉnh: Ảnh ➔ {imgLabel} • Video ➔ {vidLabel}";
-                BtnOpenFormatModal.Content = $"🎛️ {imgLabel} / {vidLabel}";
+                BtnOpenFormatModal.Content = $"{imgLabel} / {vidLabel}";
             }
-        }
-
-        private static void SelectComboItemByTag(ComboBox combo, string tag)
-        {
-            foreach (var item in combo.Items.OfType<ComboBoxItem>())
-            {
-                if (string.Equals(item.Tag?.ToString(), tag, StringComparison.OrdinalIgnoreCase))
-                {
-                    combo.SelectedItem = item;
-                    return;
-                }
-            }
-            if (combo.Items.Count > 0) combo.SelectedIndex = 0;
         }
     }
 }

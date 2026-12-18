@@ -2,8 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
-             xmlns:controls="clr-namespace:CMD_BOX_GUI.UI.Controls"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              mc:Ignorable="d" 
              d:DesignHeight="720" d:DesignWidth="920">
     <UserControl.Resources>
@@ -11,15 +10,7 @@
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
             <Setter Property="CornerRadius" Value="8"/>
             <Setter Property="Margin" Value="0,0,0,10"/>
-            <Setter Property="Padding" Value="12,10"/>
-        </Style>
-
-        <Style x:Key="UtilInnerBlock" TargetType="Border">
-            <Setter Property="Background" Value="{DynamicResource BgInput}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="6"/>
-            <Setter Property="Padding" Value="12,10"/>
+            <Setter Property="Padding" Value="0"/>
         </Style>
     </UserControl.Resources>
 
@@ -29,8 +20,6 @@
             <RowDefinition Height="Auto"/>
             <!-- 1. Main Tab Content Host -->
             <RowDefinition Height="*"/>
-            <!-- 2. Bottom Progress & Status Feedback -->
-            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- ================= 0. TOP SUB-TABS ================= -->
@@ -44,7 +33,7 @@
         <!-- ================= 1. MAIN TAB CONTENT ================= -->
         <Grid Grid.Row="1">
 
-            <!-- UI 1: TỰ ĐỘNG HÓA (DẠNG KHỐI CHỮ NHẬT) -->
+            <!-- UI 1: TỰ ĐỘNG HÓA (DẠNG SPLIT CARD ĐỒNG BỘ) -->
             <ScrollViewer x:Name="PnlUtilAuto" VerticalScrollBarVisibility="Auto" Visibility="Visible">
                 <StackPanel Margin="0,0,6,6">
 
@@ -53,42 +42,40 @@
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" MinWidth="280"/>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="196"/>
                             </Grid.ColumnDefinitions>
 
                             <!-- Vùng thông tin & thông số bên trái -->
-                            <Border Grid.Column="0" Style="{StaticResource UtilInnerBlock}">
-                                <StackPanel>
-                                    <DockPanel Margin="0,0,0,8">
-                                        <StackPanel>
-                                            <TextBlock Text="🎯 Auto Clicker (Nhấp Chuột Theo Vị Trí)" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                            <TextBlock Text="Tự động click tại tọa độ X, Y cố định theo số lần và độ trễ" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0"/>
-                                        </StackPanel>
-                                    </DockPanel>
-
-                                    <WrapPanel VerticalAlignment="Center">
-                                        <TextBlock Text="X:" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,4,4"/>
-                                        <TextBox x:Name="TxtClickX" Text="500" Style="{StaticResource FlatTextBox}" Width="60" Height="28" Padding="6,2" FontSize="11" VerticalContentAlignment="Center" Margin="0,0,10,4"/>
-
-                                        <TextBlock Text="Y:" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,4,4"/>
-                                        <TextBox x:Name="TxtClickY" Text="500" Style="{StaticResource FlatTextBox}" Width="60" Height="28" Padding="6,2" FontSize="11" VerticalContentAlignment="Center" Margin="0,0,10,4"/>
-
-                                        <TextBlock Text="Số lần:" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,4,4"/>
-                                        <TextBox x:Name="TxtClickCount" Text="100" Style="{StaticResource FlatTextBox}" Width="62" Height="28" Padding="6,2" FontSize="11" VerticalContentAlignment="Center" Margin="0,0,10,4"/>
-
-                                        <TextBlock Text="Delay (ms):" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,4,4"/>
-                                        <TextBox x:Name="TxtClickDelay" Text="100" Style="{StaticResource FlatTextBox}" Width="62" Height="28" Padding="6,2" FontSize="11" VerticalContentAlignment="Center" Margin="0,0,10,4"/>
-
-                                        <Button x:Name="BtnGetCurrentMousePos" Content="📍 Lấy Tọa Độ (3s)" Style="{StaticResource SecondaryButton}" Height="28" Padding="10,2" FontSize="10.5" Margin="0,0,0,4" Click="BtnGetCurrentMousePos_Click" ToolTip="Bấm nút rồi rê chuột đến vị trí mong muốn trong 3 giây"/>
-                                    </WrapPanel>
+                            <StackPanel Grid.Column="0" Margin="14,12">
+                                <StackPanel Margin="0,0,0,10">
+                                    <TextBlock Text="🎯 Auto Clicker (Nhấp Chuột Theo Vị Trí)" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                    <TextBlock Text="Tự động click tại tọa độ X, Y cố định theo số lần và độ trễ" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
-                            </Border>
+
+                                <WrapPanel VerticalAlignment="Center">
+                                    <TextBlock Text="X:" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                                    <TextBox x:Name="TxtClickX" Text="500" Style="{StaticResource FlatTextBox}" Width="60" Height="28" Padding="6,2" FontSize="11" VerticalContentAlignment="Center" Margin="0,0,10,4"/>
+
+                                    <TextBlock Text="Y:" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                                    <TextBox x:Name="TxtClickY" Text="500" Style="{StaticResource FlatTextBox}" Width="60" Height="28" Padding="6,2" FontSize="11" VerticalContentAlignment="Center" Margin="0,0,10,4"/>
+
+                                    <TextBlock Text="Số lần:" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                                    <TextBox x:Name="TxtClickCount" Text="100" Style="{StaticResource FlatTextBox}" Width="62" Height="28" Padding="6,2" FontSize="11" VerticalContentAlignment="Center" Margin="0,0,10,4"/>
+
+                                    <TextBlock Text="Delay (ms):" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                                    <TextBox x:Name="TxtClickDelay" Text="100" Style="{StaticResource FlatTextBox}" Width="62" Height="28" Padding="6,2" FontSize="11" VerticalContentAlignment="Center" Margin="0,0,10,4"/>
+
+                                    <Button x:Name="BtnGetCurrentMousePos" Content="📍 Lấy Tọa Độ (3s)" Style="{StaticResource SecondaryButton}" Height="28" Padding="10,0" FontSize="10.5" Margin="0,0,0,4" Click="BtnGetCurrentMousePos_Click" ToolTip="Bấm nút rồi rê chuột đến vị trí mong muốn trong 3 giây"/>
+                                </WrapPanel>
+                            </StackPanel>
 
                             <!-- Vùng nút hành động bên phải -->
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,0,0" Width="155">
-                                <Button x:Name="BtnStartAutoClick" Content="▶ Bắt Đầu Click" Style="{StaticResource PrimaryButton}" Height="32" Padding="12,4" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6" Click="BtnStartAutoClick_Click"/>
-                                <Button x:Name="BtnStopAutoClick" Content="⏹ Dừng Lại" Style="{StaticResource DangerButton}" Height="30" Padding="12,4" FontSize="11" Click="BtnStopAutoClick_Click"/>
-                            </StackPanel>
+                            <Border Grid.Column="1" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1,0,0,0" Padding="12" VerticalAlignment="Stretch">
+                                <StackPanel VerticalAlignment="Center">
+                                    <Button x:Name="BtnStartAutoClick" Content="▶ Bắt Đầu Click" Style="{StaticResource PrimaryButton}" Height="30" Padding="12,0" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6" Click="BtnStartAutoClick_Click"/>
+                                    <Button x:Name="BtnStopAutoClick" Content="⏹ Dừng Lại" Style="{StaticResource DangerButton}" Height="30" Padding="12,0" FontSize="11" Click="BtnStopAutoClick_Click"/>
+                                </StackPanel>
+                            </Border>
                         </Grid>
                     </Border>
 
@@ -97,37 +84,35 @@
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" MinWidth="280"/>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="196"/>
                             </Grid.ColumnDefinitions>
 
                             <!-- Vùng thông tin & nhập văn bản bên trái -->
-                            <Border Grid.Column="0" Style="{StaticResource UtilInnerBlock}">
-                                <StackPanel>
-                                    <DockPanel Margin="0,0,0,8">
-                                        <StackPanel>
-                                            <TextBlock Text="💬 Spam Text &amp; Auto Paste Dòng" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                            <TextBlock Text="Gửi lặp lại nội dung văn bản hoặc tự động dán lần lượt từng dòng" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0"/>
-                                        </StackPanel>
-                                    </DockPanel>
-
-                                    <TextBox x:Name="TxtSpamContent" Text="Xin chào bạn!" Style="{StaticResource FlatTextBox}" Height="76" Padding="8,5" FontSize="11" VerticalContentAlignment="Top" Margin="0,0,0,8" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" ToolTip="Nhập văn bản cần gửi lặp lại hoặc dán nhiều dòng"/>
-
-                                    <WrapPanel VerticalAlignment="Center">
-                                        <TextBlock Text="Số lần:" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                        <TextBox x:Name="TxtSpamCount" Text="10" Style="{StaticResource FlatTextBox}" Width="62" Height="28" Padding="6,2" FontSize="11" VerticalContentAlignment="Center" Margin="0,0,12,0"/>
-
-                                        <TextBlock Text="Độ trễ (ms):" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                        <TextBox x:Name="TxtSpamDelay" Text="200" Style="{StaticResource FlatTextBox}" Width="62" Height="28" Padding="6,2" FontSize="11" VerticalContentAlignment="Center"/>
-                                    </WrapPanel>
+                            <StackPanel Grid.Column="0" Margin="14,12">
+                                <StackPanel Margin="0,0,0,8">
+                                    <TextBlock Text="💬 Spam Text &amp; Auto Paste Dòng" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                    <TextBlock Text="Gửi lặp lại nội dung văn bản hoặc tự động dán lần lượt từng dòng" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
-                            </Border>
+
+                                <TextBox x:Name="TxtSpamContent" Text="Xin chào bạn!" Style="{StaticResource FlatTextBox}" Height="76" Padding="8,5" FontSize="11" VerticalContentAlignment="Top" Margin="0,0,0,8" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" ToolTip="Nhập văn bản cần gửi lặp lại hoặc dán nhiều dòng"/>
+
+                                <WrapPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Số lần:" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <TextBox x:Name="TxtSpamCount" Text="10" Style="{StaticResource FlatTextBox}" Width="62" Height="28" Padding="6,2" FontSize="11" VerticalContentAlignment="Center" Margin="0,0,12,0"/>
+
+                                    <TextBlock Text="Độ trễ (ms):" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <TextBox x:Name="TxtSpamDelay" Text="200" Style="{StaticResource FlatTextBox}" Width="62" Height="28" Padding="6,2" FontSize="11" VerticalContentAlignment="Center"/>
+                                </WrapPanel>
+                            </StackPanel>
 
                             <!-- Vùng nút hành động bên phải -->
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,0,0" Width="155">
-                                <Button x:Name="BtnStartSpam" Content="🚀 Gửi Lặp Lại" Style="{StaticResource SecondaryButton}" Height="32" Padding="12,4" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6" Click="BtnStartSpam_Click" ToolTip="Tự động spam nội dung liên tục sau 2 giây trễ"/>
-                                <Button x:Name="BtnAutoPasteLines" Content="📋 Paste Từng Dòng" Style="{StaticResource SecondaryButton}" Height="30" Padding="10,4" FontSize="11" Click="BtnAutoPasteLines_Click" ToolTip="Tự động dán lần lượt từng dòng có độ trễ"/>
-                                <Button Content="⏹ Dừng Lại" Style="{StaticResource DangerButton}" Height="30" Margin="0,6,0,0" Padding="12,4" FontSize="11" Click="BtnStopSpam_Click"/>
-                            </StackPanel>
+                            <Border Grid.Column="1" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1,0,0,0" Padding="12" VerticalAlignment="Stretch">
+                                <StackPanel VerticalAlignment="Center">
+                                    <Button x:Name="BtnStartSpam" Content="🚀 Gửi Lặp Lại" Style="{StaticResource SecondaryButton}" Height="30" Padding="12,0" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6" Click="BtnStartSpam_Click" ToolTip="Tự động spam nội dung liên tục sau 2 giây trễ"/>
+                                    <Button x:Name="BtnAutoPasteLines" Content="📋 Paste Từng Dòng" Style="{StaticResource SecondaryButton}" Height="30" Padding="10,0" FontSize="11" Margin="0,0,0,6" Click="BtnAutoPasteLines_Click" ToolTip="Tự động dán lần lượt từng dòng có độ trễ"/>
+                                    <Button Content="⏹ Dừng Lại" Style="{StaticResource DangerButton}" Height="30" Padding="12,0" FontSize="11" Click="BtnStopSpam_Click"/>
+                                </StackPanel>
+                            </Border>
                         </Grid>
                     </Border>
 
@@ -141,27 +126,24 @@
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" MinWidth="280"/>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="196"/>
                             </Grid.ColumnDefinitions>
 
-                            <Border Grid.Column="0" Style="{StaticResource UtilInnerBlock}">
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="14,12">
+                                <TextBlock Text="🔋 Báo Cáo Pin Laptop (Battery Report)" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                <TextBlock Text="Đo dung lượng pin gốc xuất xưởng, dung lượng sạc đầy hiện tại, độ chai pin &amp; số chu kỳ sạc (Cycle Count) qua powercfg." FontSize="10.5" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            </StackPanel>
+
+                            <Border Grid.Column="1" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1,0,0,0" Padding="12" VerticalAlignment="Stretch">
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="🔋 Báo Cáo Pin Laptop (Battery Report)" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                    <TextBlock Text="Đo dung lượng pin gốc xuất xưởng, dung lượng sạc đầy hiện tại, độ chai pin &amp; số chu kỳ sạc (Cycle Count) qua powercfg." FontSize="10.5" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                    <Button x:Name="BtnExportBatteryHtml" Content="💾 Xuất File Báo Cáo" Style="{StaticResource PrimaryButton}" Height="30" Padding="12,0" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6" Click="BtnExportBatteryHtml_Click" ToolTip="Chọn thư mục để lưu file battery-report.html"/>
+                                    <Button x:Name="BtnOpenBatteryHtml" Content="🌐 Mở Báo Cáo Web" Style="{StaticResource SecondaryButton}" Height="30" Padding="12,0" FontSize="11" Click="BtnOpenBatteryHtml_Click" ToolTip="Tự động trích xuất và mở báo cáo pin trên trình duyệt"/>
                                 </StackPanel>
                             </Border>
-
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,0,0" Width="175">
-                                <Button x:Name="BtnExportBatteryHtml" Content="💾 Xuất File Báo Cáo" Style="{StaticResource PrimaryButton}" Height="32" Padding="12,4" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6" Click="BtnExportBatteryHtml_Click" ToolTip="Chọn thư mục để lưu file battery-report.html"/>
-                                <Button x:Name="BtnOpenBatteryHtml" Content="🌐 Mở Báo Cáo Trên Web" Style="{StaticResource SecondaryButton}" Height="30" Padding="10,4" FontSize="11" Click="BtnOpenBatteryHtml_Click" ToolTip="Tự động trích xuất và mở báo cáo pin trên trình duyệt"/>
-                            </StackPanel>
                         </Grid>
                     </Border>
                 </StackPanel>
             </ScrollViewer>
         </Grid>
-
-        <!-- ================= 2. PROGRESS & STATUS FEEDBACK (AUTO-HIDE WHEN IDLE) ================= -->
-        <controls:StatusBanner x:Name="StatusBanner" Grid.Row="2" Margin="0,10,0,0"/>
     </Grid>
 </UserControl>

@@ -1,4 +1,4 @@
-<Window x:Class="CMD_BOX_GUI.UI.Views.TrimVideoWindow"
+<Window x:Class="CMD_BOX_GUI.UI.Dialogs.TrimVideoWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Cắt Video Nhanh" Width="820" Height="630" MinWidth="710" MinHeight="565"

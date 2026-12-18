@@ -89,12 +89,26 @@ public partial class MainWindow
         {
             case "Media":
             case "Xử lý file":
+            case "Cấu hình":
                 SwitchToModule("FileProcessing");
-                bool media = feature.Section == "Media";
-                _fileProcessingView.ProcessingTabs.SelectedItem = media ? _fileProcessingView.MediaTab : _fileProcessingView.FileToolsTab;
-                view = media ? _fileProcessingView.MediaTools : _fileProcessingView.DocumentTools;
-                if (media && feature.Target.StartsWith("Card_"))
-                    _fileProcessingView.MediaTools.SetActiveCard(feature.Target[5..]);
+                if (feature.Section == "Cấu hình")
+                {
+                    _fileProcessingView.ProcessingTabs.SelectedItem = _fileProcessingView.SettingsTab;
+                    view = _fileProcessingView;
+                }
+                else
+                {
+                    bool media = feature.Section == "Media";
+                    _fileProcessingView.ProcessingTabs.SelectedItem = media ? _fileProcessingView.MediaTab : _fileProcessingView.FileToolsTab;
+                    view = media ? _fileProcessingView.MediaTools : _fileProcessingView.DocumentTools;
+                    if (feature.Target.StartsWith("Card_"))
+                    {
+                        if (media)
+                            _fileProcessingView.MediaTools.SetActiveCard(feature.Target[5..]);
+                        else
+                            _fileProcessingView.DocumentTools.SetActiveCard(feature.Target[5..]);
+                    }
+                }
                 break;
             case "Profile":
                 SwitchToModule("Review");

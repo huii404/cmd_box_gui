@@ -143,10 +143,8 @@ namespace CMD_BOX_GUI.UI.Views
 
             TxtTotalUses.Text = data.TotalUses.ToString("N0");
             TxtTotalFreed.Text = SystemCore.FormatBytes(data.TotalBytesFreed);
-            TxtLastActivity.Text = data.LastActivityTime;
 
             IcRecentLogs.ItemsSource = data.RecentLogs;
-            TxtLogCount.Text = $"{data.RecentLogs.Count} hoạt động";
             TxtEmptyLogs.Visibility = data.RecentLogs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 

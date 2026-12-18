@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using CMD_BOX_GUI.Core;
 using CMD_BOX_GUI.Models;
 using CMD_BOX_GUI.Services;
+using CMD_BOX_GUI.UI.Dialogs;
 
 namespace CMD_BOX_GUI.UI.Views
 {
@@ -199,8 +200,7 @@ namespace CMD_BOX_GUI.UI.Views
         {
             await RunOperationAsync("Đang chạy Quick Clean...", async () =>
             {
-                var progress = new Progress<int>(v => StatusBanner.UpdateProgress(v));
-                long freed = await _optimizer.CleanQuickAsync(progress);
+                long freed = await _optimizer.CleanQuickAsync();
                 TelemetryDbService.RecordUsage("opt_quick_clean", "Dọn Rác Nhanh", "Tối Ưu Hệ Thống", $"Giải phóng {SystemCore.FormatBytes(freed)}", freed);
                 await RefreshJunkSizesAsync();
                 return $"Quick Clean xong! Giải phóng: {SystemCore.FormatBytes(freed)}";
@@ -211,8 +211,7 @@ namespace CMD_BOX_GUI.UI.Views
         {
             await RunOperationAsync("Đang chạy Deep Clean PRO...", async () =>
             {
-                var progress = new Progress<int>(v => StatusBanner.UpdateProgress(v));
-                long freed = await _optimizer.CleanDiskProAsync(progress);
+                long freed = await _optimizer.CleanDiskProAsync();
                 TelemetryDbService.RecordUsage("opt_deep_clean", "Dọn Rác Sâu", "Tối Ưu Hệ Thống", $"Giải phóng {SystemCore.FormatBytes(freed)}", freed);
                 await RefreshJunkSizesAsync();
                 return $"Deep Clean PRO xong! Giải phóng: {SystemCore.FormatBytes(freed)}";
@@ -223,8 +222,7 @@ namespace CMD_BOX_GUI.UI.Views
         {
             await RunOperationAsync("Đang dọn cache Dev...", async () =>
             {
-                var progress = new Progress<int>(v => StatusBanner.UpdateProgress(v));
-                long freed = await _optimizer.CleanDevCachesAsync(progress);
+                long freed = await _optimizer.CleanDevCachesAsync();
                 TelemetryDbService.RecordUsage("opt_dev_cache", "Dọn Dev Cache", "Tối Ưu Hệ Thống", $"Giải phóng {SystemCore.FormatBytes(freed)}", freed);
                 await RefreshJunkSizesAsync();
                 return $"Dọn cache Dev xong! Giải phóng: {SystemCore.FormatBytes(freed)}";
@@ -254,10 +252,9 @@ namespace CMD_BOX_GUI.UI.Views
                 var result = await Task.Run(GhostCleanupService.ScanAsync);
                 if (!IsVisible) return "Đã dừng xem thư mục ma.";
                 if (result.Candidates.Count == 0) return "Không tìm thấy thư mục ma phù hợp.";
-                var dialog = new GhostFoldersWindow(result) { Owner = Window.GetWindow(this) };
-                if (dialog.ShowDialog() != true) return "Đã hủy, chưa dọn thư mục nào.";
+                var dialog = new GhostFoldersWindow(result);
+                if (!DialogService.Show(this, dialog)) return "Đã hủy, chưa dọn thư mục nào.";
 
-                StatusBanner.ShowRunning("Đang kiểm tra lại và dọn thư mục...", 0, 100);
                 var (moved, bytes) = await GhostCleanupService.RecycleAsync(dialog.Selected);
                 string status = $"Đã chuyển vào Thùng rác {moved}/{dialog.Selected.Count} thư mục · {SystemCore.FormatBytes(bytes)}.";
                 if (moved > 0)
@@ -280,8 +277,7 @@ namespace CMD_BOX_GUI.UI.Views
 
             await RunOperationAsync("Đang dọn Windows.old...", async () =>
             {
-                var progress = new Progress<int>(v => StatusBanner.UpdateProgress(v));
-                var (freed, succeeded) = await _optimizer.CleanWindowsOldAsync(progress);
+                var (freed, succeeded) = await _optimizer.CleanWindowsOldAsync();
                 string freedText = $"Giải phóng: {SystemCore.FormatBytes(freed)}";
                 string status = succeeded ? "Dọn Windows.old xong!" : "Không thể xóa hết các thư mục nâng cấp cũ.";
                 TelemetryDbService.RecordUsage("opt_win_old", "Xóa Windows.old", "Tối Ưu Hệ Thống", $"{status} {freedText}", freed);
@@ -313,10 +309,6 @@ namespace CMD_BOX_GUI.UI.Views
         private void SetRunning(bool running, string statusText)
         {
             _isRunning = running;
-            if (running)
-                StatusBanner.ShowRunning(statusText, 0, 100);
-            else
-                StatusBanner.ShowStatus(statusText);
 
             if (!running)
             {

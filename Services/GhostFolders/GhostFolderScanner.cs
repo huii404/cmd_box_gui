@@ -5,12 +5,17 @@ namespace CMD_BOX_GUI.Services.GhostFolders;
 
 /// <summary>
 /// Targeted, fast, dry-run scanner for empty folders and orphan/ghost app caches.
-/// Avoids blind C:\ recursion by scanning only well-known application data zones,
-/// skipping reparse points/system folders, and cross-referencing InstalledAppIndex.
+/// Drive roots are discovery-only. Cleanup is limited to known application zones.
 /// </summary>
 public sealed class GhostFolderScanner
 {
-    public sealed record ScanZone(string Name, string RootPath, int MaxOrphanDepth);
+    public sealed record ScanZone(string Name, string RootPath, int MaxOrphanDepth, bool ReviewOnly = false);
+
+    private static readonly HashSet<string> ProtectedRoots = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Users", "Program Files", "Program Files (x86)", "ProgramData", "Recovery", "PerfLogs",
+        "System Volume Information", "Boot", "EFI", "Documents and Settings", "Windows.old", "MSOCache"
+    };
 
     private static readonly EnumerationOptions SafeDirEnumOptions = new()
     {
@@ -60,6 +65,15 @@ public sealed class GhostFolderScanner
         AddIfExists("Program Files", progFiles, 1);
         AddIfExists("Program Files (x86)", progFilesX86, 1);
 
+        foreach (var drive in DriveInfo.GetDrives())
+        {
+            try
+            {
+                if (drive.DriveType == DriveType.Fixed && drive.IsReady)
+                    zones.Add(new ScanZone(drive.Name, drive.Name, 1, ReviewOnly: true));
+            }
+            catch (Exception ex) when (IsReadError(ex)) { /* Drive went offline. */ }
+        }
         return zones;
     }
 
@@ -105,7 +119,8 @@ public sealed class GhostFolderScanner
     internal bool StillMatches(GhostFolderCandidate selected, IReadOnlyList<ScanZone> zones)
     {
         var zone = zones.SingleOrDefault(z => z.Name == selected.ZoneName);
-        if (zone == null || zone.MaxOrphanDepth < 1) return false;
+        if (zone == null || zone.ReviewOnly || selected.Kind == GhostFolderKind.ReviewOnly ||
+            zone.MaxOrphanDepth < 1) return false;
         var matches = new ConcurrentBag<GhostFolderCandidate>();
         int scanned = 0, skipped = 0;
         // Enumerate from the trusted root, never open an arbitrary path from the UI.
@@ -132,7 +147,8 @@ public sealed class GhostFolderScanner
                     return;
                 }
             }
-            if (IsProtected(root))
+            // Windows marks drive roots Hidden | System. Never relax the reparse check above.
+            if ((root.Attributes & FileAttributes.System) != 0 && !(zone.ReviewOnly && root.Parent == null))
             {
                 Interlocked.Increment(ref skipped);
                 return;
@@ -167,14 +183,23 @@ public sealed class GhostFolderScanner
                         Interlocked.Increment(ref skipped);
                         continue;
                     }
-                    if (InstalledAppIndex.IsHardExcludedName(dir.Name)) continue;
+                    if (InstalledAppIndex.IsHardExcludedName(dir.Name) ||
+                        dir.Name.Equals("mount", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (zone.ReviewOnly)
+                    {
+                        if (!ProtectedRoots.Contains(dir.Name) && !dir.Name.StartsWith('$') &&
+                            !_index.IsWhitelistedPath(dir.FullName, dir.Name) &&
+                            InspectRootEntry(dir, zone.Name, cutoff, ct) is { } finding)
+                            candidates.Add(finding);
+                        continue;
+                    }
                     if (InstalledAppIndex.IsContainerFolder(dir.Name))
                     {
                         if (depth < zone.MaxOrphanDepth)
                             Visit(dir, depth + 1, zone, cutoff, candidates, ref scannedDirs, ref skipped, ct, target);
                         continue;
                     }
-                    if (dir.LastWriteTimeUtc > cutoff || _index.IsWhitelistedPath(dir.FullName, dir.Name))
+                    if (_index.IsWhitelistedPath(dir.FullName, dir.Name))
                         continue;
 
                     var candidate = Inspect(dir, zone.Name, cutoff, ref scannedDirs, ref skipped, ct);
@@ -196,7 +221,56 @@ public sealed class GhostFolderScanner
         ex is IOException or UnauthorizedAccessException or System.Security.SecurityException;
 
     private static bool IsProtected(FileSystemInfo entry) =>
-        (entry.Attributes & (FileAttributes.ReparsePoint | FileAttributes.System)) != 0;
+        (entry.Attributes & (FileAttributes.ReparsePoint | FileAttributes.System | FileAttributes.Hidden)) != 0;
+
+    private static GhostFolderCandidate? InspectRootEntry(DirectoryInfo dir, string zone, DateTime cutoff,
+        CancellationToken ct)
+    {
+        GhostFolderCandidate Report(string reason) => new(dir.FullName, zone, GhostFolderKind.ReviewOnly,
+            ScanConfidence.Low, 0, 0, dir.LastWriteTimeUtc, reason);
+
+        // Only probe a single matching build job. Never enumerate the mounted image.
+        var entries = dir.EnumerateFileSystemInfos("*", SafeDirEnumOptions).Take(2).ToArray();
+        if (entries.Length == 0) return Report("Thư mục rỗng ở gốc ổ đĩa, có thể do người dùng tạo.");
+        if (entries.Length != 1 || entries[0] is not DirectoryInfo job || IsProtected(job) ||
+            job.LastWriteTimeUtc > cutoff ||
+            !job.Name.StartsWith(dir.Name + "-", StringComparison.OrdinalIgnoreCase) ||
+            !Guid.TryParseExact(job.Name[(dir.Name.Length + 1)..], "N", out _)) return null;
+
+        bool mount = false, log = false, manifest = false;
+        foreach (var entry in job.EnumerateFileSystemInfos("*", SafeDirEnumOptions).Take(32))
+        {
+            ct.ThrowIfCancellationRequested();
+            mount |= entry is DirectoryInfo && entry.Name.Equals("mount", StringComparison.OrdinalIgnoreCase);
+            log |= entry is FileInfo && entry.Name.Equals("dism.log", StringComparison.OrdinalIgnoreCase);
+            manifest |= entry is FileInfo && entry.Name.Equals("job.json", StringComparison.OrdinalIgnoreCase);
+        }
+        if (!mount || !log || !manifest) return null;
+        return Report(HasRegisteredMount(Path.Combine(job.FullName, "mount"))
+            ? "Windows vẫn đăng ký điểm mount của ảnh này. Đã khóa xóa."
+            : "Có dấu vết tạo ảnh Windows. Chưa xác minh ảnh đã được tháo, đã khóa xóa.");
+    }
+
+    // Missing WIMMount metadata is never evidence that deletion is safe.
+    private static bool HasRegisteredMount(string path)
+    {
+        try
+        {
+            using var hive = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine,
+                Microsoft.Win32.RegistryView.Registry64);
+            using var images = hive.OpenSubKey(@"SOFTWARE\Microsoft\WIMMount\Mounted Images");
+            if (images == null) return false;
+            foreach (string id in images.GetSubKeyNames())
+            {
+                using var image = images.OpenSubKey(id);
+                if (image?.GetValue("Mount Path") is string registered &&
+                    Path.TrimEndingDirectorySeparator(registered).Equals(path, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+        }
+        catch (Exception ex) when (IsReadError(ex)) { return false; }
+        return false;
+    }
 
     // A single unknown branch invalidates the whole candidate. Never infer emptiness from partial results.
     private static GhostFolderCandidate? Inspect(DirectoryInfo root, string zone, DateTime cutoff,
@@ -204,6 +278,7 @@ public sealed class GhostFolderScanner
     {
         long bytes = 0;
         bool hasFiles = false;
+        bool reviewOnly = false;
         var latest = root.LastWriteTimeUtc;
         var stack = new Stack<(DirectoryInfo Dir, bool InCache)>();
         stack.Push((root, false));
@@ -218,10 +293,12 @@ public sealed class GhostFolderScanner
                     Interlocked.Increment(ref skipped);
                     return null;
                 }
-                if (entry.LastWriteTimeUtc > cutoff) return null;
+                // Only a truly empty leaf can bypass the age requirement.
+                if (root.LastWriteTimeUtc > cutoff || entry.LastWriteTimeUtc > cutoff) return null;
                 if (entry.LastWriteTimeUtc > latest) latest = entry.LastWriteTimeUtc;
                 if (entry is DirectoryInfo child)
                 {
+                    if (child.Name.Equals("mount", StringComparison.OrdinalIgnoreCase)) return null;
                     Interlocked.Increment(ref scannedDirs);
                     bool cache = current.InCache || (current.Dir == root && CacheSubfolderNames.Contains(child.Name));
                     if (!cache && InstalledAppIndex.IsHardExcludedName(child.Name)) return null;
@@ -229,9 +306,18 @@ public sealed class GhostFolderScanner
                 }
                 else if (entry is FileInfo file)
                 {
-                    if (!current.InCache || file.Extension.ToLowerInvariant() is
-                        ".exe" or ".msi" or ".dll" or ".cmd" or ".bat" or ".ps1" or ".com" or ".lnk")
-                        return null;
+                    string extension = file.Extension.ToLowerInvariant();
+                    if (!current.InCache)
+                    {
+                        // Loose logs may be leftovers, but may also belong to the user.
+                        if (current.Dir != root || extension != ".log") return null;
+                        reviewOnly = true;
+                    }
+                    else if (extension is not (".log" or ".tmp" or ".cache"))
+                    {
+                        // A folder called Cache can also contain documents or offline data.
+                        reviewOnly = true;
+                    }
                     hasFiles = true;
                     bytes += file.Length;
                 }
@@ -239,9 +325,13 @@ public sealed class GhostFolderScanner
             }
         }
 
+        if (reviewOnly)
+            return new GhostFolderCandidate(root.FullName, zone, GhostFolderKind.ReviewOnly,
+                ScanConfidence.Low, 0, bytes, latest, "Có log tồn dư hoặc tệp chưa xác định trong cache. Đã khóa xóa.");
+
         return new GhostFolderCandidate(root.FullName, zone,
             hasFiles ? GhostFolderKind.OrphanCache : GhostFolderKind.EmptyFolder,
             hasFiles ? ScanConfidence.Medium : ScanConfidence.High, hasFiles ? 60 : 95, bytes, latest,
-            hasFiles ? "Chỉ thấy tệp trong nhánh cache/log cũ, cần kiểm tra" : "Cây thư mục cũ không có tệp");
+            hasFiles ? "Chỉ thấy tệp trong nhánh cache/log cũ, cần kiểm tra" : "Không tìm thấy tệp trong thư mục");
     }
 }

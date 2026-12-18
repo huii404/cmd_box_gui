@@ -3,64 +3,46 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:controls="clr-namespace:CMD_BOX_GUI.UI.Controls"
              mc:Ignorable="d"
              d:DesignHeight="720" d:DesignWidth="960"
              Loaded="FileToolsView_Loaded">
 
     <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-
-        <!-- ================= 1. MAIN CARD WORKSPACE ================= -->
-        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+        <!-- ================= MAIN CARD WORKSPACE ================= -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel>
                 <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Margin="0,4,0,8" Padding="0,8,0,0">
-                    <TextBlock Text="Word sang PDF" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                    <TextBlock Text="Chuyển đổi tài liệu" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
                 </Border>
                 <!-- Card 1: Chuyển Word -> PDF (Tối giản 1 khối duy nhất vì không có setting phụ) -->
                 <Border x:Name="Card_word_to_pdf" Style="{StaticResource DropFeatureCard}" Padding="0" Tag="word_to_pdf" Drop="Card_Drop" MouseLeftButtonDown="Card_MouseLeftButtonDown">
                     <Button Style="{StaticResource SingleCardButton}" Tag="word_to_pdf" Click="CardPickFiles_Click" ToolTip="Nhấn để chọn nhiều tệp Word (.docx, .doc, .rtf, .odt) hoặc kéo thả vào Card">
                         <DockPanel>
-                            <Button Style="{StaticResource FileCountBadgeButton}" DockPanel.Dock="Right" Margin="12,0,0,0" Tag="word_to_pdf" Click="BadgeCount_Click" ToolTip="Bấm để xem hoặc xóa từng tệp đã nạp">
+                            <Border Style="{StaticResource FileCountBadge}" DockPanel.Dock="Right" Margin="12,0,0,0">
                                 <TextBlock x:Name="TxtCount_word_to_pdf" Text="0 tệp"/>
-                            </Button>
+                            </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="📄 Chuyển Word ➔ PDF" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                <TextBlock Text=".docx, .doc, .rtf, .odt ➔ .pdf • Lưu tại Downloads • Nhấn hoặc kéo thả" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0"/>
+                                <TextBlock Text=".docx, .doc, .rtf, .odt ➔ .pdf • Lưu tại Downloads • Nhấn hoặc kéo thả" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                         </DockPanel>
                     </Button>
                 </Border>
-
-
-                <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Margin="0,4,0,8" Padding="0,8,0,0">
-                    <TextBlock Text="Cấu hình tài liệu" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
-                </Border>
-                <Border Style="{StaticResource DropFeatureCard}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="⚙️ ENGINE CHUYỂN ĐỔI WORD ➔ PDF" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,6"/>
-                            <TextBlock x:Name="TxtWordEngineInfo" Text="Microsoft Word: Đang kiểm tra..." FontSize="11" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,3"/>
-                            <TextBlock x:Name="TxtLibreOfficePathInfo" Text="LibreOffice (soffice.exe): Đang kiểm tra..." FontSize="11" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="📂 Chọn soffice.exe..." Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="11" Margin="0,0,6,0" Click="BtnBrowseLibreOffice_Click"/>
-                            <Button Content="🔄 Kiểm Tra Lại" Style="{StaticResource SecondaryButton}" Padding="10,7" FontSize="11" Click="BtnRefreshEngine_Click"/>
-                        </StackPanel>
-                    </Grid>
+                <!-- Card 2: Chuyển PDF -> Word -->
+                <Border x:Name="Card_pdf_to_word" Style="{StaticResource DropFeatureCard}" Padding="0" Tag="pdf_to_word" Drop="Card_Drop" MouseLeftButtonDown="Card_MouseLeftButtonDown">
+                    <Button Style="{StaticResource SingleCardButton}" Tag="pdf_to_word" Click="CardPickFiles_Click" ToolTip="Nhấn để chọn nhiều tệp PDF (.pdf) hoặc kéo thả vào Card">
+                        <DockPanel>
+                            <Border Style="{StaticResource FileCountBadge}" DockPanel.Dock="Right" Margin="12,0,0,0">
+                                <TextBlock x:Name="TxtCount_pdf_to_word" Text="0 tệp"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="📝 Chuyển PDF ➔ Word" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                <TextBlock Text=".pdf ➔ .docx • Lưu tại Downloads • Nhấn hoặc kéo thả" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
                 </Border>
             </StackPanel>
         </ScrollViewer>
-
-        <!-- ================= 2. PROGRESS & STATUS FEEDBACK (AUTO-HIDE WHEN IDLE) ================= -->
-        <controls:StatusBanner x:Name="StatusBanner" Grid.Row="1" Margin="0,8,0,0"/>
-        <controls:FileQueuePopup x:Name="FileQueuePopup"/>
     </Grid>
 </UserControl>

@@ -3,7 +3,7 @@ using CMD_BOX_GUI.Services.GhostFolders;
 using System.Windows;
 using System.Windows.Controls;
 
-namespace CMD_BOX_GUI.UI.Views;
+namespace CMD_BOX_GUI.UI.Dialogs;
 
 public partial class GhostFoldersWindow : Window
 {
@@ -15,17 +15,28 @@ public partial class GhostFoldersWindow : Window
         Summary.Text = $"{result.Candidates.Count} thư mục cần xem lại · {SystemCore.FormatBytes(result.TotalReclaimableBytes)}";
         foreach (var item in result.Candidates)
         {
+            bool locked = item.Kind == GhostFolderKind.ReviewOnly;
             string kind = item.Kind == GhostFolderKind.EmptyFolder ? "Thư mục rỗng" : "Có thể là cache";
             var content = new StackPanel { Margin = new Thickness(6, 0, 0, 0) };
             content.Children.Add(new TextBlock { Text = item.Path, TextWrapping = TextWrapping.Wrap });
             var detail = new TextBlock
             {
-                Text = $"{kind}  ·  {SystemCore.FormatBytes(item.SizeBytes)}  ·  Sửa lần cuối {item.LastModifiedUtc.ToLocalTime():dd/MM/yyyy}",
+                Text = locked ? $"Chỉ xem · {item.Reason}" :
+                    $"{kind}  ·  {SystemCore.FormatBytes(item.SizeBytes)}  ·  Sửa lần cuối {item.LastModifiedUtc.ToLocalTime():dd/MM/yyyy}",
+                TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 4, 0, 0), FontSize = 11
             };
             detail.SetResourceReference(ForegroundProperty, "TextSecondary");
             content.Children.Add(detail);
+            var row = new Border { Style = (Style)FindResource("CardPanel"), Margin = new Thickness(0, 0, 6, 6), Padding = new Thickness(12) };
+            Rows.Children.Add(row);
+            if (locked)
+            {
+                row.Child = content;
+                continue;
+            }
             var check = new CheckBox { Content = content, ToolTip = item.Reason, VerticalContentAlignment = VerticalAlignment.Center };
+            row.Child = check;
             check.SetResourceReference(ForegroundProperty, "TextPrimary");
             check.Click += (_, _) =>
             {
@@ -34,7 +45,6 @@ public partial class GhostFoldersWindow : Window
                 RemoveButton.IsEnabled = Selected.Count > 0;
                 Selection.Text = $"Đã chọn {Selected.Count} · {SystemCore.FormatBytes(Selected.Sum(x => x.SizeBytes))}";
             };
-            Rows.Children.Add(new Border { Style = (Style)FindResource("CardPanel"), Child = check, Margin = new Thickness(0, 0, 6, 6), Padding = new Thickness(12) });
         }
     }
 

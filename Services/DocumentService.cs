@@ -34,6 +34,14 @@ namespace CMD_BOX_GUI.Services
             return WordExtensions.Contains(Path.GetExtension(path));
         }
 
+        public static bool IsPdfDocument(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return false;
+            return Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsSupportedDocument(string path) => IsWordDocument(path) || IsPdfDocument(path);
+
         public void SetManualLibreOfficePath(string path)
         {
             if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
@@ -102,10 +110,86 @@ namespace CMD_BOX_GUI.Services
             });
         }
 
-        public async Task<bool> ConvertWordToPdfAsync(
+        public Task<bool> ConvertWordToPdfAsync(
             string inputPath,
             string outputPdfPath,
             CancellationToken cancellationToken = default)
+        {
+            return ConvertDocumentAsync(
+                inputPath,
+                outputPdfPath,
+                targetFormat: "pdf",
+                libreOfficeInFilter: null,
+                targetLabel: "PDF",
+                wordExportAction: (doc, fullOutPath) =>
+                {
+                    // wdExportFormatPDF = 17
+                    doc.GetType().InvokeMember(
+                        "ExportAsFixedFormat",
+                        BindingFlags.InvokeMethod,
+                        null,
+                        doc,
+                        new object[]
+                        {
+                            fullOutPath,
+                            17
+                        });
+                },
+                cancellationToken);
+        }
+
+        public Task<bool> ConvertPdfToWordAsync(
+            string inputPath,
+            string outputDocxPath,
+            CancellationToken cancellationToken = default)
+        {
+            return ConvertDocumentAsync(
+                inputPath,
+                outputDocxPath,
+                targetFormat: "docx",
+                libreOfficeInFilter: "writer_pdf_import",
+                targetLabel: "Word",
+                wordExportAction: (doc, fullOutPath) =>
+                {
+                    // wdFormatXMLDocument = 16 (.docx)
+                    try
+                    {
+                        doc.GetType().InvokeMember(
+                            "SaveAs2",
+                            BindingFlags.InvokeMethod,
+                            null,
+                            doc,
+                            new object[]
+                            {
+                                fullOutPath,
+                                16
+                            });
+                    }
+                    catch (MissingMethodException)
+                    {
+                        doc.GetType().InvokeMember(
+                            "SaveAs",
+                            BindingFlags.InvokeMethod,
+                            null,
+                            doc,
+                            new object[]
+                            {
+                                fullOutPath,
+                                16
+                            });
+                    }
+                },
+                cancellationToken);
+        }
+
+        private async Task<bool> ConvertDocumentAsync(
+            string inputPath,
+            string outputPath,
+            string targetFormat,
+            string? libreOfficeInFilter,
+            string targetLabel,
+            Action<object, string> wordExportAction,
+            CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!File.Exists(inputPath))
@@ -114,7 +198,7 @@ namespace CMD_BOX_GUI.Services
                 return false;
             }
 
-            string? outDir = Path.GetDirectoryName(outputPdfPath);
+            string? outDir = Path.GetDirectoryName(outputPath);
             if (!string.IsNullOrWhiteSpace(outDir))
             {
                 Directory.CreateDirectory(outDir);
@@ -124,24 +208,24 @@ namespace CMD_BOX_GUI.Services
 
             if (status.IsWordAvailable)
             {
-                string tempPdf = Path.Combine(outDir ?? string.Empty, $".{Guid.NewGuid():N}.pdf");
+                string tempOut = Path.Combine(outDir ?? string.Empty, $".{Guid.NewGuid():N}.{targetFormat}");
                 try
                 {
-                    bool converted = await ConvertWithWordComAsync(inputPath, tempPdf, cancellationToken);
+                    bool converted = await ConvertWithWordComAsync(inputPath, tempOut, targetLabel, wordExportAction, cancellationToken);
                     cancellationToken.ThrowIfCancellationRequested();
                     if (converted)
                     {
-                        File.Move(tempPdf, outputPdfPath, overwrite: true);
-                        Logger.Success($"[File] [Word] Đã xuất PDF: {Path.GetFileName(outputPdfPath)}");
+                        File.Move(tempOut, outputPath, overwrite: true);
+                        Logger.Success($"[File] [Word] Đã xuất {targetLabel}: {Path.GetFileName(outputPath)}");
                         return true;
                     }
                 }
                 finally
                 {
-                    try { File.Delete(tempPdf); }
+                    try { File.Delete(tempOut); }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
-                        Logger.Warning($"[File] Không thể xóa PDF tạm: {ex.Message}");
+                        Logger.Warning($"[File] Không thể xóa tệp {targetLabel} tạm: {ex.Message}");
                     }
                 }
 
@@ -152,7 +236,7 @@ namespace CMD_BOX_GUI.Services
             cancellationToken.ThrowIfCancellationRequested();
 
             if (status.IsLibreOfficeAvailable)
-                return await ConvertWithLibreOfficeAsync(status.LibreOfficePath, inputPath, outputPdfPath, cancellationToken);
+                return await ConvertWithLibreOfficeAsync(status.LibreOfficePath, inputPath, outputPath, targetFormat, libreOfficeInFilter, targetLabel, cancellationToken);
 
             if (!status.HasAnyEngine)
                 Logger.Error("[File] Không tìm thấy Microsoft Word hoặc LibreOffice (soffice.exe) trên máy.");
@@ -161,7 +245,9 @@ namespace CMD_BOX_GUI.Services
 
         private static Task<bool> ConvertWithWordComAsync(
             string inputPath,
-            string outputPdfPath,
+            string outputPath,
+            string targetLabel,
+            Action<object, string> wordExportAction,
             CancellationToken cancellationToken)
         {
             var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -223,22 +309,12 @@ namespace CMD_BOX_GUI.Services
 
                     cancellationToken.ThrowIfCancellationRequested();
 
-                    // wdExportFormatPDF = 17
-                    doc.GetType().InvokeMember(
-                        "ExportAsFixedFormat",
-                        BindingFlags.InvokeMethod,
-                        null,
-                        doc,
-                        new object[]
-                        {
-                            Path.GetFullPath(outputPdfPath),
-                            17
-                        });
+                    wordExportAction(doc, Path.GetFullPath(outputPath));
 
                     cancellationToken.ThrowIfCancellationRequested();
-                    converted = File.Exists(outputPdfPath) && new FileInfo(outputPdfPath).Length > 0;
+                    converted = File.Exists(outputPath) && new FileInfo(outputPath).Length > 0;
                     if (!converted)
-                        Logger.Error($"[File] [Word] Xuất PDF thất bại: {Path.GetFileName(inputPath)}");
+                        Logger.Error($"[File] [Word] Xuất {targetLabel} thất bại: {Path.GetFileName(inputPath)}");
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -300,7 +376,10 @@ namespace CMD_BOX_GUI.Services
         private static async Task<bool> ConvertWithLibreOfficeAsync(
             string sofficePath,
             string inputPath,
-            string outputPdfPath,
+            string outputPath,
+            string targetFormat,
+            string? inFilter,
+            string targetLabel,
             CancellationToken cancellationToken)
         {
             string tempRoot = Path.Combine(Path.GetTempPath(), "CMD_BOX_GUI_Doc_" + Guid.NewGuid().ToString("N"));
@@ -313,7 +392,8 @@ namespace CMD_BOX_GUI.Services
                 Directory.CreateDirectory(tempProfileDir);
 
                 string profileUri = new Uri(tempProfileDir + Path.DirectorySeparatorChar).AbsoluteUri;
-                string args = $"\"-env:UserInstallation={profileUri}\" --headless --norestore --convert-to pdf --outdir \"{tempOutDir}\" \"{Path.GetFullPath(inputPath)}\"";
+                string filterArg = string.IsNullOrWhiteSpace(inFilter) ? string.Empty : $"--infilter=\"{inFilter}\" ";
+                string args = $"\"-env:UserInstallation={profileUri}\" --headless --norestore {filterArg}--convert-to {targetFormat} --outdir \"{tempOutDir}\" \"{Path.GetFullPath(inputPath)}\"";
 
                 int exitCode = await ProcessRunner.RunProcessAsync(
                     sofficePath,
@@ -336,21 +416,21 @@ namespace CMD_BOX_GUI.Services
                     return false;
                 }
 
-                string expectedTempPdf = Path.Combine(tempOutDir, Path.GetFileNameWithoutExtension(inputPath) + ".pdf");
-                if (!File.Exists(expectedTempPdf))
+                string expectedTempOut = Path.Combine(tempOutDir, Path.GetFileNameWithoutExtension(inputPath) + "." + targetFormat);
+                if (!File.Exists(expectedTempOut))
                 {
-                    expectedTempPdf = Directory.GetFiles(tempOutDir, "*.pdf").FirstOrDefault() ?? string.Empty;
+                    expectedTempOut = Directory.GetFiles(tempOutDir, "*." + targetFormat).FirstOrDefault() ?? string.Empty;
                 }
 
-                if (string.IsNullOrEmpty(expectedTempPdf) || !File.Exists(expectedTempPdf))
+                if (string.IsNullOrEmpty(expectedTempOut) || !File.Exists(expectedTempOut))
                 {
-                    Logger.Error($"[File] [LibreOffice] Không tìm thấy tệp PDF đầu ra cho {Path.GetFileName(inputPath)}.");
+                    Logger.Error($"[File] [LibreOffice] Không tìm thấy tệp {targetLabel} đầu ra cho {Path.GetFileName(inputPath)}.");
                     return false;
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
-                File.Move(expectedTempPdf, outputPdfPath, overwrite: true);
-                Logger.Success($"[File] [LibreOffice] Đã xuất PDF: {Path.GetFileName(outputPdfPath)}");
+                File.Move(expectedTempOut, outputPath, overwrite: true);
+                Logger.Success($"[File] [LibreOffice] Đã xuất {targetLabel}: {Path.GetFileName(outputPath)}");
                 return true;
             }
             finally

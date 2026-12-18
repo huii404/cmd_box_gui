@@ -1,4 +1,4 @@
-<Window x:Class="CMD_BOX_GUI.UI.Views.GhostFoldersWindow"
+<Window x:Class="CMD_BOX_GUI.UI.Dialogs.GhostFoldersWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Thư mục ma" Width="740" Height="500" MinWidth="540" MinHeight="340"
@@ -8,7 +8,7 @@
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
             <TextBlock x:Name="Summary" FontWeight="SemiBold" FontSize="16"/>
             <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}"
-                       Text="Các mục này đã ít nhất 30 ngày chưa sửa. Ứng dụng còn dùng có thể vẫn cần chúng. Chỉ chọn thư mục bạn nhận ra và chắc chắn không cần."/>
+                       Text="Thư mục rỗng có thể vừa được tạo. Cache phải cũ ít nhất 30 ngày. Chỉ chọn mục bạn chắc chắn không cần."/>
         </StackPanel>
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <Button x:Name="RemoveButton" DockPanel.Dock="Right" Content="Đưa vào Thùng rác" Style="{StaticResource DangerButton}"
