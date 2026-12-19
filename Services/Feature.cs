@@ -8,7 +8,7 @@ internal sealed record Feature(string Title, string Section, string Target, stri
     private readonly string _title = Normalize(Title);
     private readonly string _terms = Normalize($"{Title} {Section} {Aliases}");
 
-    internal static readonly Feature[] All =
+    private static readonly Feature[] All =
     [
         new("Cắt video nhanh", "Media", "Card_trim_video", "trim clip chia doan"),
         new("Nối video", "Media", "Card_join_video", "ghep video merge mp4"),
@@ -43,7 +43,7 @@ internal sealed record Feature(string Title, string Section, string Target, stri
     internal static Feature[] Find(string query)
     {
         string text = Normalize(query).Trim();
-        if (text.Length == 0) return All;
+        if (text.Length == 0) return [.. All];
         var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         return All.Where(f => words.All(w => f._terms.Contains(w, StringComparison.Ordinal)))
             .OrderByDescending(f => f._title.StartsWith(text, StringComparison.Ordinal))

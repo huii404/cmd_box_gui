@@ -10,11 +10,11 @@ namespace CMD_BOX_GUI.Services
 {
     public class OptimizerService
     {
-        public static long GetDriveFreeSpace(string driveLetter = "C:\\")
+        public static long GetDriveFreeSpace(string? driveLetter = null)
         {
             try
             {
-                return new DriveInfo(driveLetter).AvailableFreeSpace;
+                return new DriveInfo(driveLetter ?? SystemRoot).AvailableFreeSpace;
             }
             catch
             {
@@ -22,20 +22,72 @@ namespace CMD_BOX_GUI.Services
             }
         }
 
+        internal static string SystemRoot => Path.GetPathRoot(Environment.SystemDirectory)!;
+
+        private static string[] WindowsOldPaths() =>
+            new[] { "Windows.old", "$Windows.~BT", "$Windows.~WS" }.Select(name => Path.Combine(SystemRoot, name)).ToArray();
+
+        private static string[] QuickPaths() =>
+            [
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Temp"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp"),
+                Environment.GetFolderPath(Environment.SpecialFolder.Recent),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "D3DSCache"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "WER", "Temp"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CrashDumps")
+            ];
+
+        private static string[] DeepPaths()
+        {
+            string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+
+            return new string[] {
+                Path.Combine(winDir, "Prefetch"),
+                Path.Combine(winDir, "SystemTemp"),
+                Path.Combine(winDir, "ServiceProfiles", "LocalService", "AppData", "Local", "Temp"),
+                Path.Combine(winDir, "ServiceProfiles", "NetworkService", "AppData", "Local", "Temp"),
+                Path.Combine(winDir, "SoftwareDistribution", "Download"),
+                Path.Combine(winDir, "SoftwareDistribution", "DataStore", "Logs"),
+                Path.Combine(winDir, "ServiceProfiles", "NetworkService", "AppData", "Local", "Microsoft", "Windows", "DeliveryOptimization", "cache"),
+                Path.Combine(winDir, "Logs", "CBS"),
+                Path.Combine(winDir, "Logs", "DISM"),
+                Path.Combine(winDir, "Logs", "DPX"),
+                Path.Combine(winDir, "Logs", "WindowsUpdate"),
+                Path.Combine(winDir, "Panther"),
+                Path.Combine(winDir, "Minidump"),
+                Path.Combine(localApp, "Microsoft", "Windows", "WER", "ReportArchive"),
+                Path.Combine(localApp, "Microsoft", "Windows", "WER", "ReportQueue"),
+                Path.Combine(localApp, "Microsoft", "Windows", "WER", "ERC"),
+                Path.Combine(programData, "Microsoft", "Windows", "WER", "ReportArchive"),
+                Path.Combine(programData, "Microsoft", "Windows", "WER", "ReportQueue"),
+                Path.Combine(programData, "Microsoft", "Windows", "WER", "Temp"),
+                Path.Combine(localApp, "NVIDIA", "DXCache"),
+                Path.Combine(localApp, "NVIDIA", "GLCache"),
+                Path.Combine(localApp, "NVIDIA Corporation", "NV_Cache"),
+                Path.Combine(localApp, "AMD", "DxCache"),
+                Path.Combine(localApp, "AMD", "GLCache"),
+                Path.Combine(localApp, "Intel", "ShaderCache"),
+                Path.Combine(localApp, "Microsoft", "Windows", "INetCache"),
+                Path.Combine(appData, "Microsoft", "CryptnetUrlCache", "Content"),
+                Path.Combine(appData, "Microsoft", "CryptnetUrlCache", "MetaData"),
+                Path.Combine(programData, "Microsoft", "Windows Defender", "Scans", "History", "Results", "Quick"),
+                Path.Combine(programData, "Microsoft", "Windows Defender", "Support"),
+                Path.Combine(winDir, "Installer", "$PatchCache$"),
+                Path.Combine(winDir, "Downloaded Program Files")
+            };
+        }
+
         // ================= 1. QUICK CLEAN =================
-        public async Task<long> CleanQuickAsync(IProgress<int>? progress = null)
+        public async Task<long> CleanQuickAsync(IProgress<int>? progress = null, CancellationToken ct = default)
         {
             Logger.Info("[Optimizer] Quick Clean bắt đầu...");
             long initialFree = GetDriveFreeSpace();
 
-            var tasks = new Action[]
+            var tasks = QuickPaths().Select<string, Action>(path => () => WipeDirectory(path, ct)).Concat(new Action[]
             {
-                () => WipeDirectory(Path.GetTempPath()),
-                () => WipeDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp")),
-                () => WipeDirectory(Environment.GetFolderPath(Environment.SpecialFolder.Recent)),
-                () => WipeDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "D3DSCache")),
-                () => WipeDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "WER", "Temp")),
-                () => WipeDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CrashDumps")),
                 () =>
                 {
                     try { NativeMethods.SHEmptyRecycleBin(IntPtr.Zero, null, NativeMethods.SHERB_NOCONFIRMATION | NativeMethods.SHERB_NOPROGRESSUI | NativeMethods.SHERB_NOSOUND); } catch { }
@@ -44,12 +96,13 @@ namespace CMD_BOX_GUI.Services
                 {
                     try { NativeMethods.DnsFlushResolverCache(); } catch { }
                 }
-            };
+            }).ToArray();
 
             await Task.Run(() =>
             {
                 for (int i = 0; i < tasks.Length; i++)
                 {
+                    ct.ThrowIfCancellationRequested();
                     tasks[i]();
                     progress?.Report((int)((i + 1) * 100.0 / tasks.Length));
                 }
@@ -61,56 +114,18 @@ namespace CMD_BOX_GUI.Services
         }
 
         // ================= 2. DEEP CLEAN PRO =================
-        public async Task<long> CleanDiskProAsync(IProgress<int>? progress = null)
+        public async Task<long> CleanDiskProAsync(IProgress<int>? progress = null, CancellationToken ct = default)
         {
             Logger.Info("[Optimizer] Running Deep Clean PRO (chỉ dọn các mục chuyên sâu, không trùng Quick Clean)...");
             long initialFree = GetDriveFreeSpace();
 
             await Task.Run(async () =>
             {
+                string[] deepPaths = DeepPaths();
                 string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-                string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-                string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-
-                string[] deepPaths = {
-                    Path.Combine(winDir, "Prefetch"),
-                    Path.Combine(winDir, "SystemTemp"),
-                    Path.Combine(winDir, "ServiceProfiles", "LocalService", "AppData", "Local", "Temp"),
-                    Path.Combine(winDir, "ServiceProfiles", "NetworkService", "AppData", "Local", "Temp"),
-                    Path.Combine(winDir, "SoftwareDistribution", "Download"),
-                    Path.Combine(winDir, "SoftwareDistribution", "DataStore", "Logs"),
-                    Path.Combine(winDir, "ServiceProfiles", "NetworkService", "AppData", "Local", "Microsoft", "Windows", "DeliveryOptimization", "cache"),
-                    Path.Combine(winDir, "Logs", "CBS"),
-                    Path.Combine(winDir, "Logs", "DISM"),
-                    Path.Combine(winDir, "Logs", "DPX"),
-                    Path.Combine(winDir, "Logs", "WindowsUpdate"),
-                    Path.Combine(winDir, "Panther"),
-                    Path.Combine(winDir, "Minidump"),
-                    Path.Combine(localApp, "Microsoft", "Windows", "WER", "ReportArchive"),
-                    Path.Combine(localApp, "Microsoft", "Windows", "WER", "ReportQueue"),
-                    Path.Combine(localApp, "Microsoft", "Windows", "WER", "ERC"),
-                    Path.Combine(programData, "Microsoft", "Windows", "WER", "ReportArchive"),
-                    Path.Combine(programData, "Microsoft", "Windows", "WER", "ReportQueue"),
-                    Path.Combine(programData, "Microsoft", "Windows", "WER", "Temp"),
-                    Path.Combine(localApp, "NVIDIA", "DXCache"),
-                    Path.Combine(localApp, "NVIDIA", "GLCache"),
-                    Path.Combine(localApp, "NVIDIA Corporation", "NV_Cache"),
-                    Path.Combine(localApp, "AMD", "DxCache"),
-                    Path.Combine(localApp, "AMD", "GLCache"),
-                    Path.Combine(localApp, "Intel", "ShaderCache"),
-                    Path.Combine(localApp, "Microsoft", "Windows", "INetCache"),
-                    Path.Combine(appData, "Microsoft", "CryptnetUrlCache", "Content"),
-                    Path.Combine(appData, "Microsoft", "CryptnetUrlCache", "MetaData"),
-                    Path.Combine(programData, "Microsoft", "Windows Defender", "Scans", "History", "Results", "Quick"),
-                    Path.Combine(programData, "Microsoft", "Windows Defender", "Support"),
-                    Path.Combine(winDir, "Installer", "$PatchCache$"),
-                    Path.Combine(winDir, "Downloaded Program Files")
-                };
-
                 for (int i = 0; i < deepPaths.Length; i++)
                 {
-                    WipeDirectory(deepPaths[i]);
+                    WipeDirectory(deepPaths[i], ct);
                     progress?.Report(10 + (int)((i + 1) * 55.0 / deepPaths.Length));
                 }
 
@@ -120,19 +135,11 @@ namespace CMD_BOX_GUI.Services
                     try { File.Delete(memoryDmp); } catch { }
                 }
 
-                try
-                {
-                    await ProcessRunner.RunProcessAsync("powershell", "-NoProfile -Command \"Get-WinEvent -ListLog * -EA SilentlyContinue | ForEach-Object { Clear-WinEvent -LogName $_.LogName -EA SilentlyContinue }\"", runAsAdmin: true);
-                }
-                catch { }
-
+                // Never clear Windows Event Logs during routine cache cleanup.
                 progress?.Report(80);
-
-                try
-                {
-                    await ProcessRunner.RunProcessAsync("dism.exe", "/online /cleanup-image /startcomponentcleanup", runAsAdmin: true);
-                }
-                catch { }
+                int dismCode = await ProcessRunner.RunProcessAsync(Path.Combine(Environment.SystemDirectory, "dism.exe"),
+                    "/online /cleanup-image /startcomponentcleanup", cancellationToken: ct, runAsAdmin: true);
+                if (dismCode != 0) throw new IOException($"DISM không hoàn tất (mã {dismCode}).");
 
                 progress?.Report(100);
             });
@@ -208,7 +215,7 @@ namespace CMD_BOX_GUI.Services
         }
 
         // ================= 3. BROWSER CACHE =================
-        public async Task<int> ClearBrowserCacheAsync()
+        public async Task<int> ClearBrowserCacheAsync(CancellationToken ct = default)
         {
             Logger.Info("[Optimizer] Purging Browser Caches...");
             int cleanedBrowsers = await Task.Run(() =>
@@ -225,7 +232,7 @@ namespace CMD_BOX_GUI.Services
                         if (Directory.Exists(path))
                         {
                             anyFound = true;
-                            WipeDirectory(path);
+                            WipeDirectory(path, ct);
                         }
                     }
                     if (anyFound) count++;
@@ -238,7 +245,7 @@ namespace CMD_BOX_GUI.Services
         }
 
         // ================= 4. DEV CACHES =================
-        public async Task<long> CleanDevCachesAsync(IProgress<int>? progress = null)
+        public async Task<long> CleanDevCachesAsync(IProgress<int>? progress = null, CancellationToken ct = default)
         {
             Logger.Info("[Optimizer] Purging Developer Caches...");
             long initialFree = GetDriveFreeSpace();
@@ -252,16 +259,16 @@ namespace CMD_BOX_GUI.Services
 
             for (int i = 0; i < devCommands.Length; i++)
             {
-                try { await ProcessRunner.RunProcessAsync(devCommands[i].Cmd, devCommands[i].Args); } catch { }
+                int code = await ProcessRunner.RunProcessAsync(devCommands[i].Cmd, devCommands[i].Args, cancellationToken: ct);
+                if (code != 0) Logger.Warning($"[Optimizer] {devCommands[i].Cmd} trả mã {code}.");
                 progress?.Report((int)((i + 1) * 80.0 / devCommands.Length));
             }
 
             string user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            WipeDirectory(Path.Combine(user, ".gradle", "caches"));
-            WipeDirectory(Path.Combine(user, ".cargo", ".package-cache"));
-            WipeDirectory(Path.Combine(user, ".cargo", "registry", "cache"));
-            WipeDirectory(Path.Combine(user, ".nuget", "packages"));
-            WipeDirectory(Path.Combine(user, ".composer", "cache"));
+            WipeDirectory(Path.Combine(user, ".gradle", "caches"), ct);
+            WipeDirectory(Path.Combine(user, ".cargo", ".package-cache"), ct);
+            WipeDirectory(Path.Combine(user, ".cargo", "registry", "cache"), ct);
+            WipeDirectory(Path.Combine(user, ".composer", "cache"), ct);
 
             progress?.Report(100);
             long freed = Math.Max(0, GetDriveFreeSpace() - initialFree);
@@ -270,7 +277,7 @@ namespace CMD_BOX_GUI.Services
         }
 
         // ================= 16. EXTENDED DISK CLEANING: WINDOWS.OLD =================
-        public async Task<(long Freed, bool Succeeded)> CleanWindowsOldAsync(IProgress<int>? progress = null)
+        public async Task<(long Freed, bool Succeeded)> CleanWindowsOldAsync(IProgress<int>? progress = null, CancellationToken ct = default)
         {
             Logger.Info("[Optimizer] Đang quét và dọn sạch các thư mục nâng cấp Windows cũ (Windows.old)...");
             long initialFree = GetDriveFreeSpace();
@@ -278,20 +285,20 @@ namespace CMD_BOX_GUI.Services
             bool succeeded = await Task.Run(async () =>
             {
                 progress?.Report(20);
-                string[] oldPaths = {
-                    @"C:\Windows.old",
-                    @"C:\$Windows.~BT",
-                    @"C:\$Windows.~WS"
-                };
+                string[] oldPaths = WindowsOldPaths();
 
                 bool removedAll = true;
                 for (int i = 0; i < oldPaths.Length; i++)
                 {
+                    ct.ThrowIfCancellationRequested();
                     string path = oldPaths[i];
                     if (Directory.Exists(path))
                     {
                         Logger.Info($"[Optimizer] Đang xóa thư mục: {path}...");
-                        int exitCode = await ProcessRunner.RunProcessAsync("cmd.exe", $"/c takeown /F \"{path}\" /A /R /D Y >nul 2>&1 & icacls \"{path}\" /grant *S-1-5-32-544:F /T /C /Q >nul 2>&1 & rd /s /q \"{path}\" >nul 2>&1", runAsAdmin: true);
+                        ValidateCleanupDirectory(path);
+                        int exitCode = await ProcessRunner.RunProcessAsync(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+                            $"/d /c takeown /F \"{path}\" /A /R /D Y /SKIPSL && icacls \"{path}\" /grant *S-1-5-32-544:F /T /L /Q && rd /s /q \"{path}\"",
+                            onErrorLine: line => Logger.Warning(line), cancellationToken: ct, runAsAdmin: true);
                         if (exitCode != 0 || Directory.Exists(path))
                         {
                             removedAll = false;
@@ -301,11 +308,13 @@ namespace CMD_BOX_GUI.Services
                     progress?.Report(20 + (int)((i + 1) * 60.0 / oldPaths.Length));
                 }
 
-                try
+                int code = await ProcessRunner.RunProcessAsync(Path.Combine(Environment.SystemDirectory, "dism.exe"),
+                    "/online /cleanup-image /spsuperseded", cancellationToken: ct, runAsAdmin: true);
+                if (code != 0)
                 {
-                    await ProcessRunner.RunProcessAsync("dism.exe", "/online /cleanup-image /spsuperseded", runAsAdmin: true);
+                    removedAll = false;
+                    Logger.Warning($"[Optimizer] DISM trả mã {code}.");
                 }
-                catch { }
 
                 progress?.Report(100);
                 return removedAll;
@@ -317,22 +326,82 @@ namespace CMD_BOX_GUI.Services
             return (freed, succeeded);
         }
 
-        private static void WipeDirectory(string path)
+        private static void WipeDirectory(string path, CancellationToken ct)
         {
-            if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return;
+            ct.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(path)) return;
             try
             {
-                var dir = new DirectoryInfo(path);
-                foreach (var file in dir.GetFiles())
+                var root = ValidateCleanupDirectory(path);
+                ClearContents(root, ct);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                // Optional caches may not exist.
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                Logger.Warning($"[Optimizer] Bỏ qua {path}: {ex.Message}");
+            }
+        }
+
+        internal static DirectoryInfo ValidateCleanupDirectory(string path)
+        {
+            if (!Path.IsPathFullyQualified(path) || Path.GetPathRoot(path)?.Length != 3)
+                throw new IOException("Đường dẫn không phải đường dẫn ổ đĩa cục bộ.");
+
+            var root = new DirectoryInfo(path);
+            if (root.Parent == null || new DriveInfo(root.Root.FullName).DriveType != DriveType.Fixed)
+                throw new IOException("Không dọn gốc ổ đĩa hoặc ổ không cố định.");
+
+            // Check from the volume down, before enumerating even the first entry.
+            var ancestors = new Stack<DirectoryInfo>();
+            for (DirectoryInfo? current = root; current != null; current = current.Parent)
+                ancestors.Push(current);
+            foreach (var directory in ancestors)
+            {
+                if (File.GetAttributes(directory.FullName).HasFlag(FileAttributes.ReparsePoint))
+                    throw new IOException($"Đường dẫn chuyển hướng tại {directory.FullName}");
+            }
+
+            return root;
+        }
+
+        private static bool ClearContents(DirectoryInfo directory, CancellationToken ct, int depth = 0)
+        {
+            if (depth >= 128)
+            {
+                Logger.Warning($"[Optimizer] Bỏ qua cây quá sâu tại {directory.FullName}");
+                return false;
+            }
+            bool empty = true;
+            foreach (var entry in directory.EnumerateFileSystemInfos())
+            {
+                ct.ThrowIfCancellationRequested();
+                try
                 {
-                    try { file.Delete(); } catch { }
+                    if (File.GetAttributes(entry.FullName).HasFlag(FileAttributes.ReparsePoint))
+                    {
+                        Logger.Warning($"[Optimizer] Bỏ qua liên kết {entry.FullName}");
+                        empty = false;
+                        continue;
+                    }
+
+                    if (entry is DirectoryInfo child && !ClearContents(child, ct, depth + 1))
+                    {
+                        empty = false;
+                        continue;
+                    }
+                    // Non-recursive deletion also preserves files created during the scan.
+                    entry.Delete();
                 }
-                foreach (var sub in dir.GetDirectories())
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    try { sub.Delete(true); } catch { }
+                    empty = false;
+                    Logger.Warning($"[Optimizer] Không thể dọn {entry.FullName}: {ex.Message}");
                 }
             }
-            catch { }
+            return empty;
         }
 
         // ================= 5. QUẢN LÝ DỊCH VỤ RÁC & UWP BLOATWARE (HELLZERG OPTIMIZER PATTERN) =================
@@ -363,15 +432,16 @@ namespace CMD_BOX_GUI.Services
                         return;
                     }
                 }
-                svc.CurrentStartupMode = Models.ServiceStartupMode.Manual;
+                svc.CurrentStartupMode = Models.ServiceStartupMode.Unknown;
             }
-            catch
+            catch (Exception ex)
             {
-                // Giữ nguyên mặc định nếu không đọc được
+                svc.CurrentStartupMode = Models.ServiceStartupMode.Unknown;
+                Logger.Warning($"[Optimizer] {svc.ServiceName}: {ex.Message}");
             }
         }
 
-        public static List<Models.SystemServiceItem> GetUnneededServicesList()
+        public static List<Models.SystemServiceItem> GetUnneededServicesList(bool readStatus = true)
         {
             var list = new List<Models.SystemServiceItem>
             {
@@ -390,6 +460,7 @@ namespace CMD_BOX_GUI.Services
                 new() { ServiceName = "SysMain", DisplayName = "SysMain (Superfetch)", Category = "Hệ Thống", Description = "Nạp trước ứng dụng vào RAM (tắt giúp giải phóng RAM cho game nặng, nhưng trên HDD mở app lần đầu chậm hơn).", Impact = "Chống nghẽn RAM & Disk", RiskLevel = "Complex", TargetStartupMode = Models.ServiceStartupMode.Disabled }
             };
 
+            if (!readStatus) return list;
             foreach (var svc in list)
             {
                 RefreshServiceStatus(svc);
@@ -398,81 +469,65 @@ namespace CMD_BOX_GUI.Services
             return list;
         }
 
-        private static IEnumerable<string> BuildServiceModeCommands(string serviceName, Models.ServiceStartupMode mode)
-        {
-            return mode switch
-            {
-                Models.ServiceStartupMode.Disabled => new[]
-                {
-                    $"sc stop \"{serviceName}\" >nul 2>&1",
-                    $"sc config \"{serviceName}\" start=disabled >nul 2>&1"
-                },
-                Models.ServiceStartupMode.Manual => new[]
-                {
-                    $"sc config \"{serviceName}\" start=demand >nul 2>&1"
-                },
-                Models.ServiceStartupMode.Automatic => new[]
-                {
-                    $"sc config \"{serviceName}\" start=auto >nul 2>&1",
-                    $"sc start \"{serviceName}\" >nul 2>&1"
-                },
-                Models.ServiceStartupMode.AutomaticDelayed => new[]
-                {
-                    $"sc config \"{serviceName}\" start=delayed-auto >nul 2>&1"
-                },
-                _ => Array.Empty<string>()
-            };
-        }
+        public Task<int> ApplyServiceStartupModeAsync(string serviceName, Models.ServiceStartupMode mode)
+            => ApplyServicesStartupBatchAsync([(serviceName, mode)]);
 
-        public async Task<int> ApplyServiceStartupModeAsync(string serviceName, Models.ServiceStartupMode mode)
+        internal static string BuildServiceScript(IEnumerable<(string ServiceName, Models.ServiceStartupMode Mode)> items)
         {
-            var commands = BuildServiceModeCommands(serviceName, mode).ToList();
-            if (commands.Count == 0) return 0;
-            return await SystemCore.RunBatchScriptAsync(commands, $"svc_{serviceName}");
-        }
-
-        public async Task<int> ApplyServicesStartupBatchAsync(IEnumerable<(string ServiceName, Models.ServiceStartupMode Mode)> items)
-        {
+            var allowed = GetUnneededServicesList(readStatus: false).Select(s => s.ServiceName).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var commands = new List<string>();
-            foreach (var (svc, mode) in items)
+            foreach (var (name, mode) in items)
             {
-                commands.AddRange(BuildServiceModeCommands(svc, mode));
+                if (!allowed.Contains(name))
+                    throw new ArgumentException("Dịch vụ ngoài danh sách hỗ trợ.", nameof(items));
+                string start = mode switch
+                {
+                    Models.ServiceStartupMode.Disabled => "disabled",
+                    Models.ServiceStartupMode.Manual => "demand",
+                    Models.ServiceStartupMode.Automatic => "auto",
+                    Models.ServiceStartupMode.AutomaticDelayed => "delayed-auto",
+                    _ => throw new ArgumentOutOfRangeException(nameof(items))
+                };
+                // Only fixed service names and modes reach the elevated command. No temporary script.
+                string sc = Path.Combine(Environment.SystemDirectory, "sc.exe");
+                commands.Add($"& '{sc}' config '{name}' start= {start}; if ($LASTEXITCODE -ne 0) {{ $failed = 1 }}");
+                if (mode == Models.ServiceStartupMode.Disabled)
+                    commands.Add($"if ($LASTEXITCODE -eq 0) {{ & '{sc}' stop '{name}'; if ($LASTEXITCODE -notin 0,1062) {{ $failed = 1 }} }}");
+                else if (mode == Models.ServiceStartupMode.Automatic)
+                    commands.Add($"if ($LASTEXITCODE -eq 0) {{ & '{sc}' start '{name}'; if ($LASTEXITCODE -notin 0,1056) {{ $failed = 1 }} }}");
             }
-            if (commands.Count == 0) return 0;
-            return await SystemCore.RunBatchScriptAsync(commands, "batch_apply_services");
+            return commands.Count == 0 ? "" : "$failed = 0; " + string.Join("; ", commands) + "; exit $failed";
         }
 
-        public async Task<Models.JunkScanSummary> ScanJunkSizesAsync()
+        public Task<int> ApplyServicesStartupBatchAsync(IEnumerable<(string ServiceName, Models.ServiceStartupMode Mode)> items)
+        {
+            string script = BuildServiceScript(items);
+            if (script.Length == 0) return Task.FromResult(0);
+            return ProcessRunner.RunProcessAsync(
+                Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
+                $"-NoProfile -NonInteractive -Command \"{script}\"",
+                onOutputLine: line => Logger.Info(line), onErrorLine: line => Logger.Warning(line), runAsAdmin: true);
+        }
+
+        public async Task<Models.JunkScanSummary> ScanJunkSizesAsync(CancellationToken ct = default)
         {
             return await Task.Run(() =>
             {
                 string user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                 string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                 string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-                string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                long Size(string path) => GetDirectorySizeSafe(path, ct);
+                long quick = QuickPaths().Sum(Size);
+                long proExtra = DeepPaths().Sum(Size);
+                long winOld = WindowsOldPaths().Sum(Size);
 
-                long quick = GetDirectorySizeSafe(Path.GetTempPath())
-                           + GetDirectorySizeSafe(Path.Combine(winDir, "Temp"))
-                           + GetDirectorySizeSafe(Path.Combine(localApp, @"Microsoft\Windows\WER"))
-                           + GetDirectorySizeSafe(Path.Combine(localApp, "D3DSCache"));
-
-                long proExtra = GetDirectorySizeSafe(Path.Combine(winDir, "Prefetch"))
-                              + GetDirectorySizeSafe(Path.Combine(winDir, @"SoftwareDistribution\DeliveryOptimization"))
-                              + GetDirectorySizeSafe(Path.Combine(winDir, @"SoftwareDistribution\Download"))
-                              + GetDirectorySizeSafe(Path.Combine(localApp, @"NVIDIA\DXCache"))
-                              + GetDirectorySizeSafe(Path.Combine(localApp, @"AMD\DxCache"));
-
-                long winOld = GetDirectorySizeSafe(@"C:\Windows.old")
-                            + GetDirectorySizeSafe(@"C:\$Windows.~BT")
-                            + GetDirectorySizeSafe(@"C:\$Windows.~WS");
-
-                long devCache = GetDirectorySizeSafe(Path.Combine(user, ".gradle", "caches"))
-                              + GetDirectorySizeSafe(Path.Combine(user, ".cargo", ".package-cache"))
-                              + GetDirectorySizeSafe(Path.Combine(user, ".cargo", "registry", "cache"))
-                              + GetDirectorySizeSafe(Path.Combine(user, ".nuget", "packages"))
-                              + GetDirectorySizeSafe(Path.Combine(user, ".composer", "cache"))
-                              + GetDirectorySizeSafe(Path.Combine(appData, "npm-cache"))
-                              + GetDirectorySizeSafe(Path.Combine(localApp, "pip", "cache"));
+                long devCache = Size(Path.Combine(user, ".gradle", "caches"))
+                              + Size(Path.Combine(user, ".cargo", ".package-cache"))
+                              + Size(Path.Combine(user, ".cargo", "registry", "cache"))
+                              + Size(Path.Combine(user, ".nuget", "packages"))
+                              + Size(Path.Combine(user, ".composer", "cache"))
+                              + Size(Path.Combine(appData, "npm-cache"))
+                              + Size(Path.Combine(localApp, "pip", "cache"));
 
                 long browser = 0;
                 int detectedBrowsers = 0;
@@ -484,7 +539,7 @@ namespace CMD_BOX_GUI.Services
                         if (Directory.Exists(dir))
                         {
                             anyExists = true;
-                            browser += GetDirectorySizeSafe(dir);
+                            browser += Size(dir);
                         }
                     }
                     if (anyExists) detectedBrowsers++;
@@ -502,22 +557,25 @@ namespace CMD_BOX_GUI.Services
             });
         }
 
-        private static long GetDirectorySizeSafe(string path)
+        private static long GetDirectorySizeSafe(string path, CancellationToken ct)
         {
             if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return 0;
             long total = 0;
             try
             {
+                ValidateCleanupDirectory(path);
                 var stack = new Stack<string>();
                 stack.Push(path);
                 while (stack.Count > 0)
                 {
+                    ct.ThrowIfCancellationRequested();
                     string current = stack.Pop();
                     try
                     {
                         foreach (var file in Directory.EnumerateFiles(current))
                         {
-                            try { total += new FileInfo(file).Length; } catch { }
+                            ct.ThrowIfCancellationRequested();
+                            try { if (!File.GetAttributes(file).HasFlag(FileAttributes.ReparsePoint)) total += new FileInfo(file).Length; } catch (IOException) { }
                         }
                         foreach (var sub in Directory.EnumerateDirectories(current))
                         {
@@ -528,10 +586,10 @@ namespace CMD_BOX_GUI.Services
                             }
                         }
                     }
-                    catch { }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 }
             }
-            catch { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             return total;
         }
     }

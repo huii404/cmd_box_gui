@@ -45,7 +45,8 @@ namespace CMD_BOX_GUI.Models
         Automatic,
         AutomaticDelayed,
         Manual,
-        Disabled
+        Disabled,
+        Unknown
     }
 
     public class ServiceStartupModeOption
@@ -102,11 +103,7 @@ namespace CMD_BOX_GUI.Models
             }
         }
 
-        public bool IsDisabled
-        {
-            get => _currentStartupMode == ServiceStartupMode.Disabled;
-            set => CurrentStartupMode = value ? ServiceStartupMode.Disabled : ServiceStartupMode.Manual;
-        }
+        public bool IsDisabled => _currentStartupMode == ServiceStartupMode.Disabled;
 
         public string StatusText => _currentStartupMode switch
         {

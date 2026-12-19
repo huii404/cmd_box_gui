@@ -120,7 +120,7 @@ namespace CMD_BOX_GUI.Services
                     transaction.Commit();
                 }
             }
-            catch { }
+            catch (Exception ex) { Core.Logger.Warning($"[SQLite] Không thể ghi thống kê: {ex.Message}"); }
         }
 
         public static ReviewDashboardData GetDashboardData()
@@ -152,7 +152,8 @@ namespace CMD_BOX_GUI.Services
                         totalUses += count;
                         totalBytesFreed += freed;
 
-                        usageByFeature[(moduleName, featureName)] = count;
+                        var key = (moduleName, featureName);
+                        usageByFeature[key] = usageByFeature.GetValueOrDefault(key) + count;
                     }
                 }
 

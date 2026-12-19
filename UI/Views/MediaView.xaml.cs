@@ -225,14 +225,12 @@ namespace CMD_BOX_GUI.UI.Views
             if (!_cards.TryGetValue(key, out var activeCard)) return;
             _activeCardKey = key;
 
-            var activeBrush = TryFindResource("AccentCyan") as Brush ?? Brushes.DeepSkyBlue;
-            var normalBrush = TryFindResource("BorderSubtle") as Brush ?? Brushes.DimGray;
 
             foreach (var c in _cards.Values)
             {
                 if (c.CardBorder == null) continue;
                 bool isSelected = string.Equals(c.Key, key, StringComparison.OrdinalIgnoreCase);
-                c.CardBorder.BorderBrush = isSelected ? activeBrush : normalBrush;
+                c.CardBorder.SetResourceReference(Border.BorderBrushProperty, isSelected ? "AccentCyan" : "BorderSubtle");
                 c.CardBorder.BorderThickness = new Thickness(isSelected ? 1.5 : 1);
             }
 
@@ -431,9 +429,7 @@ namespace CMD_BOX_GUI.UI.Views
             if (card.Key == "trim_video") UpdateTrimSummary(card);
             int count = card.Files.Count;
             card.CountLabel.Text = count == 0 ? "0 tệp" : $"📂 {count} tệp";
-            card.CountLabel.Foreground = count > 0
-                ? (TryFindResource("AccentSuccess") as Brush ?? Brushes.MediumSeaGreen)
-                : (TryFindResource("TextSecondary") as Brush ?? Brushes.Gray);
+            card.CountLabel.SetResourceReference(TextBlock.ForegroundProperty, count > 0 ? "AccentSuccess" : "TextSecondary");
 
             UpdateGlobalRunButton();
         }

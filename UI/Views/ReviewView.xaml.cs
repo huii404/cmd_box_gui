@@ -13,11 +13,13 @@ namespace CMD_BOX_GUI.UI.Views
         public ReviewView()
         {
             InitializeComponent();
+            Unloaded += (_, _) => _check?.Cancel();
         }
 
         private AppUpdateService.Release? _release;
         private DateTime _lastCheck;
         private CancellationTokenSource? _download;
+        private CancellationTokenSource? _check;
         private bool _installed;
 
         private async void ReviewView_Loaded(object sender, RoutedEventArgs e)
@@ -36,10 +38,11 @@ namespace CMD_BOX_GUI.UI.Views
             BtnCheck.IsEnabled = false;
             BtnInstall.Visibility = Visibility.Collapsed;
             TxtUpdateStatus.Text = "Đang kiểm tra GitHub…";
+            using var check = _check = new CancellationTokenSource();
             _lastCheck = DateTime.UtcNow;
             try
             {
-                _release = await AppUpdateService.CheckAsync();
+                _release = await AppUpdateService.CheckAsync(check.Token);
                 if (_release == null) TxtUpdateStatus.Text = "Chưa tìm thấy bản phát hành.";
                 else if (_release.Version <= AppUpdateService.Current)
                     TxtUpdateStatus.Text = $"Không có bản mới hơn · GitHub v{_release.Version}";
@@ -52,12 +55,17 @@ namespace CMD_BOX_GUI.UI.Views
                     BtnInstall.Visibility = Visibility.Visible;
                 }
             }
+            catch (OperationCanceledException) when (check.IsCancellationRequested)
+            {
+                _lastCheck = default;
+                TxtUpdateStatus.Text = "Đã dừng kiểm tra.";
+            }
             catch (Exception ex)
             {
                 TxtUpdateStatus.Text = "Không kiểm tra được. Thử lại sau.";
                 Logger.Warning($"[Update] {ex.Message}");
             }
-            finally { BtnCheck.IsEnabled = true; }
+            finally { _check = null; BtnCheck.IsEnabled = true; }
         }
 
         private void Release_Click(object sender, RoutedEventArgs e)

@@ -8,7 +8,9 @@ namespace CMD_BOX_GUI.Services
 {
     public static class SettingsService
     {
-        private static readonly string ConfigFilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config.json");
+        private static readonly string ConfigFilePath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CMD_BOX_GUI", "config.json");
+        private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
         private static readonly object _lock = new();
 
         public static AppSettings Current { get; private set; } = new();
@@ -24,13 +26,15 @@ namespace CMD_BOX_GUI.Services
             {
                 try
                 {
-                    if (File.Exists(ConfigFilePath))
+                    string source = File.Exists(ConfigFilePath) ? ConfigFilePath : Path.Combine(AppContext.BaseDirectory, "config.json");
+                    if (File.Exists(source))
                     {
-                        string json = File.ReadAllText(ConfigFilePath);
+                        string json = File.ReadAllText(source);
                         var settings = JsonSerializer.Deserialize<AppSettings>(json);
                         if (settings != null)
                         {
                             Current = settings;
+                            if (source != ConfigFilePath) SaveSettings();
                             return;
                         }
                     }
@@ -55,8 +59,8 @@ namespace CMD_BOX_GUI.Services
                 try
                 {
                     Current.LastSavedTime = DateTime.Now;
-                    var options = new JsonSerializerOptions { WriteIndented = true };
-                    string json = JsonSerializer.Serialize(Current, options);
+                    Directory.CreateDirectory(Path.GetDirectoryName(ConfigFilePath)!);
+                    string json = JsonSerializer.Serialize(Current, JsonOptions);
                     File.WriteAllText(tempPath, json);
                     File.Move(tempPath, ConfigFilePath, overwrite: true);
                 }

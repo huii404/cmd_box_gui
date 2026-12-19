@@ -36,10 +36,16 @@ namespace CMD_BOX_GUI.UI.Views
             _filePath = filePath;
             _onSendToMedia = onSendToMedia;
 
-            LoadFile(filePath);
+            _ = LoadFileAsync(filePath);
         }
 
-        private void LoadFile(string path)
+        private async Task LoadFileAsync(string path)
+        {
+            try { await LoadPreviewAsync(path); }
+            catch (Exception ex) { Logger.Warning($"Không thể xem trước tệp: {ex.Message}"); }
+        }
+
+        private async Task LoadPreviewAsync(string path)
         {
             if (!File.Exists(path))
             {
@@ -95,12 +101,12 @@ namespace CMD_BOX_GUI.UI.Views
             {
                 try
                 {
-                    string content = File.ReadAllText(path);
+                    string content = await File.ReadAllTextAsync(path);
                     TxtTextPreview.Text = content;
 
                     bool isScript = ext is ".bat" or ".cmd" or ".ps1";
                     TxtFileIcon.Text = isScript ? "⚡" : "📄";
-                    int lines = content.Split('\n').Length;
+                    int lines = 1 + content.AsSpan().Count('\n');
                     TxtFileMeta.Text = $"{(string.IsNullOrEmpty(ext) ? "TEXT" : ext.ToUpperInvariant())} • {lines} dòng • {SystemCore.FormatBytes(info.Length)}";
 
                     BtnCopyText.Visibility = Visibility.Visible;

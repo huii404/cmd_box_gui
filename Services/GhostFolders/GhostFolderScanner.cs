@@ -116,7 +116,7 @@ public sealed class GhostFolderScanner
         return new GhostScanResult(sorted, scannedDirs, skipped, sw.Elapsed);
     }
 
-    internal bool StillMatches(GhostFolderCandidate selected, IReadOnlyList<ScanZone> zones)
+    internal bool StillMatches(GhostFolderCandidate selected, IReadOnlyList<ScanZone> zones, CancellationToken ct = default)
     {
         var zone = zones.SingleOrDefault(z => z.Name == selected.ZoneName);
         if (zone == null || zone.ReviewOnly || selected.Kind == GhostFolderKind.ReviewOnly ||
@@ -124,7 +124,7 @@ public sealed class GhostFolderScanner
         var matches = new ConcurrentBag<GhostFolderCandidate>();
         int scanned = 0, skipped = 0;
         // Enumerate from the trusted root, never open an arbitrary path from the UI.
-        ScanZoneInternal(zone, matches, ref scanned, ref skipped, CancellationToken.None, selected.Path);
+        ScanZoneInternal(zone, matches, ref scanned, ref skipped, ct, selected.Path);
         return matches.Contains(selected);
     }
 

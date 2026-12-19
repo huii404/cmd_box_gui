@@ -18,6 +18,14 @@ namespace CMD_BOX_GUI.UI.Views
         private readonly System.ComponentModel.ICollectionView _servicesView;
         private bool _isDataLoaded = false;
         private bool _isRunning;
+        private CancellationTokenSource? _cleanup;
+        private CancellationToken CleanupToken => _cleanup?.Token ?? CancellationToken.None;
+
+        private void CancelCleanup_Click(object sender, RoutedEventArgs e)
+        {
+            BtnCancelCleanup.IsEnabled = false;
+            _cleanup?.Cancel();
+        }
 
         public OptimizerView()
         {
@@ -44,7 +52,7 @@ namespace CMD_BOX_GUI.UI.Views
 
         private async Task RefreshJunkSizesAsync()
         {
-            var summary = await _optimizer.ScanJunkSizesAsync();
+            var summary = await _optimizer.ScanJunkSizesAsync(ct: CleanupToken);
             TxtSizeQuick.Text = SystemCore.FormatBytes(summary.QuickCleanBytes);
             TxtSizePro.Text = SystemCore.FormatBytes(summary.DeepCleanProBytes);
             TxtSizeWindowsOld.Text = SystemCore.FormatBytes(summary.WindowsOldBytes);
@@ -135,12 +143,12 @@ namespace CMD_BOX_GUI.UI.Views
             if (_isRunning) return;
 
             var servicesToApply = _unneededServices
-                .Where(s => s.TargetStartupMode != s.CurrentStartupMode)
+                .Where(s => s.CurrentStartupMode != ServiceStartupMode.Unknown && s.TargetStartupMode != s.CurrentStartupMode)
                 .ToList();
 
             if (servicesToApply.Count == 0)
             {
-                MessageBox.Show("Tất cả dịch vụ đã ở đúng chế độ mục tiêu bạn chọn!", "Thông báo", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show("Không có dịch vụ có trạng thái xác định cần thay đổi.", "Thông báo", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
@@ -156,10 +164,10 @@ namespace CMD_BOX_GUI.UI.Views
             {
                 int exitCode = await _optimizer.ApplyServicesStartupBatchAsync(servicesToApply.Select(s => (s.ServiceName, s.TargetStartupMode)));
 
+                var refreshed = await Task.Run(() => OptimizerService.GetUnneededServicesList()
+                    .ToDictionary(s => s.ServiceName, s => s.CurrentStartupMode));
                 foreach (var svc in _unneededServices)
-                {
-                    OptimizerService.RefreshServiceStatus(svc);
-                }
+                    svc.CurrentStartupMode = refreshed[svc.ServiceName];
                 int appliedCount = servicesToApply.Count(s => s.CurrentStartupMode == s.TargetStartupMode);
                 if (exitCode != 0 || appliedCount != servicesToApply.Count)
                 {
@@ -184,15 +192,15 @@ namespace CMD_BOX_GUI.UI.Views
         {
             try
             {
-                long freeBytes = OptimizerService.GetDriveFreeSpace("C:\\");
-                var drive = new System.IO.DriveInfo("C:\\");
+                long freeBytes = OptimizerService.GetDriveFreeSpace();
+                var drive = new System.IO.DriveInfo(OptimizerService.SystemRoot);
                 long totalBytes = drive.TotalSize;
                 double percentFree = (double)freeBytes / totalBytes * 100.0;
-                TxtDriveFree.Text = $"Ổ C: Trống {SystemCore.FormatBytes(freeBytes)} / {SystemCore.FormatBytes(totalBytes)} ({percentFree:0.#}% khả dụng)";
+                TxtDriveFree.Text = $"Ổ {drive.Name} trống {SystemCore.FormatBytes(freeBytes)} / {SystemCore.FormatBytes(totalBytes)} ({percentFree:0.#}% khả dụng)";
             }
             catch
             {
-                TxtDriveFree.Text = "Ổ C: Trạng thái bình thường.";
+                TxtDriveFree.Text = "Không đọc được dung lượng ổ hệ thống.";
             }
         }
 
@@ -200,7 +208,7 @@ namespace CMD_BOX_GUI.UI.Views
         {
             await RunOperationAsync("Đang chạy Quick Clean...", async () =>
             {
-                long freed = await _optimizer.CleanQuickAsync();
+                long freed = await _optimizer.CleanQuickAsync(ct: CleanupToken);
                 TelemetryDbService.RecordUsage("opt_quick_clean", "Dọn Rác Nhanh", "Tối Ưu Hệ Thống", $"Giải phóng {SystemCore.FormatBytes(freed)}", freed);
                 await RefreshJunkSizesAsync();
                 return $"Quick Clean xong! Giải phóng: {SystemCore.FormatBytes(freed)}";
@@ -211,7 +219,7 @@ namespace CMD_BOX_GUI.UI.Views
         {
             await RunOperationAsync("Đang chạy Deep Clean PRO...", async () =>
             {
-                long freed = await _optimizer.CleanDiskProAsync();
+                long freed = await _optimizer.CleanDiskProAsync(ct: CleanupToken);
                 TelemetryDbService.RecordUsage("opt_deep_clean", "Dọn Rác Sâu", "Tối Ưu Hệ Thống", $"Giải phóng {SystemCore.FormatBytes(freed)}", freed);
                 await RefreshJunkSizesAsync();
                 return $"Deep Clean PRO xong! Giải phóng: {SystemCore.FormatBytes(freed)}";
@@ -222,7 +230,7 @@ namespace CMD_BOX_GUI.UI.Views
         {
             await RunOperationAsync("Đang dọn cache Dev...", async () =>
             {
-                long freed = await _optimizer.CleanDevCachesAsync();
+                long freed = await _optimizer.CleanDevCachesAsync(ct: CleanupToken);
                 TelemetryDbService.RecordUsage("opt_dev_cache", "Dọn Dev Cache", "Tối Ưu Hệ Thống", $"Giải phóng {SystemCore.FormatBytes(freed)}", freed);
                 await RefreshJunkSizesAsync();
                 return $"Dọn cache Dev xong! Giải phóng: {SystemCore.FormatBytes(freed)}";
@@ -233,7 +241,7 @@ namespace CMD_BOX_GUI.UI.Views
         {
             await RunOperationAsync("Đang dọn cache trình duyệt...", async () =>
             {
-                int cleanedBrowsers = await _optimizer.ClearBrowserCacheAsync();
+                int cleanedBrowsers = await _optimizer.ClearBrowserCacheAsync(ct: CleanupToken);
                 string detail = cleanedBrowsers > 0
                     ? $"Đã dọn cache {cleanedBrowsers} trình duyệt"
                     : "Không có cache trình duyệt cần dọn";
@@ -249,13 +257,13 @@ namespace CMD_BOX_GUI.UI.Views
         {
             await RunOperationAsync("Đang quét thư mục ma...", async () =>
             {
-                var result = await Task.Run(GhostCleanupService.ScanAsync);
+                var result = await Task.Run(() => GhostCleanupService.ScanAsync(CleanupToken));
                 if (!IsVisible) return "Đã dừng xem thư mục ma.";
                 if (result.Candidates.Count == 0) return "Không tìm thấy thư mục ma phù hợp.";
                 var dialog = new GhostFoldersWindow(result);
                 if (!DialogService.Show(this, dialog)) return "Đã hủy, chưa dọn thư mục nào.";
 
-                var (moved, bytes) = await GhostCleanupService.RecycleAsync(dialog.Selected);
+                var (moved, bytes) = await GhostCleanupService.RecycleAsync(dialog.Selected, CleanupToken);
                 string status = $"Đã chuyển vào Thùng rác {moved}/{dialog.Selected.Count} thư mục · {SystemCore.FormatBytes(bytes)}.";
                 if (moved > 0)
                     TelemetryDbService.RecordUsage("opt_ghost", "Thư mục ma", "Tối Ưu Hệ Thống", status);
@@ -277,7 +285,7 @@ namespace CMD_BOX_GUI.UI.Views
 
             await RunOperationAsync("Đang dọn Windows.old...", async () =>
             {
-                var (freed, succeeded) = await _optimizer.CleanWindowsOldAsync();
+                var (freed, succeeded) = await _optimizer.CleanWindowsOldAsync(ct: CleanupToken);
                 string freedText = $"Giải phóng: {SystemCore.FormatBytes(freed)}";
                 string status = succeeded ? "Dọn Windows.old xong!" : "Không thể xóa hết các thư mục nâng cấp cũ.";
                 TelemetryDbService.RecordUsage("opt_win_old", "Xóa Windows.old", "Tối Ưu Hệ Thống", $"{status} {freedText}", freed);
@@ -290,11 +298,20 @@ namespace CMD_BOX_GUI.UI.Views
         {
             if (_isRunning) return;
 
+            using var source = new CancellationTokenSource();
+            _cleanup = source;
+            BtnCancelCleanup.IsEnabled = true;
+            BtnCancelCleanup.Visibility = PnlOptGeneral.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
             SetRunning(true, startingStatus);
             string status = "Thao tác thất bại. Xem log để biết chi tiết.";
             try
             {
                 status = await operation();
+            }
+            catch (OperationCanceledException) when (source.IsCancellationRequested)
+            {
+                status = "Đã dừng. Các thay đổi đã thực hiện vẫn được giữ.";
+                Logger.Info($"[Optimizer] {status}");
             }
             catch (Exception ex)
             {
@@ -302,6 +319,8 @@ namespace CMD_BOX_GUI.UI.Views
             }
             finally
             {
+                _cleanup = null;
+                BtnCancelCleanup.Visibility = Visibility.Collapsed;
                 SetRunning(false, status);
             }
         }

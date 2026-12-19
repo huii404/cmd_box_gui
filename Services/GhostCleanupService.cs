@@ -14,16 +14,17 @@ internal static class GhostCleanupService
             .DistinctBy(z => z.RootPath, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-    public static async Task<GhostScanResult> ScanAsync()
+    public static async Task<GhostScanResult> ScanAsync(CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var scanner = new GhostFolderScanner(InstalledAppIndex.BuildFromSystem());
-        var result = await scanner.ScanAsync(LocalZones());
+        var result = await scanner.ScanAsync(LocalZones(), ct: ct);
         Logger.Info($"[Ghost] {result.ScannedDirectories} thư mục, {result.Candidates.Count} ứng viên ({SystemCore.FormatBytes(result.TotalReclaimableBytes)}), bỏ qua {result.SkippedInaccessibleOrJunctions} mục bị chặn.");
         return result;
     }
 
     // Shell dialogs need an STA thread. Never retry a failed recycle as a permanent delete.
-    public static Task<(int Moved, long Bytes)> RecycleAsync(IReadOnlyList<GhostFolderCandidate> selected)
+    public static Task<(int Moved, long Bytes)> RecycleAsync(IReadOnlyList<GhostFolderCandidate> selected, CancellationToken ct = default)
     {
         var completion = new TaskCompletionSource<(int Moved, long Bytes)>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
@@ -35,14 +36,16 @@ internal static class GhostCleanupService
                 var zones = LocalZones();
                 foreach (var item in selected)
                 {
+                    ct.ThrowIfCancellationRequested();
                     try
                     {
                         var scanner = new GhostFolderScanner(InstalledAppIndex.BuildFromSystem());
-                        if (!scanner.StillMatches(item, zones))
+                        if (!scanner.StillMatches(item, zones, ct))
                         {
                             Logger.Warning($"[Ghost] Bỏ qua mục đã thay đổi hoặc không còn phù hợp: {item.Path}");
                             continue;
                         }
+                        ct.ThrowIfCancellationRequested();
                         FileSystem.DeleteDirectory(item.Path, UIOption.AllDialogs,
                             RecycleOption.SendToRecycleBin, UICancelOption.ThrowException);
                         moved++;
@@ -53,6 +56,7 @@ internal static class GhostCleanupService
                             : SystemCore.FormatBytes(item.SizeBytes);
                         Logger.Success($"[Ghost] Đã dọn [{size}] {item.Path}");
                     }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                     catch (OperationCanceledException)
                     {
                         Logger.Info("[Ghost] Người dùng đã dừng dọn.");
@@ -66,6 +70,7 @@ internal static class GhostCleanupService
                 Logger.Info($"[Ghost] Đã chuyển vào Thùng rác {moved}/{selected.Count} thư mục · {SystemCore.FormatBytes(bytes)}.");
                 completion.SetResult((moved, bytes));
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { completion.TrySetCanceled(ct); }
             catch (Exception ex) { completion.SetException(ex); }
         }) { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);

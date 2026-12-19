@@ -68,7 +68,6 @@ namespace CMD_BOX_GUI.UI.Views
         private void BtnStopAutoClick_Click(object sender, RoutedEventArgs e)
         {
             _utility.StopAutoClick();
-            BtnStartAutoClick.IsEnabled = true;
         }
 
         private async void BtnStartSpam_Click(object sender, RoutedEventArgs e)

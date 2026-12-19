@@ -667,6 +667,7 @@ namespace CMD_BOX_GUI
 
         protected override void OnClosed(EventArgs e)
         {
+            _batteryTimer.Stop();
             _logBatchTimer.Stop();
             base.OnClosed(e);
         }

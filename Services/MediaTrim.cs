@@ -34,7 +34,7 @@ public partial class MediaService
             image.Freeze();
             return image;
         }
-        finally { File.Delete(frame); }
+        finally { DeleteCompressionTempFile(frame); }
     }
 
     internal async Task<bool> ExportSegmentsAsync(string input, IReadOnlyList<VideoSegment> segments,

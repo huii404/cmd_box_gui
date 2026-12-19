@@ -131,8 +131,7 @@ namespace CMD_BOX_GUI.Services
             string[] searchLocations = {
                 Path.Combine(baseDir, "ffmpeg.exe"),
                 Path.Combine(baseDir, "Cli_mediaEXE", "ffmpeg.exe"),
-                Path.Combine(baseDir, "..", "Cli_mediaEXE", "ffmpeg.exe"),
-                @"G:\Code\C#\code\WPF\Cli_mediaEXE\ffmpeg.exe"
+                Path.Combine(baseDir, "..", "Cli_mediaEXE", "ffmpeg.exe")
             };
 
             foreach (var loc in searchLocations)
@@ -367,46 +366,66 @@ namespace CMD_BOX_GUI.Services
 
             Logger.Info($"[FFmpeg] Nén Ảnh [{Path.GetFileName(inputPath)}]...");
 
-            string args = (outExt, ext) switch
+            string directory = Path.GetDirectoryName(Path.GetFullPath(outputPath))!;
+            string staged = Path.Combine(directory, $".{Guid.NewGuid():N}{outExt}");
+            string retry = Path.Combine(directory, $".{Guid.NewGuid():N}{outExt}");
+
+            async Task<long> EncodeAsync(string destination, string options)
             {
-                (".jpg" or ".jpeg", _) or (_, ".jpg" or ".jpeg") => $"-y -i \"{inputPath}\" -map_metadata 0 -frames:v 1 -update 1 -q:v {(compressionLevel == 0 ? 4 : (compressionLevel >= 2 ? 8 : 6))} -pix_fmt yuvj420p -color_range 2 \"{outputPath}\"",
-                (".webp", _) or (_, ".webp") => $"-y -i \"{inputPath}\" -map_metadata 0 -frames:v 1 -update 1 -c:v libwebp -quality {(compressionLevel == 0 ? 78 : (compressionLevel >= 2 ? 50 : 65))} -preset default \"{outputPath}\"",
-                (".png", _) or (_, ".png") => $"-y -i \"{inputPath}\" -map_metadata 0 -frames:v 1 -update 1 -c:v png -compression_level {(compressionLevel == 0 ? 7 : 9)} \"{outputPath}\"",
-                _ => $"-y -i \"{inputPath}\" -map_metadata 0 -frames:v 1 -update 1 -q:v 6 \"{outputPath}\""
+                string args = $"-n -i \"{inputPath}\" -map_metadata 0 -frames:v 1 -update 1 {options} \"{destination}\"";
+                int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                return code == 0 && File.Exists(destination) ? new FileInfo(destination).Length : 0;
+            }
+
+            const string jpeg = "-pix_fmt yuvj420p -color_range 2";
+            string format = outExt is ".jpg" or ".jpeg" or ".webp" or ".png" ? outExt : ext;
+            string options = format switch
+            {
+                ".jpg" or ".jpeg" => $"-q:v {(compressionLevel == 0 ? 4 : compressionLevel >= 2 ? 8 : 6)} {jpeg}",
+                ".webp" => $"-c:v libwebp -quality {(compressionLevel == 0 ? 78 : compressionLevel >= 2 ? 50 : 65)} -preset default",
+                ".png" => $"-c:v png -compression_level {(compressionLevel == 0 ? 7 : 9)}",
+                _ => "-q:v 6"
             };
 
-            int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
-
-            if (code == 0 && File.Exists(outputPath))
+            try
             {
-                long newSize = new FileInfo(outputPath).Length;
-
-                // Nếu ảnh xuất ra bị phình to hơn ảnh gốc
-                if (newSize >= oldSize)
+                long newSize = await EncodeAsync(staged, options);
+                if (newSize <= 0)
                 {
-                    if (outExt == ".jpg" || outExt == ".jpeg")
-                    {
-                        string fallbackArgs = $"-y -i \"{inputPath}\" -map_metadata 0 -frames:v 1 -update 1 -q:v 10 -pix_fmt yuvj420p -color_range 2 \"{outputPath}\"";
-                        await ProcessRunner.RunProcessAsync(ffmpeg, fallbackArgs, cancellationToken: cancellationToken);
-                    }
-                    else if (outExt == ".webp")
-                    {
-                        string fallbackArgs = $"-y -i \"{inputPath}\" -map_metadata 0 -frames:v 1 -update 1 -c:v libwebp -quality 48 -preset default \"{outputPath}\"";
-                        await ProcessRunner.RunProcessAsync(ffmpeg, fallbackArgs, cancellationToken: cancellationToken);
-                    }
+                    Logger.Error($"[FFmpeg] Nén ảnh thất bại: {Path.GetFileName(inputPath)}");
+                    return false;
+                }
 
-                    if (File.Exists(outputPath))
+                string selected = staged;
+                string? fallback = outExt switch
+                {
+                    ".jpg" or ".jpeg" => $"-q:v 10 {jpeg}",
+                    ".webp" => "-c:v libwebp -quality 48 -preset default",
+                    _ => null
+                };
+                if (newSize >= oldSize && fallback != null)
+                {
+                    long retrySize = await EncodeAsync(retry, fallback);
+                    if (retrySize == 0)
+                        Logger.Warning("[FFmpeg] Nén lại thất bại. Giữ bản nén đầu tiên.");
+                    else if (retrySize < newSize)
                     {
-                        newSize = new FileInfo(outputPath).Length;
+                        selected = retry;
+                        newSize = retrySize;
                     }
                 }
 
-                Logger.Success($"[FFmpeg] Nén xong Ảnh [{Path.GetFileName(inputPath)}]: {SystemCore.FormatBytes(oldSize)} ➔ {SystemCore.FormatBytes(newSize)}");
+                cancellationToken.ThrowIfCancellationRequested();
+                File.Move(selected, outputPath, overwrite: true);
+                Logger.Success($"[FFmpeg] Nén xong ảnh [{Path.GetFileName(inputPath)}]: {SystemCore.FormatBytes(oldSize)} ➔ {SystemCore.FormatBytes(newSize)}");
                 return true;
             }
-
-            Logger.Error($"[FFmpeg] Nén Ảnh thất bại cho {Path.GetFileName(inputPath)}");
-            return false;
+            finally
+            {
+                DeleteCompressionTempFile(staged);
+                DeleteCompressionTempFile(retry);
+            }
         }
 
         public async Task<bool> CompressMediaAsync(string inputPath, string outputPath, int compressionLevel = 1, CancellationToken cancellationToken = default)
@@ -427,7 +446,7 @@ namespace CMD_BOX_GUI.Services
 
             int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
 
-            if (code == 0 && File.Exists(outputPath))
+            if (code == 0 && new FileInfo(outputPath) is { Exists: true, Length: > 0 })
             {
                 long oldSize = new FileInfo(inputPath).Length;
                 long newSize = new FileInfo(outputPath).Length;
@@ -504,7 +523,7 @@ namespace CMD_BOX_GUI.Services
             string args = $"-y -i \"{inputPath}\" -map_metadata 0 -vf \"{filter},scale=trunc(iw/2)*2:trunc(ih/2)*2\" -c:v libx264 -crf 20 -preset faster -pix_fmt yuv420p -movflags +faststart+use_metadata_tags -c:a copy \"{outputPath}\"";
             int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
 
-            if (code == 0 && File.Exists(outputPath))
+            if (code == 0 && new FileInfo(outputPath) is { Exists: true, Length: > 0 })
             {
                 long oldSize = new FileInfo(inputPath).Length;
                 long newSize = new FileInfo(outputPath).Length;
@@ -532,7 +551,7 @@ namespace CMD_BOX_GUI.Services
                         string ffmpeg = FindFFmpegPath();
                         string args = $"-y -threads 0 -i \"{tempPng}\" -map_metadata 0 -c:v libwebp -quality 95 \"{outputPath}\"";
                         int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
-                        if (code == 0 && File.Exists(outputPath))
+                        if (code == 0 && new FileInfo(outputPath) is { Exists: true, Length: > 0 })
                         {
                             long oldSize = new FileInfo(inputPath).Length;
                             long newSize = new FileInfo(outputPath).Length;
@@ -549,7 +568,7 @@ namespace CMD_BOX_GUI.Services
             else
             {
                 bool ok = await NativeImageEnhancer.EnhanceImageAsync(inputPath, outputPath, enhanceLevel, cancellationToken);
-                if (ok && File.Exists(outputPath))
+                if (ok && new FileInfo(outputPath) is { Exists: true, Length: > 0 })
                 {
                     long oldSize = new FileInfo(inputPath).Length;
                     long newSize = new FileInfo(outputPath).Length;
@@ -590,7 +609,7 @@ namespace CMD_BOX_GUI.Services
             string args = $"-y -i \"{inputPath}\" -map_metadata 0 -vn {codecArgs} \"{outputPath}\"";
             int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
 
-            if (code == 0 && File.Exists(outputPath))
+            if (code == 0 && new FileInfo(outputPath) is { Exists: true, Length: > 0 })
             {
                 long newSize = new FileInfo(outputPath).Length;
                 Logger.Success($"[FFmpeg] Trích xuất Audio thành công: {Path.GetFileName(outputPath)} ({SystemCore.FormatBytes(newSize)})");
@@ -640,7 +659,7 @@ namespace CMD_BOX_GUI.Services
             string args = $"-y -ss {startArg} -i \"{inputPath}\" {durArg} -map_metadata 0 -c copy \"{outputPath}\"";
             int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
 
-            if (code == 0 && File.Exists(outputPath))
+            if (code == 0 && new FileInfo(outputPath) is { Exists: true, Length: > 0 })
             {
                 long oldSize = new FileInfo(inputPath).Length;
                 long newSize = new FileInfo(outputPath).Length;
@@ -673,35 +692,54 @@ namespace CMD_BOX_GUI.Services
             string framesDir = CreateExportFolder(outDir, $"{baseName}_frames");
 
             int success = 0;
-            for (int i = 0; i < frameCount; i++)
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-
-                double ts = durationSec > 0
-                    ? (durationSec / (frameCount + 1)) * (i + 1)
-                    : 0;
-
-                string outPath = Path.Combine(framesDir, $"{baseName}_frame_{i + 1}{ext}");
-
-                string timeArg = Math.Max(0, ts).ToString("0.###", CultureInfo.InvariantCulture);
-                string args = $"-y -ss {timeArg} -i \"{inputPath}\" -frames:v 1 -update 1 -q:v 2 \"{outPath}\"";
-                int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
-
-                if (code == 0 && File.Exists(outPath))
+                for (int i = 0; i < frameCount; i++)
                 {
-                    success++;
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    double ts = durationSec > 0
+                        ? (durationSec / (frameCount + 1)) * (i + 1)
+                        : 0;
+
+                    string outPath = Path.Combine(framesDir, $"{baseName}_frame_{i + 1}{ext}");
+
+                    string timeArg = Math.Max(0, ts).ToString("0.###", CultureInfo.InvariantCulture);
+                    string args = $"-y -ss {timeArg} -i \"{inputPath}\" -frames:v 1 -update 1 -q:v 2 \"{outPath}\"";
+                    int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
+
+                    if (code == 0 && new FileInfo(outPath) is { Exists: true, Length: > 0 })
+                    {
+                        success++;
+                    }
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                if (success > 0)
+                {
+                    Logger.Success($"[FFmpeg] Đã cắt thành công {success}/{frameCount} ảnh vào thư mục [{Path.GetFileName(framesDir)}].");
+                    return true;
+                }
+
+                Logger.Error($"[FFmpeg] Cắt ảnh thất bại cho [{fileName}].");
+                return false;
+            }
+            finally
+            {
+                if (success == 0)
+                {
+                    try
+                    {
+                        // Never recursively delete a partial export or a file placed here by the user.
+                        if (!Directory.EnumerateFileSystemEntries(framesDir).Any())
+                            Directory.Delete(framesDir);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        Logger.Warning($"[FFmpeg] Không dọn được thư mục ảnh trống: {ex.Message}");
+                    }
                 }
             }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            if (success > 0)
-            {
-                Logger.Success($"[FFmpeg] Đã cắt thành công {success}/{frameCount} ảnh vào thư mục [{Path.GetFileName(framesDir)}].");
-                return true;
-            }
-
-            Logger.Error($"[FFmpeg] Cắt ảnh thất bại cho [{fileName}].");
-            return false;
         }
 
         public async Task<bool> StripMetadataAsync(
@@ -719,13 +757,13 @@ namespace CMD_BOX_GUI.Services
                 string args = $"-y -i \"{inputPath}\" -map 0 -map_metadata -1 -map_chapters -1 -c copy \"{outputPath}\"";
                 int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
 
-                if (code != 0 || !File.Exists(outputPath))
+                if (code != 0 || new FileInfo(outputPath) is not { Exists: true, Length: > 0 })
                 {
                     string fallbackArgs = $"-y -i \"{inputPath}\" -map_metadata -1 -map_chapters -1 -c:v copy -c:a copy \"{outputPath}\"";
                     code = await ProcessRunner.RunProcessAsync(ffmpeg, fallbackArgs, cancellationToken: cancellationToken);
                 }
 
-                if (code == 0 && File.Exists(outputPath))
+                if (code == 0 && new FileInfo(outputPath) is { Exists: true, Length: > 0 })
                 {
                     long newSize = new FileInfo(outputPath).Length;
                     Logger.Success($"[FFmpeg] Đã xóa sạch Metadata Video: {Path.GetFileName(outputPath)} ({SystemCore.FormatBytes(oldSize)} ➔ {SystemCore.FormatBytes(newSize)})");
@@ -752,7 +790,7 @@ namespace CMD_BOX_GUI.Services
                 };
 
                 int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
-                if (code == 0 && File.Exists(outputPath))
+                if (code == 0 && new FileInfo(outputPath) is { Exists: true, Length: > 0 })
                 {
                     long newSize = new FileInfo(outputPath).Length;
                     Logger.Success($"[FFmpeg] Đã xóa sạch Metadata Ảnh: {Path.GetFileName(outputPath)} ({SystemCore.FormatBytes(oldSize)} ➔ {SystemCore.FormatBytes(newSize)})");

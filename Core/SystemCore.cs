@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -52,53 +51,6 @@ namespace CMD_BOX_GUI.Core
             }
         }
 
-        /// <summary>
-        /// Đóng gói toàn bộ chuỗi lệnh vào 1 file kịch bản .bat tạm và thực thi 1 lần duy nhất với quyền Admin
-        /// </summary>
-        public static async Task<int> RunBatchScriptAsync(IEnumerable<string> commands, string scriptName = "script", CancellationToken cancellationToken = default)
-        {
-            string tempBat = Path.Combine(Path.GetTempPath(), $"cmd_box_{scriptName}_{Guid.NewGuid():N}.bat");
-            try
-            {
-                var sb = new StringBuilder();
-                sb.AppendLine("@echo off");
-                sb.AppendLine("chcp 65001 >nul");
-                foreach (var cmd in commands)
-                {
-                    if (!string.IsNullOrWhiteSpace(cmd))
-                    {
-                        sb.AppendLine(cmd);
-                    }
-                }
-                await File.WriteAllTextAsync(tempBat, sb.ToString(), new UTF8Encoding(false), cancellationToken);
-
-                return await ProcessRunner.RunProcessAsync(
-                    "cmd.exe",
-                    $"/c \"{tempBat}\"",
-                    onOutputLine: line => { if (!string.IsNullOrWhiteSpace(line)) Logger.Info($"[{scriptName}] {line}"); },
-                    onErrorLine: err => { if (!string.IsNullOrWhiteSpace(err)) Logger.Warning($"[{scriptName}] {err}"); },
-                    cancellationToken: cancellationToken,
-                    runAsAdmin: true
-                );
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                Logger.Error($"Lỗi khi chạy batch script [{scriptName}]: {ex.Message}");
-                return -1;
-            }
-            finally
-            {
-                try
-                {
-                    if (File.Exists(tempBat)) File.Delete(tempBat);
-                }
-                catch { }
-            }
-        }
 
         public static string FormatBytes(long bytes)
         {

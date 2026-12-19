@@ -86,7 +86,8 @@ namespace CMD_BOX_GUI.Core
                     if (started && !process.HasExited)
                     {
                         process.Kill(entireProcessTree: true);
-                        await process.WaitForExitAsync().ConfigureAwait(false);
+                        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                        await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
                     }
                 }
                 catch (Exception ex)

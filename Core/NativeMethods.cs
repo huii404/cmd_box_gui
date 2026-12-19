@@ -47,15 +47,21 @@ namespace CMD_BOX_GUI.Core
             public IntPtr dwExtraInfo;
         }
 
-        [StructLayout(LayoutKind.Explicit)]
+        // Sequential layout supplies the platform-specific padding before the union.
+        [StructLayout(LayoutKind.Sequential)]
         public struct INPUT
         {
-            [FieldOffset(0)]
             public int type;
-            [FieldOffset(8)]
-            public MOUSEINPUT mi;
-            [FieldOffset(8)]
-            public KEYBDINPUT ki;
+            private InputData data;
+            public MOUSEINPUT mi { set => data.Mouse = value; }
+            public KEYBDINPUT ki { set => data.Keyboard = value; }
+        }
+
+        [StructLayout(LayoutKind.Explicit)]
+        private struct InputData
+        {
+            [FieldOffset(0)] public MOUSEINPUT Mouse;
+            [FieldOffset(0)] public KEYBDINPUT Keyboard;
         }
 
         [DllImport("user32.dll", SetLastError = true)]

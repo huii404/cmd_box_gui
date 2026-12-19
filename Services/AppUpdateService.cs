@@ -48,12 +48,12 @@ internal static class AppUpdateService
         return version;
     }
 
-    internal static async Task<Release?> CheckAsync()
+    internal static async Task<Release?> CheckAsync(CancellationToken ct = default)
     {
-        using var response = await Client.GetAsync($"https://api.github.com/repos/{Repo}/releases/latest");
+        using var response = await Client.GetAsync($"https://api.github.com/repos/{Repo}/releases/latest", ct);
         if (response.StatusCode == HttpStatusCode.NotFound) return null;
         response.EnsureSuccessStatusCode();
-        var data = await response.Content.ReadFromJsonAsync<GitHubRelease>();
+        var data = await response.Content.ReadFromJsonAsync<GitHubRelease>(cancellationToken: ct);
         if (data == null || data.Draft || data.Prerelease) return null;
         var version = ParseTag(data.Tag);
         var zip = data.Assets?.FirstOrDefault(a => a.Name == $"CMD_BOX_GUI-win-x64-v{version}.zip");

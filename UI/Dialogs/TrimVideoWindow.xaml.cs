@@ -131,14 +131,14 @@ public partial class TrimVideoWindow : Window
 
     private void CopyTimes(object sender, RoutedEventArgs e)
     {
-        if (Plans.Any(p => p.Key != _source && !p.Value.SequenceEqual(Segments)) &&
+        if (Plans.Any(p => !StringComparer.OrdinalIgnoreCase.Equals(p.Key, _source) && !p.Value.SequenceEqual(Segments)) &&
             MessageBox.Show(this, "Thay mốc cắt của các video khác? Cách xuất vẫn giữ riêng.",
                 "Áp mốc cho tất cả", MessageBoxButton.YesNo, MessageBoxImage.Question,
                 MessageBoxResult.No) != MessageBoxResult.Yes) return;
 
         foreach (var file in _files)
         {
-            if (file == _source) continue;
+            if (StringComparer.OrdinalIgnoreCase.Equals(file, _source)) continue;
             Plans[file] = [.. Segments];
             _lastSelection.Remove(file);
         }

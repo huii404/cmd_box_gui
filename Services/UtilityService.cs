@@ -10,15 +10,37 @@ namespace CMD_BOX_GUI.Services
 {
     public class UtilityService
     {
-        private CancellationTokenSource? _autoClickCts;
-        private CancellationTokenSource? _spamCts;
+        private readonly Session _click = new();
+        private readonly Session _paste = new();
 
-        public async Task StartAutoClickAsync(int x, int y, int clickCount, int intervalMs, IProgress<int>? progress = null)
+        private sealed class Session
         {
-            _autoClickCts?.Cancel();
-            _autoClickCts = new CancellationTokenSource();
-            var token = _autoClickCts.Token;
+            private readonly object _sync = new();
+            private CancellationTokenSource? _active;
 
+            public void Stop()
+            {
+                lock (_sync) _active?.Cancel();
+            }
+
+            public async Task RunAsync(int delay, Func<CancellationToken, Task> run)
+            {
+                if (delay < 0) { Logger.Warning("Độ trễ phải từ 0 ms."); return; }
+                using var source = new CancellationTokenSource();
+                lock (_sync)
+                {
+                    if (_active != null) { Logger.Warning("Tác vụ trước chưa kết thúc."); return; }
+                    _active = source;
+                }
+                try { await run(source.Token); }
+                catch (OperationCanceledException) when (source.IsCancellationRequested) { }
+                finally { lock (_sync) _active = null; }
+            }
+        }
+
+        public Task StartAutoClickAsync(int x, int y, int clickCount, int intervalMs, IProgress<int>? progress = null)
+            => _click.RunAsync(intervalMs, async token =>
+        {
             Logger.Info($"Auto Click tại ({x}, {y}) | {clickCount} lần | {intervalMs}ms.");
 
             await Task.Run(async () =>
@@ -44,16 +66,13 @@ namespace CMD_BOX_GUI.Services
 
                 if (executed == clickCount) Logger.Success($"Đã click xong {clickCount} lần!");
             });
-        }
+        });
 
-        public void StopAutoClick() => _autoClickCts?.Cancel();
+        public void StopAutoClick() => _click.Stop();
 
-        public async Task SpamTextAsync(string content, int count, int delayMs, bool autoPressEnter = true)
+        public Task SpamTextAsync(string content, int count, int delayMs, bool autoPressEnter = true)
+            => _paste.RunAsync(delayMs, async token =>
         {
-            _spamCts?.Cancel();
-            _spamCts = new CancellationTokenSource();
-            var token = _spamCts.Token;
-
             Logger.Info($"Spam Text ({count} lần)... Bắt đầu sau 2s.");
             try { await Task.Delay(2000, token); }
             catch (TaskCanceledException) { return; }
@@ -61,7 +80,7 @@ namespace CMD_BOX_GUI.Services
             await Task.Run(async () =>
             {
                 if (token.IsCancellationRequested) return;
-                if (!TrySetClipboardText(content))
+                if (!await TrySetClipboardTextAsync(content, token))
                 {
                     Logger.Error("[Spam Text] Đã dừng vì không thể ghi vào clipboard.");
                     return;
@@ -79,7 +98,7 @@ namespace CMD_BOX_GUI.Services
                     SystemCore.SimulateCtrlV();
                     if (autoPressEnter)
                     {
-                        await Task.Delay(15);
+                        await Task.Delay(15, token);
                         if (token.IsCancellationRequested) break;
                         SystemCore.SimulateEnter();
                     }
@@ -91,18 +110,15 @@ namespace CMD_BOX_GUI.Services
 
                 if (executed == count) Logger.Success($"Đã gửi xong {count} lần!");
             });
-        }
+        });
 
-        public void StopSpamText() => _spamCts?.Cancel();
+        public void StopSpamText() => _paste.Stop();
 
-        public async Task AutoPasteMultiLinesAsync(string multiLineContent, int delayMs)
+        public Task AutoPasteMultiLinesAsync(string multiLineContent, int delayMs)
+            => _paste.RunAsync(delayMs, async token =>
         {
             var lines = multiLineContent.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.RemoveEmptyEntries);
             if (lines.Length == 0) return;
-
-            _spamCts?.Cancel();
-            _spamCts = new CancellationTokenSource();
-            var token = _spamCts.Token;
 
             Logger.Info($"Auto Paste {lines.Length} dòng... Bắt đầu sau 2s.");
             try { await Task.Delay(2000, token); }
@@ -119,7 +135,7 @@ namespace CMD_BOX_GUI.Services
                         break;
                     }
 
-                    if (!TrySetClipboardText(line))
+                    if (!await TrySetClipboardTextAsync(line, token))
                     {
                         Logger.Error($"[Auto Paste] Đã dừng vì không thể ghi vào clipboard ({executed}/{lines.Length} dòng đã dán).");
                         return;
@@ -127,8 +143,8 @@ namespace CMD_BOX_GUI.Services
                     if (token.IsCancellationRequested) break;
 
                     SystemCore.SimulateCtrlV();
-                    await Task.Delay(15);
-                if (token.IsCancellationRequested) break;
+                    await Task.Delay(15, token);
+                    token.ThrowIfCancellationRequested();
                     SystemCore.SimulateEnter();
 
                     executed++;
@@ -138,9 +154,9 @@ namespace CMD_BOX_GUI.Services
 
                 if (executed == lines.Length) Logger.Success($"Đã dán xong {lines.Length} dòng dữ liệu!");
             });
-        }
+        });
 
-        private static bool TrySetClipboardText(string text)
+        private static async Task<bool> TrySetClipboardTextAsync(string text, CancellationToken token)
         {
             var dispatcher = Application.Current?.Dispatcher;
             if (dispatcher == null) return false;
@@ -149,12 +165,14 @@ namespace CMD_BOX_GUI.Services
             {
                 try
                 {
-                    dispatcher.Invoke(() => Clipboard.SetDataObject(text, true));
+                    await dispatcher.InvokeAsync(() => Clipboard.SetDataObject(text, true),
+                        System.Windows.Threading.DispatcherPriority.Normal, token);
                     return true;
                 }
-                catch
+                catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    Thread.Sleep(20);
+                    if (i == 4) Logger.Warning($"Clipboard: {ex.Message}");
+                    else await Task.Delay(20, token);
                 }
             }
             return false;

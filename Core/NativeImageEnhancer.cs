@@ -96,27 +96,29 @@ namespace CMD_BOX_GUI.Core
 
                     int origW = sourceBitmap.PixelWidth;
                     int origH = sourceBitmap.PixelHeight;
-                    int origStride = origW * 4;
-
-                    byte[] srcPixels = new byte[origH * origStride];
-                    sourceBitmap.CopyPixels(srcPixels, origStride, 0);
-
-                    byte[] scaledPixels = srcPixels;
-                    int procW = origW;
-                    int procH = origH;
-                    int procStride = origStride;
-
-                    // 1. Phóng to nội suy Super-Sampling (Catmull-Rom Bicubic) nếu ScalePercent > 100
-                    if (options.ScalePercent > 100)
+                    double scale = options.ScalePercent / 100.0;
+                    int procW = checked((int)Math.Round(origW * scale));
+                    int procH = checked((int)Math.Round(origH * scale));
+                    int origStride = checked(origW * 4);
+                    int procStride = checked(procW * 4);
+                    int sourceBytes = checked(origH * origStride);
+                    int outputBytes = checked(procH * procStride);
+                    // Source + scaled and output BGRA buffers + five full-size float planes.
+                    long estimate = sourceBytes + 7L * outputBytes;
+                    if (estimate > GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 2)
                     {
-                        procW = (int)Math.Round(origW * (options.ScalePercent / 100.0));
-                        procH = (int)Math.Round(origH * (options.ScalePercent / 100.0));
-                        procStride = procW * 4;
-                        scaledPixels = BicubicResample(srcPixels, origW, origH, origStride, procW, procH, procStride, parallelOptions);
+                        Logger.Warning("[Ảnh] Không đủ bộ nhớ an toàn để làm nét ở mức đã chọn.");
+                        return false;
                     }
 
+                    byte[] srcPixels = new byte[sourceBytes];
+                    sourceBitmap.CopyPixels(srcPixels, origStride, 0);
+                    byte[] scaledPixels = options.ScalePercent > 100
+                        ? BicubicResample(srcPixels, origW, origH, origStride, procW, procH, procStride, parallelOptions)
+                        : srcPixels;
+
                     // 2. Làm nét thích ứng YCbCr (Luminance Only + CAS + Anti-Halo + Bù sắc độ màu)
-                    byte[] dstPixels = new byte[procH * procStride];
+                    byte[] dstPixels = new byte[outputBytes];
                     ProcessSharpenYCbCr(scaledPixels, dstPixels, procW, procH, procStride, options, parallelOptions);
 
                     var resultBitmap = BitmapSource.Create(

@@ -84,7 +84,7 @@ namespace CMD_BOX_GUI.Services
             {
                 foreach (var dir in pathEnv.Split(';', StringSplitOptions.RemoveEmptyEntries))
                 {
-                    candidates.Add(Path.Combine(dir.Trim(), "soffice.exe"));
+                    candidates.Add(Path.Combine(dir.Trim().Trim('"'), "soffice.exe"));
                 }
             }
 
@@ -243,7 +243,78 @@ namespace CMD_BOX_GUI.Services
             return false;
         }
 
+        // A stalled Word instance must not spawn another STA for every file in a batch.
+        private static readonly SemaphoreSlim WordSlot = new(1, 1);
+        private static readonly TimeSpan WordTimeout = TimeSpan.FromMinutes(2);
+
+        [DllImport("ole32.dll")]
+        private static extern int CoEnableCallCancellation(IntPtr reserved);
+        [DllImport("ole32.dll")]
+        private static extern int CoDisableCallCancellation(IntPtr reserved);
+        [DllImport("ole32.dll")]
+        private static extern int CoCancelCall(uint threadId, uint timeoutSeconds);
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentThreadId();
+
         private static Task<bool> ConvertWithWordComAsync(
+            string inputPath, string outputPath, string targetLabel,
+            Action<object, string> wordExportAction, CancellationToken cancellationToken)
+        {
+            return RunWordSessionAsync(outputPath, WordTimeout, cancellationToken,
+                token => StartWordWorker(inputPath, outputPath, targetLabel, wordExportAction, token));
+        }
+
+        internal static async Task<bool> RunWordSessionAsync(string outputPath, TimeSpan timeout,
+            CancellationToken cancellationToken, Func<CancellationToken, Task<bool>> start)
+        {
+            if (!await WordSlot.WaitAsync(0, cancellationToken))
+            {
+                Logger.Warning("[File] Word vẫn đang xử lý tài liệu trước. Bỏ qua Word cho tệp này.");
+                return false;
+            }
+
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(timeout);
+            Task<bool>? worker = null;
+            bool completed = false;
+            try
+            {
+                worker = start(deadline.Token);
+                bool result = await worker.WaitAsync(deadline.Token);
+                completed = true;
+                return result;
+            }
+            catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                Logger.Warning($"[File] Word quá thời hạn {timeout.TotalSeconds:0} giây. Đã yêu cầu hủy.");
+                return false;
+            }
+            finally
+            {
+                if (worker == null || completed)
+                    WordSlot.Release();
+                else
+                    _ = FinishWordCleanupAsync(worker, outputPath);
+            }
+        }
+
+        private static async Task FinishWordCleanupAsync(Task<bool> worker, string tempPath)
+        {
+            try
+            {
+                try { await worker.ConfigureAwait(false); }
+                catch (OperationCanceledException) { }
+                File.Delete(tempPath);
+            }
+            catch (Exception ex)
+            {
+                Logger.Warning($"[File] Dọn phiên Word: {ex.Message}");
+            }
+            finally { WordSlot.Release(); }
+        }
+
+        private static Task<bool> StartWordWorker(
             string inputPath,
             string outputPath,
             string targetLabel,
@@ -258,11 +329,22 @@ namespace CMD_BOX_GUI.Services
                 object? documents = null;
                 object? doc = null;
                 bool converted = false;
+                bool enabled = false;
+                CancellationTokenRegistration registration = default;
 
                 try
                 {
                     cancellationToken.ThrowIfCancellationRequested();
 
+                    enabled = CoEnableCallCancellation(IntPtr.Zero) >= 0;
+                    if (!enabled) Logger.Warning("[Word] Không kích hoạt được cơ chế hủy COM. Vẫn áp dụng thời hạn chờ.");
+                    if (enabled)
+                    {
+                        uint threadId = GetCurrentThreadId();
+                        registration = cancellationToken.Register(() => CoCancelCall(threadId, 0));
+                    }
+
+                    cancellationToken.ThrowIfCancellationRequested();
                     Type? wordType = Type.GetTypeFromProgID("Word.Application");
                     if (wordType == null)
                     {
@@ -287,6 +369,7 @@ namespace CMD_BOX_GUI.Services
                         return;
                     }
 
+                    cancellationToken.ThrowIfCancellationRequested();
                     // Documents.Open(FileName, ConfirmConversions, ReadOnly, AddToRecentFiles, ..., Visible)
                     doc = documents.GetType().InvokeMember(
                         "Open",
@@ -327,6 +410,8 @@ namespace CMD_BOX_GUI.Services
                 finally
                 {
                     SafeCloseWord(doc, wordApp, documents);
+                    registration.Dispose();
+                    if (enabled) CoDisableCallCancellation(IntPtr.Zero);
                     if (cancellationToken.IsCancellationRequested)
                         tcs.TrySetCanceled(cancellationToken);
                     else
@@ -348,13 +433,13 @@ namespace CMD_BOX_GUI.Services
                 // wdDoNotSaveChanges = 0
                 doc?.GetType().InvokeMember("Close", BindingFlags.InvokeMethod, null, doc, new object[] { 0 });
             }
-            catch { }
+            catch (Exception ex) { Logger.Warning($"[Word] Close: {ex.GetBaseException().Message}"); }
 
             try
             {
                 wordApp?.GetType().InvokeMember("Quit", BindingFlags.InvokeMethod, null, wordApp, new object[] { 0 });
             }
-            catch { }
+            catch (Exception ex) { Logger.Warning($"[Word] Quit: {ex.GetBaseException().Message}"); }
 
             ReleaseComObject(doc);
             ReleaseComObject(documents);
@@ -382,7 +467,7 @@ namespace CMD_BOX_GUI.Services
             string targetLabel,
             CancellationToken cancellationToken)
         {
-            string tempRoot = Path.Combine(Path.GetTempPath(), "CMD_BOX_GUI_Doc_" + Guid.NewGuid().ToString("N"));
+            string tempRoot = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(outputPath))!, "CMD_BOX_GUI_Doc_" + Guid.NewGuid().ToString("N"));
             string tempOutDir = Path.Combine(tempRoot, "out");
             string tempProfileDir = Path.Combine(tempRoot, "profile");
 
@@ -422,7 +507,7 @@ namespace CMD_BOX_GUI.Services
                     expectedTempOut = Directory.GetFiles(tempOutDir, "*." + targetFormat).FirstOrDefault() ?? string.Empty;
                 }
 
-                if (string.IsNullOrEmpty(expectedTempOut) || !File.Exists(expectedTempOut))
+                if (string.IsNullOrEmpty(expectedTempOut) || !File.Exists(expectedTempOut) || new FileInfo(expectedTempOut).Length == 0)
                 {
                     Logger.Error($"[File] [LibreOffice] Không tìm thấy tệp {targetLabel} đầu ra cho {Path.GetFileName(inputPath)}.");
                     return false;

@@ -42,7 +42,7 @@ public partial class MediaService
                     if (!size.Success) throw new InvalidDataException("Không đọc được kích thước video đầu.");
                     width = int.Parse(size.Groups[1].Value) & ~1;
                     height = int.Parse(size.Groups[2].Value) & ~1;
-                    if (Regex.IsMatch(info, @"rotation of -?(90|270)\.0+ degrees")) (width, height) = (height, width);
+                    if (Regex.IsMatch(info, @"rotation of -?(90|270)(?:\.0+)? degrees")) (width, height) = (height, width);
                 }
                 bool sound = Regex.IsMatch(info, @"Stream [^\r\n]*Audio:");
                 string audio = sound ? "-map 0:a:0" : "-f lavfi -i anullsrc=r=48000:cl=stereo -map 1:a:0";
@@ -52,7 +52,7 @@ public partial class MediaService
                     $"-c:v libx264 -preset veryfast -crf 18 -af apad -shortest -c:a aac -ar 48000 -ac 2 -b:a 192k -map_metadata -1 \"{clip}\"";
                 Logger.Info($"[Nối video] {clips.Count + 1}/{files.Length} · {Path.GetFileName(input)}");
                 int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, onErrorLine: Logger.Warning, cancellationToken: ct);
-                if (code != 0 || !File.Exists(clip)) throw new IOException($"Không xử lý được {Path.GetFileName(input)}.");
+                if (code != 0 || !File.Exists(clip) || new FileInfo(clip).Length == 0) throw new IOException($"Không xử lý được {Path.GetFileName(input)}.");
                 clips.Add(clip);
             }
             progress.Report(files.Length);

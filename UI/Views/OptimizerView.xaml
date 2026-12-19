@@ -34,8 +34,10 @@
         <DockPanel Grid.Row="0" Margin="0,0,0,12">
             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Right">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding Visibility, ElementName=PnlOptGeneral}">
-                    <TextBlock x:Name="TxtDriveFree" Text="Đang đọc dung lượng ổ C:" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock x:Name="TxtDriveFree" Text="Đang đọc dung lượng ổ hệ thống" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <Button x:Name="BtnRefreshDrive" Content="🔄" Style="{StaticResource SecondaryButton}" Width="30" Height="30" Padding="0" FontSize="11.5" Margin="0,0,6,0" Click="BtnRefreshDrive_Click" ToolTip="Cập nhật lại dung lượng ổ đĩa khả dụng"/>
+                    <Button x:Name="BtnCancelCleanup" Content="Dừng" Click="CancelCleanup_Click" Visibility="Collapsed"
+                            Style="{StaticResource SecondaryButton}" Height="30" Margin="0,0,6,0"/>
                     <Button x:Name="BtnScanJunkSizes" Content="🔍 Quét dung lượng" Style="{StaticResource SecondaryButton}" Height="30" Padding="12,0" FontSize="11.5"
                             Click="BtnScanJunkSizes_Click" ToolTip="Quét lại dung lượng rác theo từng mục"/>
                 </StackPanel>
@@ -62,7 +64,7 @@
                 <StackPanel Margin="0,0,6,6">
                     <!-- Khối 1: Quick Clean -->
                     <Border Style="{StaticResource CleanupFeatureCard}">
-                        <Button x:Name="BtnCleanQuick" Style="{StaticResource CleanupActionButton}" Click="BtnCleanQuick_Click" ToolTip="Dọn nhanh %temp%, C:\Windows\Temp, WER, DirectX Shader Cache, Flush DNS &amp; Thùng rác.">
+                        <Button x:Name="BtnCleanQuick" Style="{StaticResource CleanupActionButton}" Click="BtnCleanQuick_Click" ToolTip="Dọn tệp tạm mặc định của người dùng và Windows, WER, DirectX Shader Cache, Flush DNS &amp; Thùng rác.">
                             <DockPanel>
                                 <TextBlock x:Name="TxtSizeQuick" Text="..." FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                 <StackPanel VerticalAlignment="Center">
@@ -75,12 +77,12 @@
 
                     <!-- Khối 2: Deep Clean PRO -->
                     <Border Style="{StaticResource CleanupFeatureCard}">
-                        <Button x:Name="BtnCleanPro" Style="{StaticResource CleanupActionButton}" Click="BtnCleanPro_Click" ToolTip="Dọn sâu bộ nhớ đệm và nhật ký Windows.">
+                        <Button x:Name="BtnCleanPro" Style="{StaticResource CleanupActionButton}" Click="BtnCleanPro_Click" ToolTip="Dọn bộ nhớ đệm và tệp log cũ.">
                             <DockPanel>
                                 <TextBlock x:Name="TxtSizePro" Text="..." FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="🔥 Deep Clean PRO" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                    <TextBlock Text="Dọn sâu bộ nhớ đệm và nhật ký Windows" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="Dọn bộ nhớ đệm và tệp log cũ" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
                             </DockPanel>
                         </Button>
