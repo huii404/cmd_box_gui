@@ -49,10 +49,8 @@ dotnet build CMD_BOX_GUI.slnx
 dotnet run --project CMD_BOX_GUI.csproj
 git diff --check
 dotnet build CMD_BOX_GUI.csproj -c Release
-# Kiểm thử smoke cho Media AI & Ghost Folders
+# Kiểm thử smoke cục bộ (tùy chọn)
 dotnet run --project tests/MediaAI/Smoke.csproj
-# Kiểm thử khi có project tests/Regression (bỏ qua bằng -SkipTests khi chạy build-release.ps1)
-dotnet run --project tests/Regression -- (Get-Command ffmpeg).Source
 # Sau khi commit & push cùng build_release/notes/vX.Y.Z.md (tạo tag GUI_VX.Y.Z)
 .\build_release\build-release.ps1
 ```

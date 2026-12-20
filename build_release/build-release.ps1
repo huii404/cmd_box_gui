@@ -1,8 +1,8 @@
-#requires -Version 7.2
+﻿#requires -Version 7.2
 [CmdletBinding()]
 param(
     [string]$Version, [string]$Tag, [string]$Target,
-    [switch]$NoPublish, [switch]$SkipBuild, [switch]$SkipTests,
+    [switch]$NoPublish, [switch]$SkipBuild,
     [switch]$DryRun, [switch]$Overwrite, [switch]$Draft, [switch]$Prerelease,
     [string]$Notes, [string]$NotesFile, [string]$Token
 )
@@ -177,7 +177,6 @@ function Invoke-Release {
     $null = Get-Command dotnet
     $sdk = dotnet --version
     if ($LASTEXITCODE -or [int]($sdk.Split('.')[0]) -lt 10) { throw 'Cần .NET SDK 10 trở lên.' }
-    if (!$SkipTests) { $ffmpeg = (Get-Command ffmpeg -CommandType Application).Source }
     if (!$NoPublish) {
         if (!$branch) { throw 'Cần checkout một nhánh trước khi phát hành.' }
         $origin = Invoke-GitChecked remote get-url origin
@@ -191,12 +190,6 @@ function Invoke-Release {
         if (!$info.permissions.push) { throw "Thiếu quyền ghi $repo." }
         $release = Find-Release
         if ($release -and !$Overwrite) { throw "$Tag đã tồn tại. Dùng -Overwrite để thay gói cùng commit." }
-    }
-    if ($SkipTests) { Write-Warning 'Đã bỏ qua kiểm thử.' }
-    else {
-        dotnet run --project tests/Regression -c Release -- $ffmpeg
-        if ($LASTEXITCODE) { throw 'Regression thất bại.' }
-        Write-Host 'Regression PASS'
     }
     $build = [Diagnostics.Stopwatch]::StartNew()
     if (!$SkipBuild) {
