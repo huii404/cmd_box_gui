@@ -44,3 +44,10 @@ config.json
 
 publish/
 *.exe
+
+# Local secrets & environment variables
+.env
+.env.*
+!.env.example
+img/*
+build_release/notes

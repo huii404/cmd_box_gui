@@ -304,7 +304,11 @@
                         <TextBlock x:Name="TxtStatusTerminal" Text="⬓ Terminal: Hiện" FontSize="11" Foreground="{DynamicResource StatusBarFg}"/>
                     </Button>
 
-                    <TextBlock x:Name="TxtStatusBattery" Text="🔋 Pin: --%" FontSize="11" Foreground="{DynamicResource StatusBarFg}" VerticalAlignment="Center" Padding="5,0" Margin="0,0,8,0" ToolTip="Trạng thái pin laptop"/>
+                    <Button x:Name="BtnStatusBattery" Click="BtnStatusBattery_Click" Background="Transparent"
+                            BorderThickness="0" Cursor="Hand" Padding="5,0" Margin="0,0,8,0"
+                            AutomationProperties.Name="Xuất báo cáo pin HTML" ToolTip="Xuất báo cáo pin HTML">
+                        <TextBlock x:Name="TxtStatusBattery" Text="🔋 Pin: --%" FontSize="11" Foreground="{DynamicResource StatusBarFg}"/>
+                    </Button>
                 </StackPanel>
 
                 <!-- Right Status: App Version -->

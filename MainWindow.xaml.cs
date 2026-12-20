@@ -587,6 +587,30 @@ namespace CMD_BOX_GUI
             TxtTerminal.ScrollToEnd();
         }
 
+        private async void BtnStatusBattery_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new SaveFileDialog
+            {
+                Title = "Lưu báo cáo pin",
+                Filter = "Báo cáo HTML (*.html)|*.html",
+                FileName = $"battery-report-{DateTime.Now:yyyyMMdd-HHmm}.html",
+                DefaultExt = ".html"
+            };
+            if (dialog.ShowDialog(this) != true) return;
+
+            BtnStatusBattery.IsEnabled = false;
+            try
+            {
+                if (!await UtilityService.ExportBatteryReportHtmlAsync(dialog.FileName)) return;
+                TelemetryDbService.RecordUsage("util_battery_export", "Xuất Báo Cáo Pin", "Thanh trạng thái",
+                    Path.GetFileName(dialog.FileName));
+                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{dialog.FileName}\"")
+                    { UseShellExecute = true });
+            }
+            catch (Exception ex) { Logger.Error($"[Pin] {ex.Message}"); }
+            finally { BtnStatusBattery.IsEnabled = true; }
+        }
+
         private void UpdateBatteryStatus()
         {
             if (TxtStatusBattery == null) return;
@@ -596,7 +620,7 @@ namespace CMD_BOX_GUI
                 status.BatteryLifePercent > 100)
             {
                 TxtStatusBattery.Text = "🔌 Nguồn AC";
-                TxtStatusBattery.ToolTip = "Không phát hiện pin laptop";
+                BtnStatusBattery.ToolTip = "Không phát hiện pin laptop · Thử xuất báo cáo HTML";
                 return;
             }
 
@@ -604,9 +628,9 @@ namespace CMD_BOX_GUI
             TxtStatusBattery.Text = isCharging
                 ? $"⚡ Pin: {status.BatteryLifePercent}%"
                 : $"🔋 Pin: {status.BatteryLifePercent}%";
-            TxtStatusBattery.ToolTip = isCharging
-                ? $"Pin laptop: {status.BatteryLifePercent}% (Đang cắm sạc)"
-                : $"Pin laptop: {status.BatteryLifePercent}% (Đang dùng pin)";
+            BtnStatusBattery.ToolTip = isCharging
+                ? $"Pin laptop: {status.BatteryLifePercent}% (Đang cắm sạc) · Xuất báo cáo HTML"
+                : $"Pin laptop: {status.BatteryLifePercent}% (Đang dùng pin) · Xuất báo cáo HTML";
         }
 
         protected override void OnSourceInitialized(EventArgs e)

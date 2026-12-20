@@ -1,398 +1,260 @@
-﻿param(
-    [string]$Version,
-    [string]$Tag,
-    [switch]$NoPublish,
-    [switch]$SkipBuild,
-    [switch]$Draft,
-    [switch]$Prerelease,
-    [switch]$DryRun,
-    [string]$Notes,
-    [string]$NotesFile,
-    [string]$Target,
-    [string]$Token
+#requires -Version 7.2
+[CmdletBinding()]
+param(
+    [string]$Version, [string]$Tag, [string]$Target,
+    [switch]$NoPublish, [switch]$SkipBuild, [switch]$SkipTests,
+    [switch]$DryRun, [switch]$Overwrite, [switch]$Draft, [switch]$Prerelease,
+    [string]$Notes, [string]$NotesFile, [string]$Token
 )
 
-$ErrorActionPreference = "Stop"
-$repoRoot = Split-Path -Parent $PSScriptRoot
-Set-Location $repoRoot
-
-function Get-GitHubRepo {
-    $remoteUrl = (git remote get-url origin 2>$null)
-    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($remoteUrl)) {
-        throw "Không tìm thấy git remote 'origin'."
-    }
-    $remoteUrl = $remoteUrl.Trim()
-    if ($remoteUrl -match 'github\.com[:/](?<owner>[^/]+)/(?<repo>[^/.]+?)(?:\.git)?$') {
-        return "$($Matches.owner)/$($Matches.repo)"
-    }
-    throw "Remote 'origin' không phải repository GitHub hợp lệ: $remoteUrl"
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$timer = [Diagnostics.Stopwatch]::StartNew()
+$flags = @{}
+foreach ($key in 'Draft','Prerelease') {
+    if ($PSBoundParameters.ContainsKey($key)) { $flags[$key.ToLowerInvariant()] = [bool]$PSBoundParameters[$key] }
 }
 
-function Get-PreviousReleaseTag {
-    param([string]$ExcludeTag)
-    $tags = git tag --sort=-creatordate 2>$null
-    if ($LASTEXITCODE -ne 0 -or -not $tags) { return $null }
-    foreach ($t in $tags) {
-        $name = $t.Trim()
-        if ($name -and $name -ne $ExcludeTag -and $name -match '^(?:GUI_)?[vV]?\d+\.\d+\.\d+$') {
-            return $name
-        }
-    }
-    return $null
+function Invoke-GitChecked {
+    $result = & git @args
+    if ($LASTEXITCODE) { throw "Git failed: git $args" }
+    return $result
 }
 
-function New-ReleaseNotes {
-    param(
-        [string]$RepoSlug,
-        [string]$ReleaseTag,
-        [string]$AssetName,
-        [double]$ZipSizeMB,
-        [string]$Sha256,
-        [string]$CustomNotes,
-        [string]$CustomNotesFile
-    )
-
-    if ($CustomNotesFile) {
-        if (-not (Test-Path -LiteralPath $CustomNotesFile)) {
-            throw "Không tìm thấy file ghi chú: $CustomNotesFile"
-        }
-        return (Get-Content -LiteralPath $CustomNotesFile -Raw -Encoding UTF8).Trim()
+function Get-ReleaseToken {
+    foreach ($value in $Token,$env:GH_TOKEN,$env:GITHUB_TOKEN) {
+        if ($value -and $value.Trim()) { return $value.Trim() }
     }
-    if (-not [string]::IsNullOrWhiteSpace($CustomNotes)) {
-        return $CustomNotes.Trim()
+    if (Get-Command gh -ErrorAction SilentlyContinue) {
+        $value = gh auth token --hostname github.com 2>$null
+        if (!$LASTEXITCODE -and $value) { return $value.Trim() }
     }
-
-    $prevTag = Get-PreviousReleaseTag -ExcludeTag $ReleaseTag
-    $logArgs = @("log", "--no-merges", "--pretty=format:%s")
-    if ($prevTag) {
-        $logArgs += "$prevTag..HEAD"
-    } else {
-        $logArgs += "-n"
-        $logArgs += "20"
-    }
-
-    $rawCommits = git @logArgs 2>$null
-    $groups = [ordered]@{
-        "feat"     = @{ Title = "Tính năng mới"; Items = [System.Collections.Generic.List[string]]::new() }
-        "fix"      = @{ Title = "Sửa lỗi"; Items = [System.Collections.Generic.List[string]]::new() }
-        "ui"       = @{ Title = "Giao diện (UI/UX)"; Items = [System.Collections.Generic.List[string]]::new() }
-        "perf"     = @{ Title = "Hiệu năng"; Items = [System.Collections.Generic.List[string]]::new() }
-        "refactor" = @{ Title = "Tái cấu trúc"; Items = [System.Collections.Generic.List[string]]::new() }
-        "docs"     = @{ Title = "Tài liệu"; Items = [System.Collections.Generic.List[string]]::new() }
-        "chore"    = @{ Title = "Bảo trì & Khác"; Items = [System.Collections.Generic.List[string]]::new() }
-        "other"    = @{ Title = "Thay đổi khác"; Items = [System.Collections.Generic.List[string]]::new() }
-    }
-
-    if ($rawCommits) {
-        foreach ($line in $rawCommits) {
-            $msg = $line.Trim()
-            if (-not $msg) { continue }
-
-            $category = "other"
-            $cleanMsg = $msg
-            if ($msg -match '^(?:v?\d+\.\d+\.\d+\s+)?\[(?<type>[^\]]+)\]\s*(?<rest>.+)$') {
-                $type = $Matches.type.ToLowerInvariant()
-                $cleanMsg = $Matches.rest.Trim()
-                switch -Regex ($type) {
-                    '^(code|feat|feature)$' { $category = "feat" }
-                    '^(bug|fix|error|hotfix)$' { $category = "fix" }
-                    '^(ui|ux|style)$' { $category = "ui" }
-                    '^(perf|performance)$' { $category = "perf" }
-                    '^(refactor)$' { $category = "refactor" }
-                    '^(docs|doc)$' { $category = "docs" }
-                    '^(chore|build|ci|test)$' { $category = "chore" }
-                    default { $category = "other" }
-                }
+    if (Test-Path -LiteralPath .env) {
+        foreach ($line in Get-Content -LiteralPath .env) {
+            if ($line -match '^\s*(?:export\s+)?(?:GH_TOKEN|GITHUB_TOKEN)\s*=\s*(.+)$') {
+                $value = $Matches[1].Trim().Trim('"',"'")
+                if ($value) { return $value }
             }
-            $groups[$category].Items.Add("- $cleanMsg")
         }
     }
-
-    $sb = [System.Text.StringBuilder]::new()
-    [void]$sb.AppendLine("## Ghi chú phát hành $ReleaseTag")
-    [void]$sb.AppendLine()
-
-    $hasItems = $false
-    foreach ($entry in $groups.Values) {
-        if ($entry.Items.Count -gt 0) {
-            $hasItems = $true
-            [void]$sb.AppendLine("### $($entry.Title)")
-            foreach ($item in $entry.Items) {
-                [void]$sb.AppendLine($item)
-            }
-            [void]$sb.AppendLine()
-        }
-    }
-
-    if (-not $hasItems) {
-        [void]$sb.AppendLine("- Cập nhật và cải thiện độ ổn định.")
-        [void]$sb.AppendLine()
-    }
-
-    [void]$sb.AppendLine("### Thông tin gói cài đặt")
-    [void]$sb.AppendLine("- Tệp: ``$AssetName`` ($ZipSizeMB MB)")
-    if ($Sha256) {
-        [void]$sb.AppendLine("- SHA-256: ``$Sha256``")
-    }
-    if ($prevTag -and $RepoSlug) {
-        [void]$sb.AppendLine()
-        [void]$sb.AppendLine("**Full Changelog**: https://github.com/$RepoSlug/compare/$prevTag...$ReleaseTag")
-    }
-
-    return $sb.ToString().Trim()
+    $value = Read-Host 'GitHub token' -MaskInput
+    if (!$value) { throw 'Thiếu GitHub token.' }
+    return $value
 }
 
-function Get-GitHubToken {
-    param([string]$ExplicitToken)
-    if (-not [string]::IsNullOrWhiteSpace($ExplicitToken)) { return $ExplicitToken.Trim() }
-    if (-not [string]::IsNullOrWhiteSpace($env:GITHUB_TOKEN)) { return $env:GITHUB_TOKEN.Trim() }
-    if (-not [string]::IsNullOrWhiteSpace($env:GH_TOKEN)) { return $env:GH_TOKEN.Trim() }
-
-    $secure = Read-Host -Prompt "Nhập GitHub Personal Access Token (quyền repo/contents:write)" -AsSecureString
-    if (-not $secure -or $secure.Length -eq 0) {
-        throw "Cần GitHub Token (hoặc cài đặt GitHub CLI 'gh' và đăng nhập) để đẩy release."
+function Invoke-ReleaseApi($Method, $Route, $Payload, $File) {
+    $options = @{
+        Method = $Method
+        Headers = @{ Authorization = "Bearer $apiToken"; Accept = 'application/vnd.github+json' }
+        Uri = "https://api.github.com/repos/$repo$Route"
+        ErrorAction = 'Stop'
+        TimeoutSec = 300
     }
-    $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
-    try {
-        return [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
-    } finally {
-        [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+    if ($File) {
+        $options.Uri = "https://uploads.github.com/repos/$repo$Route"
+        $options.InFile = $File
+        $options.ContentType = 'application/zip'
+    } elseif ($Payload) {
+        $options.Body = [Text.Encoding]::UTF8.GetBytes(($Payload | ConvertTo-Json -Depth 6))
+        $options.ContentType = 'application/json; charset=utf-8'
+    }
+    Invoke-RestMethod @options
+}
+
+function Find-Release {
+    # Include drafts, which may have no Git tag yet.
+    for ($page = 1; ; $page++) {
+        $batch = Invoke-ReleaseApi GET "/releases?per_page=100&page=$page"
+        $found = @($batch | Where-Object tag_name -CEQ $Tag)
+        if ($found.Count -gt 1) { throw "Nhiều release cùng tag $Tag." }
+        if ($found.Count) { return $found[0] }
+        if ($batch.Count -lt 100) { return }
     }
 }
 
-function Publish-WithGhCli {
-    param(
-        [string]$RepoSlug,
-        [string]$ReleaseTag,
-        [string]$ZipPath,
-        [string]$Body,
-        [string]$TargetBranch,
-        [bool]$IsDraft,
-        [bool]$IsPrerelease
-    )
-
-    $tempNotes = [System.IO.Path]::GetTempFileName()
-    try {
-        [System.IO.File]::WriteAllText($tempNotes, $Body, (New-Object System.Text.UTF8Encoding($false)))
-
-        & gh release view $ReleaseTag --repo $RepoSlug *> $null
-        if ($LASTEXITCODE -eq 0) {
-            Write-Host "==> Release $ReleaseTag đã tồn tại, đang cập nhật ghi chú và ghi đè file zip..." -ForegroundColor Cyan
-            $editArgs = @("release", "edit", $ReleaseTag, "--repo", $RepoSlug, "--title", $ReleaseTag, "--notes-file", $tempNotes)
-            if ($IsDraft) { $editArgs += "--draft" } else { $editArgs += "--draft=false" }
-            if ($IsPrerelease) { $editArgs += "--prerelease" } else { $editArgs += "--prerelease=false" }
-            & gh @editArgs
-            if ($LASTEXITCODE -ne 0) { throw "gh release edit thất bại (mã thoát: $LASTEXITCODE)." }
-
-            & gh release upload $ReleaseTag $ZipPath --repo $RepoSlug --clobber
-            if ($LASTEXITCODE -ne 0) { throw "gh release upload thất bại (mã thoát: $LASTEXITCODE)." }
-        } else {
-            Write-Host "==> Đang tạo release $ReleaseTag bằng GitHub CLI..." -ForegroundColor Cyan
-            $createArgs = @("release", "create", $ReleaseTag, $ZipPath, "--repo", $RepoSlug, "--title", $ReleaseTag, "--notes-file", $tempNotes)
-            if ($TargetBranch) { $createArgs += @("--target", $TargetBranch) }
-            if ($IsDraft) { $createArgs += "--draft" }
-            if ($IsPrerelease) { $createArgs += "--prerelease" }
-            & gh @createArgs
-            if ($LASTEXITCODE -ne 0) { throw "gh release create thất bại (mã thoát: $LASTEXITCODE)." }
-        }
-    } finally {
-        Remove-Item -LiteralPath $tempNotes -Force -ErrorAction SilentlyContinue
+function Assert-Source {
+    if (Invoke-GitChecked status --porcelain) { throw 'Còn thay đổi chưa commit. Dùng -NoPublish để build local.' }
+    if ((Invoke-GitChecked rev-parse HEAD) -ne $sha) { throw 'HEAD đã thay đổi.' }
+    $refs = @(Invoke-GitChecked ls-remote origin "refs/heads/$branch" "refs/tags/$Tag" "refs/tags/$Tag^{}")
+    $remote = @{}
+    foreach ($line in $refs) {
+        $hash,$ref = $line -split '\s+',2
+        $remote[$ref] = $hash
     }
+    if ($remote["refs/heads/$branch"] -ne $sha) { throw "origin/$branch chưa trùng HEAD $sha." }
+    $tagHash = $remote["refs/tags/$Tag^{}"] ?? $remote["refs/tags/$Tag"]
+    if ($tagHash -and $tagHash -ne $sha) { throw "$Tag trỏ đến commit khác." }
 }
 
-function Publish-WithRestApi {
-    param(
-        [string]$RepoSlug,
-        [string]$ReleaseTag,
-        [string]$ZipPath,
-        [string]$Body,
-        [string]$TargetBranch,
-        [bool]$IsDraft,
-        [bool]$IsPrerelease,
-        [string]$ApiToken
-    )
-
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $headers = @{
-        "Authorization"        = "Bearer $ApiToken"
-        "Accept"               = "application/vnd.github+json"
-        "X-GitHub-Api-Version" = "2022-11-28"
-        "User-Agent"           = "CMD-BOX-GUI-ReleaseScript"
+function Publish-Package($release, $body) {
+    $metadata = @{ name = $Tag; body = $body }
+    foreach ($k in $flags.Keys) { $metadata[$k] = $flags[$k] }
+    if (!$release) {
+        $release = Invoke-ReleaseApi POST '/releases' @{
+            tag_name = $Tag; name = $Tag; draft = $true; target_commitish = $sha
+        }
+        $metadata.draft = [bool]$Draft
+    } elseif ($release.draft) {
+        $metadata.target_commitish = $sha
     }
-
-    $assetName = [System.IO.Path]::GetFileName($ZipPath)
-    $baseApi = "https://api.github.com/repos/$RepoSlug"
-    $release = $null
-
+    $route = "/releases/$($release.id)"
+    $old = $release.assets | Where-Object name -CEQ $assetName
+    $id = [guid]::NewGuid().ToString('N')
+    $pending = "pending-$id.zip"
+    $new = Invoke-ReleaseApi POST "$route/assets?name=$pending" -File $zipPath
+    if (!$new.id -or $new.state -ne 'uploaded' -or $new.size -ne $bytes -or $new.digest -ne "sha256:$digest") {
+        throw "Upload chưa xác minh được. Kiểm tra $pending trên GitHub."
+    }
+    $saved = $false
+    $renamed = $false
     try {
-        $release = Invoke-RestMethod -Method Get -Uri "$baseApi/releases/tags/$ReleaseTag" -Headers $headers -ErrorAction Stop
+        if ($old) {
+            $null = Invoke-ReleaseApi PATCH "/releases/assets/$($old.id)" @{ name = "backup-$id.zip" }
+            $saved = $true
+        }
+        $null = Invoke-ReleaseApi PATCH "/releases/assets/$($new.id)" @{ name = $assetName }
+        $renamed = $true
+        $result = Invoke-ReleaseApi PATCH $route $metadata
     } catch {
-        $statusCode = $null
-        if ($_.Exception.Response -and $_.Exception.Response.StatusCode) {
-            $statusCode = [int]$_.Exception.Response.StatusCode
-        }
-        if ($statusCode -ne 404) {
-            throw "Không thể kiểm tra release $ReleaseTag trên GitHub: $($_.Exception.Message)"
-        }
+        $failure = $_
+        # Never delete either copy if the server response is ambiguous.
+        try {
+            if ($renamed) { $null = Invoke-ReleaseApi PATCH "/releases/assets/$($new.id)" @{ name = $pending } }
+            if ($saved) { $null = Invoke-ReleaseApi PATCH "/releases/assets/$($old.id)" @{ name = $assetName } }
+        } catch { Write-Warning "Kiểm tra hai asset của $Tag trên GitHub: $_" }
+        throw $failure
     }
-
-    $payloadObj = @{
-        tag_name   = $ReleaseTag
-        name       = $ReleaseTag
-        body       = $Body
-        draft      = $IsDraft
-        prerelease = $IsPrerelease
+    if ($saved) {
+        try { $null = Invoke-ReleaseApi DELETE "/releases/assets/$($old.id)" }
+        catch { Write-Warning "Đã phát hành, còn backup-$id.zip trên GitHub." }
     }
-    if (-not $release -and $TargetBranch) {
-        $payloadObj.target_commitish = $TargetBranch
-    }
-    $payloadBytes = [System.Text.Encoding]::UTF8.GetBytes(($payloadObj | ConvertTo-Json -Depth 5))
-
-    if ($release) {
-        Write-Host "==> Release $ReleaseTag đã tồn tại, đang cập nhật ghi chú..." -ForegroundColor Cyan
-        $release = Invoke-RestMethod -Method Patch -Uri "$baseApi/releases/$($release.id)" -Headers $headers `
-            -ContentType "application/json; charset=utf-8" -Body $payloadBytes
-
-        $existingAsset = $release.assets | Where-Object { $_.name -eq $assetName }
-        foreach ($asset in $existingAsset) {
-            Write-Host "==> Xóa asset cũ: $($asset.name)" -ForegroundColor Yellow
-            Invoke-RestMethod -Method Delete -Uri "$baseApi/releases/assets/$($asset.id)" -Headers $headers | Out-Null
-        }
-    } else {
-        Write-Host "==> Đang tạo release $ReleaseTag qua GitHub REST API..." -ForegroundColor Cyan
-        $release = Invoke-RestMethod -Method Post -Uri "$baseApi/releases" -Headers $headers `
-            -ContentType "application/json; charset=utf-8" -Body $payloadBytes
-    }
-
-    $encodedName = [System.Uri]::EscapeDataString($assetName)
-    $uploadUrl = "https://uploads.github.com/repos/$RepoSlug/releases/$($release.id)/assets?name=$encodedName"
-    Write-Host "==> Đang tải lên $assetName..." -ForegroundColor Cyan
-    $uploaded = Invoke-RestMethod -Method Post -Uri $uploadUrl -Headers $headers `
-        -ContentType "application/zip" -InFile $ZipPath
-
-    Write-Host "   Release URL: $($release.html_url)" -ForegroundColor Green
-    Write-Host "   Asset URL:   $($uploaded.browser_download_url)" -ForegroundColor Green
+    Write-Host "GitHub: $($result.html_url)"
 }
 
-# Đồng bộ phiên bản từ CMD_BOX_GUI.csproj
-[xml]$project = Get-Content -LiteralPath (Join-Path $repoRoot "CMD_BOX_GUI.csproj") -Raw
-$rawVersion = "$($project.Project.PropertyGroup.Version)".Trim()
-$projectVersion = "v$rawVersion"
-if ($Version -and $Version -cne $projectVersion) {
-    throw "Version $Version không khớp CMD_BOX_GUI.csproj ($projectVersion)."
-}
-$Version = $projectVersion
-if ([string]::IsNullOrWhiteSpace($Tag)) {
-    $Tag = "GUI_V$rawVersion"
-}
-
-$publishDir = Join-Path $repoRoot "publish"
-$outDir = Join-Path $publishDir "win-x64"
-$exePath = Join-Path $outDir "CMD_BOX_GUI.exe"
-$assetName = "CMD_BOX_GUI-win-x64-$Version.zip"
-$zipPath = Join-Path $publishDir $assetName
-
-if (-not $SkipBuild) {
-    if (Test-Path $publishDir) {
-        Remove-Item -Recurse -Force $publishDir
-    }
-
-    Write-Host "==> Đang publish CMD_BOX_GUI ($Version, Release, win-x64)..." -ForegroundColor Cyan
-    dotnet publish CMD_BOX_GUI.csproj -c Release -r win-x64 --self-contained true `
-        -p:PublishSingleFile=true `
-        -p:IncludeNativeLibrariesForSelfExtract=true `
-        -p:IncludeAllContentForSelfExtract=true `
-        -p:EnableCompressionInSingleFile=true `
-        -p:DebugType=none `
-        -p:DebugSymbols=false `
-        -o $outDir
-
-    if ($LASTEXITCODE -ne 0) {
-        throw "dotnet publish thất bại (mã thoát: $LASTEXITCODE)."
-    }
-
-    if (-not (Test-Path $exePath)) {
-        throw "Không tìm thấy file đầu ra: $exePath"
-    }
-
-    $extraFiles = Get-ChildItem -Path $outDir | Where-Object { $_.Name -ne "CMD_BOX_GUI.exe" }
-    if ($extraFiles.Count -gt 0) {
-        Write-Warning "Phát hiện tệp phụ trong $($outDir): $($extraFiles.Name -join ', ')"
-    }
-
-    Write-Host "==> Đang nén thành $zipPath..." -ForegroundColor Cyan
-    Compress-Archive -Path $exePath -DestinationPath $zipPath -Force
-} else {
-    if (-not (Test-Path -LiteralPath $zipPath)) {
-        throw "Không tìm thấy file zip để bỏ qua bước build: $zipPath"
-    }
-    Write-Host "==> Bỏ qua build, dùng file zip sẵn có: $zipPath" -ForegroundColor Yellow
-}
-
-$exeMB = if (Test-Path -LiteralPath $exePath) { [math]::Round((Get-Item $exePath).Length / 1MB, 2) } else { $null }
-$zipMB = [math]::Round((Get-Item $zipPath).Length / 1MB, 2)
-$zipSha256 = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
-
-Write-Host "==> Hoàn tất đóng gói!" -ForegroundColor Green
-if ($null -ne $exeMB) { Write-Host "   EXE: $exePath ($exeMB MB)" }
-Write-Host "   ZIP: $zipPath ($zipMB MB)"
-Write-Host "   TAG: $Tag"
-Write-Host "   SHA-256: $zipSha256"
-
-if (-not $NoPublish -or $DryRun) {
-    $repoSlug = Get-GitHubRepo
-
-    # Đồng bộ tag từ origin để tính đúng khoảng commit cho ghi chú phát hành
-    if (-not $DryRun) {
-        git fetch --tags --quiet 2>$null | Out-Null
-    }
-
-    $dirty = git status --porcelain 2>$null
-    if ($dirty) {
-        Write-Warning "Working tree đang có thay đổi chưa commit. Ghi chú phát hành chỉ lấy từ các commit đã có trong HEAD."
-    }
-
-    if ([string]::IsNullOrWhiteSpace($Target)) {
-        $branch = (git rev-parse --abbrev-ref HEAD 2>$null)
-        if ($branch -and $branch.Trim() -ne "HEAD") {
-            $Target = $branch.Trim()
+function Test-Package($path) {
+    if ((Get-Item -LiteralPath $path).Length -gt 256MB) { throw 'ZIP vượt 256 MiB.' }
+    $archive = [IO.Compression.ZipFile]::OpenRead($path)
+    try {
+        $entry = $archive.GetEntry('CMD_BOX_GUI.exe')
+        if ($archive.Entries.Count -ne 1 -or !$entry -or $entry.Length -le 0 -or $entry.Length -gt 256MB) {
+            throw 'ZIP không tương thích với AppUpdateService.'
         }
+        $stream = $entry.Open()
+        try { return (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+        finally { $stream.Dispose() }
+    } finally { $archive.Dispose() }
+}
+
+function Invoke-Release {
+    $project = 'CMD_BOX_GUI.csproj'
+    $raw = ([xml](Get-Content $project -Raw)).Project.PropertyGroup.Version.Trim()
+    if ($raw -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') { throw "Version không hợp lệ: $raw" }
+    if ($Version -and $Version -cne "v$raw") { throw 'Version không khớp csproj.' }
+    if ($Tag -and $Tag -cne "GUI_V$raw") { throw 'Tag không khớp csproj.' }
+    $Tag = "GUI_V$raw"
+    $assetName = "CMD_BOX_GUI-win-x64-v$raw.zip"
+    $base = Join-Path $root "publish/v$raw"
+    $zipPath = Join-Path $base $assetName
+    $manifest = Join-Path $base 'package.json'
+    if ($Notes -and $NotesFile) { throw 'Chỉ chọn -Notes hoặc -NotesFile.' }
+    $text = $Notes
+    if (!$text) {
+        $file = $NotesFile ? $NotesFile : "build_release/notes/v$raw.md"
+        $text = Get-Content -LiteralPath $file -Raw -Encoding utf8
     }
-
-    $releaseNotes = New-ReleaseNotes -RepoSlug $repoSlug -ReleaseTag $Tag -AssetName $assetName `
-        -ZipSizeMB $zipMB -Sha256 $zipSha256 -CustomNotes $Notes -CustomNotesFile $NotesFile
-
+    if ([string]::IsNullOrWhiteSpace($text)) { throw 'Ghi chú phát hành trống.' }
+    $sha = Invoke-GitChecked rev-parse HEAD
+    $branch = Invoke-GitChecked branch --show-current
+    if ($Target -and $Target -cne $branch -and $Target -cne $sha) { throw 'Target phải là nhánh hiện tại hoặc SHA của HEAD.' }
+    $dirty = [bool](Invoke-GitChecked status --porcelain)
+    Write-Host "$Tag | $branch | $sha | dirty=$dirty"
     if ($DryRun) {
-        Write-Host ""
-        Write-Host "========== DRY RUN (không push lên GitHub) ==========" -ForegroundColor Magenta
-        Write-Host "Repo:   $repoSlug"
-        Write-Host "Tag:    $Tag"
-        Write-Host "Target: $Target"
-        Write-Host "Asset:  $assetName ($zipMB MB)"
-        Write-Host "Draft:  $($Draft.IsPresent) | Prerelease: $($Prerelease.IsPresent)"
-        Write-Host "--- Release Notes ---" -ForegroundColor Cyan
-        Write-Host $releaseNotes
-        Write-Host "=====================================================" -ForegroundColor Magenta
+        Write-Host "DRY RUN | $zipPath | Draft=$Draft | Prerelease=$Prerelease"
+        Write-Host $text
+        Write-Host 'Dung lượng và SHA-256 được thêm sau khi đóng gói.'
         return
     }
-
-    $ghCmd = Get-Command gh -ErrorAction SilentlyContinue
-    $useGh = $false
-    if ($ghCmd -and [string]::IsNullOrWhiteSpace($Token)) {
-        & gh auth status *> $null
-        if ($LASTEXITCODE -eq 0) {
-            $useGh = $true
+    $null = Get-Command dotnet
+    $sdk = dotnet --version
+    if ($LASTEXITCODE -or [int]($sdk.Split('.')[0]) -lt 10) { throw 'Cần .NET SDK 10 trở lên.' }
+    if (!$SkipTests) { $ffmpeg = (Get-Command ffmpeg -CommandType Application).Source }
+    if (!$NoPublish) {
+        if (!$branch) { throw 'Cần checkout một nhánh trước khi phát hành.' }
+        $origin = Invoke-GitChecked remote get-url origin
+        if ($origin -notmatch '^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([\w.-]+/[\w.-]+?)(?:\.git)?/?$') {
+            throw 'Origin GitHub không hợp lệ.'
         }
+        $repo = $Matches[1]
+        Assert-Source
+        $apiToken = Get-ReleaseToken
+        $info = Invoke-ReleaseApi GET ''
+        if (!$info.permissions.push) { throw "Thiếu quyền ghi $repo." }
+        $release = Find-Release
+        if ($release -and !$Overwrite) { throw "$Tag đã tồn tại. Dùng -Overwrite để thay gói cùng commit." }
     }
-
-    if ($useGh) {
-        Publish-WithGhCli -RepoSlug $repoSlug -ReleaseTag $Tag -ZipPath $zipPath -Body $releaseNotes `
-            -TargetBranch $Target -IsDraft $Draft.IsPresent -IsPrerelease $Prerelease.IsPresent
+    if ($SkipTests) { Write-Warning 'Đã bỏ qua kiểm thử.' }
+    else {
+        dotnet run --project tests/Regression -c Release -- $ffmpeg
+        if ($LASTEXITCODE) { throw 'Regression thất bại.' }
+        Write-Host 'Regression PASS'
+    }
+    $build = [Diagnostics.Stopwatch]::StartNew()
+    if (!$SkipBuild) {
+        $stage = Join-Path $base ([guid]::NewGuid().ToString('N'))
+        $out = Join-Path $stage 'win-x64'
+        $exe = Join-Path $out 'CMD_BOX_GUI.exe'
+        $package = Join-Path $stage $assetName
+        dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=false -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o $out
+        if ($LASTEXITCODE) { throw 'dotnet publish thất bại.' }
+        $files = @(Get-ChildItem -LiteralPath $out -Force)
+        if ($files.Count -ne 1 -or !(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Kiểm tra tệp phụ trong $out." }
+        $v = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
+        if ("$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart)" -ne $raw) { throw 'Sai phiên bản EXE.' }
+        Compress-Archive -LiteralPath $exe -DestinationPath $package -CompressionLevel Optimal
+        $exeHash = Test-Package $package
+        if ($exeHash -ne (Get-FileHash -LiteralPath $exe).Hash) { throw 'EXE trong ZIP không khớp.' }
+        $hash = (Get-FileHash -LiteralPath $package).Hash
+        $record = @{ sha = $sha; dirty = $dirty; digest = $hash; exe = $exeHash; tag = $Tag }
+        $record | ConvertTo-Json | Set-Content -LiteralPath "$stage/package.json" -Encoding utf8
+        [IO.File]::Move($package,$zipPath,$true)
+        [IO.File]::Move("$stage/package.json",$manifest,$true)
+        [IO.File]::Delete($exe)
+        [IO.Directory]::Delete($out)
+        [IO.Directory]::Delete($stage)
     } else {
-        $apiToken = Get-GitHubToken -ExplicitToken $Token
-        Publish-WithRestApi -RepoSlug $repoSlug -ReleaseTag $Tag -ZipPath $zipPath -Body $releaseNotes `
-            -TargetBranch $Target -IsDraft $Draft.IsPresent -IsPrerelease $Prerelease.IsPresent -ApiToken $apiToken
+        $record = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+        if ($record.sha -ne $sha -or $record.tag -cne $Tag -or (!$NoPublish -and $record.dirty -ne $false) -or
+            (Test-Package $zipPath) -ne $record.exe) { throw 'Gói cũ không khớp mã nguồn. Hãy build lại.' }
     }
+    $digest = (Get-FileHash -LiteralPath $zipPath).Hash.ToLowerInvariant()
+    if ($digest -ne $record.digest) { throw 'SHA-256 của ZIP không khớp.' }
+    $bytes = (Get-Item -LiteralPath $zipPath).Length
+    $build.Stop()
+    $body = @(
+        $text.Trim()
+        ''
+        '### Thông tin gói tải về'
+        "- $assetName ($([math]::Round($bytes / 1MB,2)) MiB)"
+        "- SHA-256: $digest"
+        "- Commit: $sha"
+    ) -join [Environment]::NewLine
+    if ($dirty -or $record.dirty) { $body += [Environment]::NewLine + '- Bản local có thay đổi chưa commit.' }
+    $body | Set-Content -LiteralPath "$base/release.md" -Encoding utf8
+    Write-Host "$zipPath | $bytes bytes | SHA-256 $digest"
+    Write-Host "Build/package: $($build.Elapsed)"
+    if (!$NoPublish) {
+        Assert-Source
+        $current = Find-Release
+        if ($current.id -ne $release.id -or $current.updated_at -ne $release.updated_at) { throw 'Release đã thay đổi. Chạy lại.' }
+        $upload = [Diagnostics.Stopwatch]::StartNew()
+        Publish-Package $current $body
+        Write-Host "Upload: $($upload.Elapsed)"
+    }
+    Write-Host "Total: $($timer.Elapsed)"
+}
 
-    Write-Host "==> Đã phát hành $Tag lên GitHub Releases ($repoSlug)!" -ForegroundColor Green
+if ($MyInvocation.InvocationName -ne '.') {
+    Push-Location -LiteralPath $root
+    try { Invoke-Release }
+    finally { Pop-Location }
 }

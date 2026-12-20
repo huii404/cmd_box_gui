@@ -1,27 +1,29 @@
-# Hướng Dẫn Phát Triển — CMD BOX GUI v1.6.1
+# Hướng Dẫn Phát Triển — CMD BOX GUI v1.7.0
 
 ## 1. Bản đồ mã nguồn
 
-| Khi sửa | Luồng đọc |
-| :--- | :--- |
-| Tìm tính năng | `MainWindow.xaml` → `MainWindow.Search.cs` → `Services/Feature.cs` |
-| Cắt & nối video | `MediaView` → `UI/Dialogs/TrimVideoWindow` / `JoinVideoWindow` → `Services/MediaTrim.cs` / `MediaJoin.cs` |
-| Thư mục ma | `UI/Dialogs/GhostFoldersWindow` → `Services/GhostCleanupService.cs` → `Services/GhostFolders/` |
-| Cập nhật ứng dụng | `ReviewView` → `Services/AppUpdateService.cs` |
-| Điều hướng, tab, log | `MainWindow.xaml(.cs)` → `UI/Views/FileTabView.xaml.cs` → `Core/ProcessRunner.cs`, `Core/Logger.cs` |
-| Media & EXIF | `FileProcessingView` → `MediaView` → `Services/MediaService.cs` → `Core/ProcessRunner.cs`, `Core/NativeImageEnhancer.cs` |
-| Tài liệu (Word ⇄ PDF) | `FileProcessingView` → `FileToolsView` → `Services/DocumentService.cs` → `Core/ProcessRunner.cs` |
-| Dọn hệ thống & dịch vụ | `OptimizerView` → `Services/OptimizerService.cs` → `Core/SystemCore.cs`, `Core/NativeMethods.cs` |
-| Auto click, spam, pin | `UtilitiesView` → `Services/UtilityService.cs` → `Core/SystemCore.cs`, `Core/NativeMethods.cs` |
-| Theme & tùy chọn | `MainWindow.xaml.cs` → `Services/ThemeService.cs`, `Services/SettingsService.cs` → `Models/AppModels.cs` |
-| Thống kê sử dụng | `ReviewView` → `Services/TelemetryDbService.cs` |
-| Styles | `UI/Styles/Colors.xaml`, `UI/Styles/Controls.xaml` |
+| Khi sửa                    | Luồng đọc                                                                                                                                                  |
+| :-------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Tìm tính năng            | `MainWindow.xaml` → `MainWindow.Search.cs` → `Services/Feature.cs`                                                                                    |
+| Cắt & nối video           | `MediaView` → `UI/Dialogs/TrimVideoWindow` / `JoinVideoWindow` → `Services/MediaTrim.cs` / `MediaJoin.cs`                                         |
+| Thư mục ma                | `UI/Dialogs/GhostFoldersWindow` → `Services/GhostCleanupService.cs` → `Services/GhostFolders/`                                                        |
+| Cập nhật ứng dụng       | `ReviewView` → `Services/AppUpdateService.cs`                                                                                                            |
+| Điều hướng, tab, log    | `MainWindow.xaml(.cs)` → `UI/Views/FileTabView.xaml.cs` → `Core/ProcessRunner.cs`, `Core/Logger.cs`                                                 |
+| Media & EXIF                | `FileProcessingView` → `MediaView` → `Services/MediaService.cs`, `MediaQueueStore.cs` → `Core/ProcessRunner.cs`, `Core/NativeImageEnhancer.cs` |
+| Hộp thoại (Dialog)        | `UI/Dialogs/*Window` → `Services/DialogService.cs`                                                                                                       |
+| Tài liệu (Word ⇄ PDF)    | `FileProcessingView` → `FileToolsView` → `Services/DocumentService.cs` → `Core/ProcessRunner.cs`                                                   |
+| Dọn hệ thống & dịch vụ | `OptimizerView` → `Services/OptimizerService.cs` → `Core/SystemCore.cs`, `Core/NativeMethods.cs`                                                    |
+| Báo cáo pin               | `MainWindow.xaml.cs` → `Services/UtilityService.cs` → `powercfg /batteryreport`                                                                       |
+| Auto click, spam            | `UtilitiesView` → `Services/UtilityService.cs` → `Core/SystemCore.cs`, `Core/NativeMethods.cs`                                                      |
+| Theme & tùy chọn          | `MainWindow.xaml.cs` → `Services/ThemeService.cs`, `Services/SettingsService.cs` → `Models/AppModels.cs`                                            |
+| Thống kê sử dụng        | `ReviewView` → `Services/TelemetryDbService.cs`                                                                                                          |
+| Styles                      | `UI/Styles/Colors.xaml`, `UI/Styles/Controls.xaml`                                                                                                        |
 
 ## 2. Hợp đồng Core & Lưu trữ
 
 - **`ProcessRunner.RunProcessAsync`**: Trả mã thoát tiến trình hoặc `-1` khi lỗi; hủy sẽ ném `OperationCanceledException` sau khi thử dừng cây tiến trình.
 - **`RunCommandAndGetOutputAsync`**: Gộp stdout + stderr theo thứ tự nhận (FFmpeg ghi probe ra stderr kể cả khi mã thoát ≠ 0).
-- **Lưu trữ**: `%LOCALAPPDATA%\CMD_BOX_GUI\config.json` (lần đầu đọc cấu hình cũ cạnh ứng dụng nếu có); SQLite thống kê tại `%LOCALAPPDATA%\CMD_BOX_GUI\usage_stats.db`.
+- **Lưu trữ**: `%LOCALAPPDATA%\CMD_BOX_GUI\config.json` (lần đầu đọc cấu hình cũ cạnh ứng dụng nếu có); SQLite thống kê tại `%LOCALAPPDATA%\CMD_BOX_GUI\usage_stats.db`; hàng đợi Media tại `media-queue.json` cạnh file thực thi (`AppContext.BaseDirectory`).
 - **Đa luồng**: Tác vụ nền chạy ngoài UI thread, hỗ trợ `CancellationToken`, cập nhật WPF qua `Dispatcher`, ghi log qua `Logger`.
 
 ## 3. Quy chuẩn UI/UX
@@ -30,7 +32,12 @@
 - **Card Pattern** (`CardPanel` / `DropFeatureCard`, `Padding="0"`):
   - **Loại A (có setting phụ)**: 2 cột — trái `SplitCardButton` (tiêu đề + mô tả 1 dòng + badge), phải vùng setting ngăn cách `BorderThickness="1,0,0,0"`.
   - **Loại B (không có setting phụ)**: phủ 1 `SingleCardButton`.
-- **Popup & Dialog**: Popup gắn control đặt trong XAML trang; cửa sổ riêng đặt trong `UI/Dialogs/` và mở qua `DialogService.Show(this, dialog)`.
+- **Media Workspace Pattern** (`MediaView` — bố cục 3 cột Hybrid NLE, không thanh trạng thái/note/overlay phụ):
+  - **Cột trái (`Hàng đợi`)**: hàng đợi tệp độc lập (`QueueListBox`, `SelectionMode="Extended"`), nạp tệp trước hoặc sau khi chọn tác vụ; hiển thị thumbnail ảnh (hoặc badge loại tệp), chuỗi bước đã gán (`1.Nét → 2.EXIF → 3.Nén`), nút `Chọn hết`, `+ Thêm` và gỡ từng tệp.
+  - **Cột giữa (`Xem trước`)**: sân khấu preview ảnh (`BitmapImage` `CacheOption="OnLoad"`, không khóa tệp nguồn) / video (`MediaElement` kèm thanh phát, tắt tiếng, tua và timecode). Không đặt thanh note hay overlay kích thước đè lên ảnh/video.
+  - **Cột phải (`Pipeline tác vụ`)**: các thẻ công tắc bật/tắt (`PillToggleSwitch`) dùng `{DynamicResource ...}`; hỗ trợ gán **mỗi tệp 1/nhiều bước theo thứ tự** (`Bước 1/N` + nút `↑/↓`) hoặc **chọn nhiều tệp / nhấn `Áp tất cả`**. Tác vụ biến đổi chạy nối chuỗi qua thư mục tạm (`%TEMP%\cmd_box_media_*`) rồi chỉ xuất kết quả cuối vào `Downloads`; tác vụ xuất phụ (`MP3`, `Cắt ảnh`) và `Nối video` tách riêng an toàn.
+  - **Tiến trình & log**: Không đặt thanh tiến trình riêng trong `MediaView`; toàn bộ log chạy/tiến trình/lỗi ghi qua `Logger` ra **Terminal** chung của `MainWindow`.
+- **Popup & Dialog**: Popup gắn control đặt trong XAML trang; cửa sổ riêng đặt trong `UI/Dialogs/` (`FormatSettingsWindow`, `TrimVideoWindow`, `JoinVideoWindow`, `GhostFoldersWindow`) và mở qua `DialogService.Show(this, dialog)`. Không xóa dialog chuyên biệt khi thay đổi bố cục trang chính.
 - **Text ngắn gọn**: Tiêu đề 2–5 từ kèm icon; mô tả tối đa 1 dòng; nhãn nút 2–4 từ.
 
 ## 4. Build, Kiểm tra & Phát hành
@@ -42,7 +49,8 @@ dotnet build CMD_BOX_GUI.slnx
 dotnet run --project CMD_BOX_GUI.csproj
 git diff --check
 dotnet build CMD_BOX_GUI.csproj -c Release
+# Kiểm thử khi có project tests/Regression (bỏ qua bằng -SkipTests khi chạy build-release.ps1)
 dotnet run --project tests/Regression -- (Get-Command ffmpeg).Source
+# Sau khi commit & push cùng build_release/notes/vX.Y.Z.md (tạo tag GUI_VX.Y.Z)
 .\build_release\build-release.ps1
-git tag -a vX.Y.Z -m "vX.Y.Z: Mô tả ngắn"
 ```

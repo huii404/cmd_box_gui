@@ -1,12 +1,9 @@
 using System;
-using System.Diagnostics;
-using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using CMD_BOX_GUI.Core;
 using CMD_BOX_GUI.Services;
-using Microsoft.Win32;
 
 namespace CMD_BOX_GUI.UI.Views
 {
@@ -20,15 +17,6 @@ namespace CMD_BOX_GUI.UI.Views
         public UtilitiesView()
         {
             InitializeComponent();
-        }
-
-        // ================= SUB-TAB SWITCHING =================
-        private void TabUtil_Click(object sender, RoutedEventArgs e)
-        {
-            if (PnlUtilAuto == null || PnlUtilHardware == null) return;
-
-            PnlUtilAuto.Visibility = TabUtilAuto.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-            PnlUtilHardware.Visibility = TabUtilHardware.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private async void BtnGetCurrentMousePos_Click(object sender, RoutedEventArgs e)
@@ -100,63 +88,6 @@ namespace CMD_BOX_GUI.UI.Views
                 await _utility.AutoPasteMultiLinesAsync(content, SpamDelayMs);
             }
             finally { BtnAutoPasteLines.IsEnabled = true; }
-        }
-
-        private async void BtnExportBatteryHtml_Click(object sender, RoutedEventArgs e)
-        {
-            var dlg = new SaveFileDialog
-            {
-                Title = "Lưu file báo cáo pin (Battery Report)",
-                Filter = "HTML Report (*.html)|*.html",
-                FileName = $"battery-report-{DateTime.Now:yyyyMMdd-HHmm}.html",
-                DefaultExt = ".html"
-            };
-
-            if (dlg.ShowDialog() != true || string.IsNullOrWhiteSpace(dlg.FileName)) return;
-
-            BtnExportBatteryHtml.IsEnabled = false;
-            BtnOpenBatteryHtml.IsEnabled = false;
-            try
-            {
-                bool ok = await _utility.ExportBatteryReportHtmlAsync(dlg.FileName);
-                if (ok)
-                {
-                    TelemetryDbService.RecordUsage("util_battery_export", "Xuất Báo Cáo Pin", "Tiện Ích", Path.GetFileName(dlg.FileName));
-                    string? folder = Path.GetDirectoryName(dlg.FileName);
-                    if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
-                    {
-                        Process.Start(new ProcessStartInfo { FileName = "explorer.exe", Arguments = $"/select,\"{dlg.FileName}\"", UseShellExecute = true });
-                    }
-                }
-                else
-                {
-                }
-            }
-            finally
-            {
-                BtnExportBatteryHtml.IsEnabled = true;
-                BtnOpenBatteryHtml.IsEnabled = true;
-            }
-        }
-
-        private async void BtnOpenBatteryHtml_Click(object sender, RoutedEventArgs e)
-        {
-            BtnExportBatteryHtml.IsEnabled = false;
-            BtnOpenBatteryHtml.IsEnabled = false;
-            try
-            {
-                if (!await _utility.OpenBatteryReportHtmlAsync())
-                {
-                    return;
-                }
-
-                TelemetryDbService.RecordUsage("util_battery_web", "Mở Báo Cáo Pin Web", "Tiện Ích", "Xem trên trình duyệt");
-            }
-            finally
-            {
-                BtnExportBatteryHtml.IsEnabled = true;
-                BtnOpenBatteryHtml.IsEnabled = true;
-            }
         }
     }
 }

@@ -1,4 +1,4 @@
-# Tính Năng — CMD BOX GUI v1.6.1
+# Tính Năng — CMD BOX GUI v1.7.0
 
 ## System Optimizer (`OptimizerView`)
 
@@ -14,15 +14,20 @@
 
 - **Auto Clicker**: Click tại `(X, Y)` (có lấy tọa độ sau 3 giây), chỉnh số lần, độ trễ (ms) và dừng.
 - **Spam Text / Auto Paste**: Gửi lặp văn bản hoặc dán từng dòng qua clipboard theo độ trễ.
-- **Báo Cáo Pin**: Xuất `battery-report-*.html` (`powercfg /batteryreport`) hoặc mở trực tiếp trên trình duyệt.
+
+## Thanh trạng thái
+
+- **Báo cáo pin**: Nhấn phần trăm pin để chọn nơi lưu báo cáo HTML từ `powercfg /batteryreport`. Explorer chọn tệp sau khi xuất.
 
 ## Xử Lý Tệp (`FileProcessingView`)
 
 - **Media (`MediaView`)**:
+  - **Khôi phục hàng đợi**: Lưu đường dẫn theo thứ tự vào `media-queue.json` cạnh ứng dụng khi thêm, gỡ hoặc xóa hết. Mở lại Media sẽ bỏ qua tệp không còn tồn tại và không tự bật tác vụ.
+  - **Không gian Hybrid 3 cột (log ra Terminal)**: **Hàng đợi** độc lập (trái, nạp ảnh/video bất kỳ lúc nào kèm thumbnail ảnh/video và tiến độ từng tệp), **Xem trước** toàn chiều cao không overlay (giữa, ảnh/video kèm thanh phát, tua và giữ vị trí khi chuyển tab), **Pipeline tác vụ** (phải, công tắc bật/tắt gán **mỗi tệp nhiều bước có sắp xếp `↑/↓`** hoặc **nhiều tệp / `Áp tất cả`** giữ nguyên tệp không tương thích; mặc định nén dung lượng tắt, chạy nối chuỗi qua tệp tạm rồi xuất 1 tệp cuối).
   - **Video & Ảnh**: Nén (H.264 2-pass / `JPG`, `WEBP`, `PNG`), đổi định dạng (mặc định `HEIC/HEIF/AVIF → JPG`, Video → `MP4`), làm nét 3 cấp độ, xóa metadata/EXIF/GPS, tạo khung EXIF (Leica, Kính Phản Quang).
   - **Âm thanh & Video**: Tách âm thanh (`MP3`, `WAV`, `AAC`, `FLAC`, `OGG`), cắt ảnh đều từ video.
-  - **Cắt video nhanh**: Lưu mốc/cách xuất riêng từng tệp (mặc định 15 giây đầu), kéo mốc hoặc dùng `←/→` (0,1s), `Đến cuối`, `Áp mốc cho tất cả`, hỗ trợ `Nối đoạn` / `Xuất riêng`.
-  - **Nối video**: Chọn ≥ 2 video, kéo thả hoặc Lên/Xuống để xếp thứ tự.
+  - **Cắt video nhanh**: Mở dialog `TrimVideoWindow` để lưu mốc/cách xuất riêng từng tệp (mặc định 15 giây đầu), kéo mốc hoặc dùng `←/→` (0,1s), `Đến cuối`, `Áp mốc cho tất cả`, hỗ trợ `Nối đoạn` / `Xuất riêng`.
+  - **Nối video**: Mở dialog `JoinVideoWindow`, chọn ≥ 2 video, kéo thả hoặc Lên/Xuống để xếp thứ tự.
   - **Cấu hình**: Tự nhận diện/chọn `ffmpeg.exe`; mặc định xuất ra `Downloads`.
 - **Tài liệu (`FileToolsView`)**: Chuyển hàng loạt `.docx/.doc/.rtf/.odt → .pdf` và `.pdf → .docx`, xuất ra `Downloads`. Mỗi lần chuyển bằng Word chờ tối đa 2 phút. Nếu Word quá hạn, ứng dụng thử LibreOffice khi có sẵn.
 
@@ -33,7 +38,7 @@
 
 ## Không Gian Làm Việc (`MainWindow`)
 
-- **Tìm tính năng (`Ctrl+K`)**: Gõ từ khóa (vd: `ghep video`, `don rac`, `pdf`), chọn bằng `↑/↓` + `Enter`, đóng bằng `Esc`.
+- **Tìm tính năng (`Ctrl+K`)**: Gõ từ khóa (vd: `ghep video`, `don rac`, `pdf`), chọn bằng `↑/↓` + `Enter` (nhảy thẳng tới mục, không tự bật tác vụ Media), đóng bằng `Esc`.
 - **Tab & Kéo thả**: Xem tệp văn bản/script chỉ đọc; kéo thả để mở tab hoặc nạp vào Media / Tài liệu.
 - **Terminal Log**: Giữ 500 dòng gần nhất; thu gọn, sao chép hoặc xuất tệp.
 - **Menu hệ thống**: Mở nhanh Task Manager, Device Manager, Services, Network Connections, Regedit, CMD/PowerShell ngoài.

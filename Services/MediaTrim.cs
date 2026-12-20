@@ -17,12 +17,12 @@ internal readonly record struct VideoSegment(double Start, double End, bool Unti
 
 public partial class MediaService
 {
-    internal async Task<BitmapImage?> ReadTrimFrameAsync(string input, double time, CancellationToken ct)
+    internal async Task<BitmapImage?> ReadTrimFrameAsync(string input, double time, CancellationToken ct, int width = 640)
     {
         string frame = Path.Combine(Path.GetTempPath(), $"cmd_preview_{Guid.NewGuid():N}.jpg");
         try
         {
-            string args = FormattableString.Invariant($"-nostdin -loglevel error -ss {time:0.###} -i \"{input}\" -frames:v 1 -vf scale=640:-2 -q:v 4 \"{frame}\"");
+            string args = FormattableString.Invariant($"-nostdin -loglevel error -ss {time:0.###} -i \"{input}\" -frames:v 1 -vf scale={width}:-2 -q:v 4 \"{frame}\"");
             int code = await ProcessRunner.RunProcessAsync(FindFFmpegPath(), args, cancellationToken: ct);
             if (code != 0 || !File.Exists(frame)) return null;
             using var stream = File.OpenRead(frame);
@@ -37,7 +37,7 @@ public partial class MediaService
         finally { DeleteCompressionTempFile(frame); }
     }
 
-    internal async Task<bool> ExportSegmentsAsync(string input, IReadOnlyList<VideoSegment> segments,
+    internal async Task<string[]> ExportSegmentsAsync(string input, IReadOnlyList<VideoSegment> segments,
         bool join, Func<string, string> outputPath, CancellationToken ct)
     {
         string ffmpeg = FindFFmpegPath();
@@ -46,7 +46,7 @@ public partial class MediaService
             || s.Start < 0 || s.End <= s.Start || (duration > 0 && s.Start >= duration)))
         {
             Logger.Error($"[FFmpeg] Bỏ qua {Path.GetFileName(input)} vì có đoạn bắt đầu ngoài video hoặc mốc cắt không hợp lệ.");
-            return false;
+            return [];
         }
 
         // Keep incomplete clips private until all parts of this input have succeeded.
@@ -65,7 +65,7 @@ public partial class MediaService
                 double length = segment.UntilEnd ? 0 : Math.Round(end - segment.Start, 6);
                 string clip = Path.Combine(work.FullName, $"clip_{i + 1:D3}{ext}");
                 if (!await CopySegmentAsync(ffmpeg, input, clip, segment.Start, length, ct)
-                    || new FileInfo(clip).Length == 0) return false;
+                    || new FileInfo(clip).Length == 0) return [];
                 clips.Add(clip);
             }
 
@@ -76,13 +76,15 @@ public partial class MediaService
             }
 
             ct.ThrowIfCancellationRequested();
+            var outputs = new string[clips.Count];
             for (int i = 0; i < clips.Count; i++)
             {
                 string path = clips.Count == 1 ? destination : outputPath($"_{i + 1:D2}");
                 File.Move(clips[i], path);
+                outputs[i] = path;
                 Logger.Success($"[FFmpeg] Đã xuất {Path.GetFileName(path)}");
             }
-            return true;
+            return outputs;
         }
         finally
         {

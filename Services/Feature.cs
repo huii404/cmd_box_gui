@@ -34,7 +34,7 @@ internal sealed record Feature(string Title, string Section, string Target, stri
         new("Auto Clicker", "Tiện ích", "BtnStartAutoClick", "tu dong click chuot"),
         new("Spam Text", "Tiện ích", "TxtSpamContent", "go van ban"),
         new("Auto Paste", "Tiện ích", "BtnAutoPasteLines", "dan clipboard"),
-        new("Báo cáo pin", "Phần cứng", "BtnExportBatteryHtml", "battery laptop"),
+        new("Báo cáo pin", "Thanh trạng thái", "BtnStatusBattery", "battery laptop"),
         new("Cập nhật ứng dụng", "Profile", "BtnCheck", "github update phien ban"),
         new("Thống kê sử dụng", "Profile", "TxtTotalUses", "ho so dung luong"),
         new("Nhật ký hoạt động", "Profile", "TxtLogCount", "lich su log")

@@ -101,24 +101,20 @@ public partial class MainWindow
                     bool media = feature.Section == "Media";
                     _fileProcessingView.ProcessingTabs.SelectedItem = media ? _fileProcessingView.MediaTab : _fileProcessingView.FileToolsTab;
                     view = media ? _fileProcessingView.MediaTools : _fileProcessingView.DocumentTools;
-                    if (feature.Target.StartsWith("Card_"))
-                    {
-                        if (media)
-                            _fileProcessingView.MediaTools.SetActiveCard(feature.Target[5..]);
-                        else
-                            _fileProcessingView.DocumentTools.SetActiveCard(feature.Target[5..]);
-                    }
+                    if (!media && feature.Target.StartsWith("Card_"))
+                        _fileProcessingView.DocumentTools.SetActiveCard(feature.Target[5..]);
                 }
                 break;
             case "Profile":
                 SwitchToModule("Review");
                 view = _reviewView;
                 break;
+            case "Thanh trạng thái":
+                view = this;
+                break;
             case "Tiện ích":
-            case "Phần cứng":
                 SwitchToModule("Utilities");
                 view = _utilitiesView;
-                SelectSection(feature.Section == "Tiện ích" ? _utilitiesView.TabUtilAuto : _utilitiesView.TabUtilHardware);
                 break;
             default:
                 SwitchToModule("Optimizer");

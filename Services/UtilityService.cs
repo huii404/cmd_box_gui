@@ -178,26 +178,7 @@ namespace CMD_BOX_GUI.Services
             return false;
         }
 
-        public async Task<bool> OpenBatteryReportHtmlAsync()
-        {
-            string htmlPath = Path.Combine(Path.GetTempPath(), "cmd_battery_report.html");
-            if (!await ExportBatteryReportHtmlAsync(htmlPath))
-                return false;
-
-            try
-            {
-                Process.Start(new ProcessStartInfo { FileName = htmlPath, UseShellExecute = true });
-                Logger.Success("Đã mở báo cáo pin HTML trên trình duyệt.");
-                return true;
-            }
-            catch (System.ComponentModel.Win32Exception ex)
-            {
-                Logger.Error($"Không thể mở báo cáo pin HTML: {ex.Message}");
-                return false;
-            }
-        }
-
-        public async Task<bool> ExportBatteryReportHtmlAsync(string outputPath)
+        public static async Task<bool> ExportBatteryReportHtmlAsync(string outputPath)
         {
             Logger.Info($"Đang xuất báo cáo pin HTML tới: {outputPath}");
             int code = await ProcessRunner.RunProcessAsync("powercfg", $"/batteryreport /output \"{outputPath}\"");
