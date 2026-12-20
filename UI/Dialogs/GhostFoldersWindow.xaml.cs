@@ -16,7 +16,8 @@ public partial class GhostFoldersWindow : Window
         foreach (var item in result.Candidates)
         {
             bool locked = item.Kind == GhostFolderKind.ReviewOnly;
-            string kind = item.Kind == GhostFolderKind.EmptyFolder ? "Thư mục rỗng" : "Có thể là cache";
+            string kind = item.Kind == GhostFolderKind.EmptyFolder ? "Thư mục rỗng" :
+                item.Kind == GhostFolderKind.OrphanApp ? "Nhật ký gỡ BlueStacks" : "Có thể là cache";
             var content = new StackPanel { Margin = new Thickness(6, 0, 0, 0) };
             content.Children.Add(new TextBlock { Text = item.Path, TextWrapping = TextWrapping.Wrap });
             var detail = new TextBlock

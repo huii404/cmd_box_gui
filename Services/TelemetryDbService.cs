@@ -7,7 +7,6 @@ namespace CMD_BOX_GUI.Services
 {
     public sealed class ActivityLogStat
     {
-        public long Id { get; init; }
         public string ModuleName { get; init; } = string.Empty;
         public string ActionName { get; init; } = string.Empty;
         public string Detail { get; init; } = string.Empty;
@@ -20,7 +19,6 @@ namespace CMD_BOX_GUI.Services
     {
         public int TotalUses { get; init; }
         public long TotalBytesFreed { get; init; }
-        public string LastActivityTime { get; init; } = "—";
         public List<ActivityLogStat> RecentLogs { get; init; } = new();
     }
 
@@ -160,24 +158,23 @@ namespace CMD_BOX_GUI.Services
                 using (var logCmd = conn.CreateCommand())
                 {
                     logCmd.CommandText = @"
-                        SELECT id, module_name, action_name, detail, created_at
+                        SELECT module_name, action_name, detail, created_at
                         FROM activity_logs
                         ORDER BY id DESC
                         LIMIT 50;";
                     using var reader = logCmd.ExecuteReader();
                     while (reader.Read())
                     {
-                        string moduleName = reader.GetString(1);
-                        string actionName = reader.GetString(2);
+                        string moduleName = reader.GetString(0);
+                        string actionName = reader.GetString(1);
                         usageByFeature.TryGetValue((moduleName, actionName), out int useCount);
 
                         logs.Add(new ActivityLogStat
                         {
-                            Id = reader.GetInt64(0),
                             ModuleName = moduleName,
                             ActionName = actionName,
-                            Detail = reader.GetString(3),
-                            CreatedAt = reader.GetString(4),
+                            Detail = reader.GetString(2),
+                            CreatedAt = reader.GetString(3),
                             UseCount = useCount
                         });
                     }
@@ -187,7 +184,6 @@ namespace CMD_BOX_GUI.Services
                 {
                     TotalUses = totalUses,
                     TotalBytesFreed = totalBytesFreed,
-                    LastActivityTime = logs.Count > 0 ? logs[0].CreatedAt : "—",
                     RecentLogs = logs
                 };
             }

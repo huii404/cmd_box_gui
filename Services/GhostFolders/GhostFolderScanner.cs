@@ -31,14 +31,7 @@ public sealed class GhostFolderScanner
     };
 
     private readonly InstalledAppIndex _index;
-    private readonly TimeSpan _staleThreshold;
-
-    public GhostFolderScanner(InstalledAppIndex index, int staleDays = 30)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(staleDays, 1);
-        _index = index;
-        _staleThreshold = TimeSpan.FromDays(staleDays);
-    }
+    public GhostFolderScanner(InstalledAppIndex index) => _index = index;
 
     public static IReadOnlyList<ScanZone> GetDefaultWindowsZones()
     {
@@ -82,7 +75,6 @@ public sealed class GhostFolderScanner
         IProgress<string>? progress = null,
         CancellationToken ct = default)
     {
-        var sw = System.Diagnostics.Stopwatch.StartNew();
         var candidates = new ConcurrentBag<GhostFolderCandidate>();
         int scannedDirs = 0;
         int skipped = 0;
@@ -105,15 +97,13 @@ public sealed class GhostFolderScanner
                 return ValueTask.CompletedTask;
             });
 
-        sw.Stop();
-
         var sorted = candidates
             .OrderBy(c => c.Confidence)
             .ThenByDescending(c => c.SizeBytes)
             .ThenBy(c => c.Path, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        return new GhostScanResult(sorted, scannedDirs, skipped, sw.Elapsed);
+        return new GhostScanResult(sorted, scannedDirs, skipped);
     }
 
     internal bool StillMatches(GhostFolderCandidate selected, IReadOnlyList<ScanZone> zones, CancellationToken ct = default)
@@ -135,7 +125,6 @@ public sealed class GhostFolderScanner
         ref int skipped,
         CancellationToken ct, string? target = null)
     {
-        var cutoff = DateTime.UtcNow - _staleThreshold;
         var root = new DirectoryInfo(zone.RootPath);
         try
         {
@@ -160,10 +149,10 @@ public sealed class GhostFolderScanner
             return;
         }
 
-        Visit(root, 1, zone, cutoff, candidates, ref scannedDirs, ref skipped, ct, target);
+        Visit(root, 1, zone, candidates, ref scannedDirs, ref skipped, ct, target);
     }
 
-    private void Visit(DirectoryInfo parent, int depth, ScanZone zone, DateTime cutoff,
+    private void Visit(DirectoryInfo parent, int depth, ScanZone zone,
         ConcurrentBag<GhostFolderCandidate> candidates, ref int scannedDirs, ref int skipped, CancellationToken ct, string? target)
     {
         try
@@ -189,20 +178,20 @@ public sealed class GhostFolderScanner
                     {
                         if (!ProtectedRoots.Contains(dir.Name) && !dir.Name.StartsWith('$') &&
                             !_index.IsWhitelistedPath(dir.FullName, dir.Name) &&
-                            InspectRootEntry(dir, zone.Name, cutoff, ct) is { } finding)
+                            InspectRootEntry(dir, zone.Name, ct) is { } finding)
                             candidates.Add(finding);
                         continue;
                     }
                     if (InstalledAppIndex.IsContainerFolder(dir.Name))
                     {
                         if (depth < zone.MaxOrphanDepth)
-                            Visit(dir, depth + 1, zone, cutoff, candidates, ref scannedDirs, ref skipped, ct, target);
+                            Visit(dir, depth + 1, zone, candidates, ref scannedDirs, ref skipped, ct, target);
                         continue;
                     }
                     if (_index.IsWhitelistedPath(dir.FullName, dir.Name))
                         continue;
 
-                    var candidate = Inspect(dir, zone.Name, cutoff, ref scannedDirs, ref skipped, ct);
+                    var candidate = Inspect(dir, zone.Name, ref scannedDirs, ref skipped, ct);
                     if (candidate != null) candidates.Add(candidate);
                 }
                 catch (Exception ex) when (IsReadError(ex))
@@ -223,17 +212,16 @@ public sealed class GhostFolderScanner
     private static bool IsProtected(FileSystemInfo entry) =>
         (entry.Attributes & (FileAttributes.ReparsePoint | FileAttributes.System | FileAttributes.Hidden)) != 0;
 
-    private static GhostFolderCandidate? InspectRootEntry(DirectoryInfo dir, string zone, DateTime cutoff,
+    private static GhostFolderCandidate? InspectRootEntry(DirectoryInfo dir, string zone,
         CancellationToken ct)
     {
         GhostFolderCandidate Report(string reason) => new(dir.FullName, zone, GhostFolderKind.ReviewOnly,
-            ScanConfidence.Low, 0, 0, dir.LastWriteTimeUtc, reason);
+            ScanConfidence.Low, 0, dir.LastWriteTimeUtc, reason);
 
         // Only probe a single matching build job. Never enumerate the mounted image.
         var entries = dir.EnumerateFileSystemInfos("*", SafeDirEnumOptions).Take(2).ToArray();
         if (entries.Length == 0) return Report("Thư mục rỗng ở gốc ổ đĩa, có thể do người dùng tạo.");
         if (entries.Length != 1 || entries[0] is not DirectoryInfo job || IsProtected(job) ||
-            job.LastWriteTimeUtc > cutoff ||
             !job.Name.StartsWith(dir.Name + "-", StringComparison.OrdinalIgnoreCase) ||
             !Guid.TryParseExact(job.Name[(dir.Name.Length + 1)..], "N", out _)) return null;
 
@@ -273,12 +261,18 @@ public sealed class GhostFolderScanner
     }
 
     // A single unknown branch invalidates the whole candidate. Never infer emptiness from partial results.
-    private static GhostFolderCandidate? Inspect(DirectoryInfo root, string zone, DateTime cutoff,
+    private static GhostFolderCandidate? Inspect(DirectoryInfo root, string zone,
         ref int scannedDirs, ref int skipped, CancellationToken ct)
     {
         long bytes = 0;
         bool hasFiles = false;
         bool reviewOnly = false;
+        bool blueStacks = zone == @"AppData\Local" &&
+            root.Name.Equals("BlueStacks", StringComparison.OrdinalIgnoreCase) &&
+            root.Parent?.FullName.Equals(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                StringComparison.OrdinalIgnoreCase) == true;
+        bool uninstallLog = false;
+        bool looseLog = false;
         var latest = root.LastWriteTimeUtc;
         var stack = new Stack<(DirectoryInfo Dir, bool InCache)>();
         stack.Push((root, false));
@@ -293,11 +287,10 @@ public sealed class GhostFolderScanner
                     Interlocked.Increment(ref skipped);
                     return null;
                 }
-                // Only a truly empty leaf can bypass the age requirement.
-                if (root.LastWriteTimeUtc > cutoff || entry.LastWriteTimeUtc > cutoff) return null;
                 if (entry.LastWriteTimeUtc > latest) latest = entry.LastWriteTimeUtc;
                 if (entry is DirectoryInfo child)
                 {
+                    if (blueStacks) return null;
                     if (child.Name.Equals("mount", StringComparison.OrdinalIgnoreCase)) return null;
                     Interlocked.Increment(ref scannedDirs);
                     bool cache = current.InCache || (current.Dir == root && CacheSubfolderNames.Contains(child.Name));
@@ -311,12 +304,25 @@ public sealed class GhostFolderScanner
                     {
                         // Loose logs may be leftovers, but may also belong to the user.
                         if (current.Dir != root || extension != ".log") return null;
-                        reviewOnly = true;
+                        looseLog = true;
+                        if (blueStacks)
+                        {
+                            var match = System.Text.RegularExpressions.Regex.Match(file.Name,
+                                @"^BlueStacks(?:-Installer|-Uninstaller|MicroInstaller)_[0-9]+(?:\.[0-9]+){3}\.log\z",
+                                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+                            uninstallLog |= match.Success && file.Name.StartsWith("BlueStacks-Uninstaller_", StringComparison.OrdinalIgnoreCase);
+                            reviewOnly |= !match.Success && !file.Name.Equals("Logs.log", StringComparison.OrdinalIgnoreCase);
+                        }
                     }
                     else if (extension is not (".log" or ".tmp" or ".cache"))
                     {
                         // A folder called Cache can also contain documents or offline data.
                         reviewOnly = true;
+                    }
+                    if (!reviewOnly && (current.InCache || blueStacks))
+                    {
+                        // A writer or reader still using this file blocks recycling.
+                        using var probe = file.Open(FileMode.Open, FileAccess.Read, FileShare.None);
                     }
                     hasFiles = true;
                     bytes += file.Length;
@@ -325,13 +331,17 @@ public sealed class GhostFolderScanner
             }
         }
 
-        if (reviewOnly)
+        if (looseLog && !reviewOnly && uninstallLog)
+            return new GhostFolderCandidate(root.FullName, zone, GhostFolderKind.OrphanApp,
+                ScanConfidence.Medium, bytes, latest, "Chỉ có nhật ký BlueStacks, gồm nhật ký gỡ cài đặt.");
+
+        if (reviewOnly || looseLog)
             return new GhostFolderCandidate(root.FullName, zone, GhostFolderKind.ReviewOnly,
-                ScanConfidence.Low, 0, bytes, latest, "Có log tồn dư hoặc tệp chưa xác định trong cache. Đã khóa xóa.");
+                ScanConfidence.Low, bytes, latest, "Chưa xác định được nguồn nhật ký hoặc loại tệp trong cache.");
 
         return new GhostFolderCandidate(root.FullName, zone,
             hasFiles ? GhostFolderKind.OrphanCache : GhostFolderKind.EmptyFolder,
-            hasFiles ? ScanConfidence.Medium : ScanConfidence.High, hasFiles ? 60 : 95, bytes, latest,
-            hasFiles ? "Chỉ thấy tệp trong nhánh cache/log cũ, cần kiểm tra" : "Không tìm thấy tệp trong thư mục");
+            hasFiles ? ScanConfidence.Medium : ScanConfidence.High, bytes, latest,
+            hasFiles ? "Chỉ thấy tệp trong nhánh cache/log, cần kiểm tra" : "Không tìm thấy tệp trong thư mục");
     }
 }

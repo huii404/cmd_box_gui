@@ -11,7 +11,7 @@ public enum GhostFolderKind
 public enum ScanConfidence
 {
     High,   // Pattern match only. Always review before cleanup.
-    Medium, // Review recommended (e.g., contains binaries or < 30 days old)
+    Medium, // Review recommended
     Low     // Skip by default (likely active portable app)
 }
 
@@ -20,7 +20,6 @@ public sealed record GhostFolderCandidate(
     string ZoneName,
     GhostFolderKind Kind,
     ScanConfidence Confidence,
-    int Score,
     long SizeBytes,
     DateTime LastModifiedUtc,
     string Reason
@@ -35,8 +34,7 @@ public sealed record InstalledAppEntry(
 public sealed record GhostScanResult(
     IReadOnlyList<GhostFolderCandidate> Candidates,
     int ScannedDirectories,
-    int SkippedInaccessibleOrJunctions,
-    TimeSpan Elapsed
+    int SkippedInaccessibleOrJunctions
 )
 {
     public long TotalReclaimableBytes => Candidates.Where(c => c.Kind != GhostFolderKind.ReviewOnly).Sum(c => c.SizeBytes);

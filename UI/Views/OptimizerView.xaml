@@ -128,7 +128,7 @@
                     </Border>
                     <Border Style="{StaticResource CleanupFeatureCard}">
                         <Button x:Name="BtnGhostFolders" Style="{StaticResource CleanupActionButton}" Click="BtnGhostFolders_Click"
-                                ToolTip="Tìm thư mục rỗng và cache cũ từ 30 ngày. Các mục ở gốc ổ đĩa chỉ được xem.">
+                                ToolTip="Tìm thư mục rỗng, cache và nhật ký gỡ ứng dụng. Các mục ở gốc ổ đĩa chỉ được xem.">
                             <DockPanel>
                                 <TextBlock Text="Quét và chọn" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                 <StackPanel VerticalAlignment="Center">

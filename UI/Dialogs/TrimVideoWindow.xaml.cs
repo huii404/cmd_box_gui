@@ -27,11 +27,12 @@ public partial class TrimVideoWindow : Window
     internal bool StartNow { get; private set; }
 
     internal TrimVideoWindow(MediaService media, IReadOnlyList<string> files,
-        IEnumerable<string> joinedFiles, Dictionary<string, VideoSegment[]> overrides)
+        IEnumerable<string> joinedFiles, Dictionary<string, VideoSegment[]> overrides, string? previewPath)
     {
         InitializeComponent();
         _media = media;
         _files = files.ToArray();
+        _initialIndex = Math.Max(0, Array.IndexOf(_files, previewPath));
 
         Plans = overrides.ToDictionary(k => k.Key, k => k.Value.ToList(), StringComparer.OrdinalIgnoreCase);
         JoinedFiles = new(joinedFiles, StringComparer.OrdinalIgnoreCase);
@@ -48,7 +49,8 @@ public partial class TrimVideoWindow : Window
         Closed += (_, _) => { _lifetime.Cancel(); _lifetime.Dispose(); };
     }
 
-    private void LoadVideo(object sender, RoutedEventArgs e) => Sources.SelectedIndex = 0;
+    private readonly int _initialIndex;
+    private void LoadVideo(object sender, RoutedEventArgs e) => Sources.SelectedIndex = _initialIndex;
     private void Previous_Click(object sender, RoutedEventArgs e) => Sources.SelectedIndex--;
     private void Next_Click(object sender, RoutedEventArgs e) => Sources.SelectedIndex++;
 
@@ -153,9 +155,7 @@ public partial class TrimVideoWindow : Window
         Clips.ScrollIntoView(Clips.SelectedItem);
     }
 
-    // Clamp copied timestamps for preview only.
-    private VideoSegment VisibleRange(VideoSegment s) =>
-        s with { Start = Math.Min(s.Start, _duration), End = s.UntilEnd ? _duration : Math.Min(s.End, _duration) };
+    private VideoSegment VisibleRange(VideoSegment s) => s.ForPreview(_duration);
 
     private void RunNow(object sender, RoutedEventArgs e)
     {
@@ -187,6 +187,9 @@ public partial class TrimVideoWindow : Window
         Hint.Text = Segments.Any(s => s.Start >= _duration) ? "Có đoạn ngoài thời lượng" : "";
         OutputMode.Visibility = SegmentPanel.Visibility = Segments.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         Remove.IsEnabled = Segments.Count > 1;
+        Add.IsEnabled = NextGap() != null;
+        Add.ToolTip = Add.IsEnabled ? "Thêm vào khoảng trống" : "Thu ngắn đoạn để tạo khoảng trống";
+        ToolTipService.SetShowOnDisabled(Add, true);
         for (int i = 0; i < Segments.Count; i++)
             ((TextBlock)Clips.Items[i]).Text = Segments[i].Start >= _duration
                 ? $"{i + 1:D2}  Ngoài thời lượng" : $"{i + 1:D2}  {VisibleRange(Segments[i])}";
@@ -253,11 +256,30 @@ public partial class TrimVideoWindow : Window
 
     private void ToEnd(object sender, RoutedEventArgs e) => MoveMarker(false, _duration, true);
 
+    private VideoSegment? NextGap()
+    {
+        // Chỉ sắp xếp khi tìm khoảng trống, giữ thứ tự xuất theo danh sách.
+        double cursor = 0;
+        VideoSegment? first = null;
+        double after = VisibleRange(Segments[^1]).End;
+        foreach (var range in Segments.Select(VisibleRange).OrderBy(s => s.Start)
+                     .Append(new VideoSegment(_duration, _duration)))
+        {
+            if (range.Start >= cursor + 0.01)
+            {
+                var gap = new VideoSegment(cursor, Math.Min(cursor + 15, range.Start));
+                if (cursor >= after) return gap;
+                first ??= gap;
+            }
+            cursor = Math.Max(cursor, range.End);
+        }
+        return first;
+    }
+
     private void AddSegment(object sender, RoutedEventArgs e)
     {
-        double start = VisibleRange(Segments[^1]).End;
-        if (start >= _duration) start = 0;
-        Segments.Add(new(start, Math.Min(start + 15, _duration)));
+        if (_index < 0 || NextGap() is not { } gap) return;
+        Segments.Add(gap);
         Clips.Items.Add(new TextBlock());
         Clips.SelectedIndex = Segments.Count - 1;
         Clips.ScrollIntoView(Clips.SelectedItem);

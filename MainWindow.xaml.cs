@@ -1,13 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
-using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -236,7 +234,7 @@ namespace CMD_BOX_GUI
             }
         }
 
-        private void TabItem_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        private void TabItem_MouseDown(object sender, MouseButtonEventArgs e)
         {
             if (sender is FrameworkElement el && el.DataContext is WorkspaceTabItem tab)
             {
@@ -244,7 +242,7 @@ namespace CMD_BOX_GUI
                 {
                     CloseTab(tab);
                 }
-                else
+                else if (e.ChangedButton == MouseButton.Left)
                 {
                     ActivateTab(tab);
                 }

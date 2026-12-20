@@ -508,36 +508,9 @@ namespace CMD_BOX_GUI.Services
             };
         }
 
-        public async Task<bool> EnhanceVideoAsync(string inputPath, string outputPath, int enhanceLevel = 1, CancellationToken cancellationToken = default)
+        public async Task<bool> EnhanceImageAsync(string inputPath, string outputPath, CancellationToken cancellationToken = default, int color = 0, bool denoise = false)
         {
-            string ffmpeg = FindFFmpegPath();
-            string filter = enhanceLevel switch
-            {
-                0 => "hqdn3d=2.0:1.5:3.0:2.5,unsharp=lx=3:ly=3:la=0.5:cx=3:cy=3:ca=0.0,eq=contrast=1.02:saturation=1.02",
-                2 => "hqdn3d=4.0:3.0:5.0:4.0,unsharp=lx=5:ly=5:la=1.2:cx=5:cy=5:ca=0.0,eq=contrast=1.05:saturation=1.04",
-                3 => "hqdn3d=5.0:3.5:6.0:4.5,unsharp=lx=7:ly=7:la=1.5:cx=5:cy=5:ca=0.0,eq=contrast=1.07:saturation=1.05",
-                _ => "hqdn3d=3.0:2.0:4.0:3.0,unsharp=lx=5:ly=5:la=0.8:cx=3:cy=3:ca=0.0,eq=contrast=1.03:saturation=1.03"
-            };
-
-            Logger.Info($"[FFmpeg] Làm nét Video [{Path.GetFileName(inputPath)}] (Mức {enhanceLevel + 1})...");
-            string args = $"-y -i \"{inputPath}\" -map_metadata 0 -vf \"{filter},scale=trunc(iw/2)*2:trunc(ih/2)*2\" -c:v libx264 -crf 20 -preset faster -pix_fmt yuv420p -movflags +faststart+use_metadata_tags -c:a copy \"{outputPath}\"";
-            int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
-
-            if (code == 0 && new FileInfo(outputPath) is { Exists: true, Length: > 0 })
-            {
-                long oldSize = new FileInfo(inputPath).Length;
-                long newSize = new FileInfo(outputPath).Length;
-                Logger.Success($"[FFmpeg] Làm nét Video thành công: {outputPath} ({SystemCore.FormatBytes(oldSize)} ➔ {SystemCore.FormatBytes(newSize)})");
-                return true;
-            }
-
-            Logger.Error($"[FFmpeg] Làm nét Video thất bại cho {Path.GetFileName(inputPath)}");
-            return false;
-        }
-
-        public async Task<bool> EnhanceImageAsync(string inputPath, string outputPath, int enhanceLevel = 1, CancellationToken cancellationToken = default)
-        {
-            Logger.Info($"[Native C#] Làm nét ảnh [{Path.GetFileName(inputPath)}] (Mức {enhanceLevel + 1})...");
+            Logger.Info($"[AI ảnh] Phục hồi 2× [{Path.GetFileName(inputPath)}], màu {color}%...");
             string outExt = Path.GetExtension(outputPath).ToLowerInvariant();
 
             if (outExt == ".webp")
@@ -545,7 +518,7 @@ namespace CMD_BOX_GUI.Services
                 string tempPng = Path.Combine(Path.GetTempPath(), "CmdBox_Enhance_" + Guid.NewGuid().ToString("N") + ".png");
                 try
                 {
-                    bool ok = await NativeImageEnhancer.EnhanceImageAsync(inputPath, tempPng, enhanceLevel, cancellationToken);
+                    bool ok = await NativeImageEnhancer.EnhanceImageAsync(inputPath, tempPng, cancellationToken, color, denoise);
                     if (ok && File.Exists(tempPng))
                     {
                         string ffmpeg = FindFFmpegPath();
@@ -555,7 +528,7 @@ namespace CMD_BOX_GUI.Services
                         {
                             long oldSize = new FileInfo(inputPath).Length;
                             long newSize = new FileInfo(outputPath).Length;
-                            Logger.Success($"[Native C#] Làm nét ảnh thành công: {Path.GetFileName(outputPath)} ({SystemCore.FormatBytes(oldSize)} ➔ {SystemCore.FormatBytes(newSize)})");
+                            Logger.Success($"[Ảnh] Xử lý ảnh thành công: {Path.GetFileName(outputPath)} ({SystemCore.FormatBytes(oldSize)} ➔ {SystemCore.FormatBytes(newSize)})");
                             return true;
                         }
                     }
@@ -567,25 +540,25 @@ namespace CMD_BOX_GUI.Services
             }
             else
             {
-                bool ok = await NativeImageEnhancer.EnhanceImageAsync(inputPath, outputPath, enhanceLevel, cancellationToken);
+                bool ok = await NativeImageEnhancer.EnhanceImageAsync(inputPath, outputPath, cancellationToken, color, denoise);
                 if (ok && new FileInfo(outputPath) is { Exists: true, Length: > 0 })
                 {
                     long oldSize = new FileInfo(inputPath).Length;
                     long newSize = new FileInfo(outputPath).Length;
-                    Logger.Success($"[Native C#] Làm nét ảnh thành công: {Path.GetFileName(outputPath)} ({SystemCore.FormatBytes(oldSize)} ➔ {SystemCore.FormatBytes(newSize)})");
+                    Logger.Success($"[Ảnh] Xử lý ảnh thành công: {Path.GetFileName(outputPath)} ({SystemCore.FormatBytes(oldSize)} ➔ {SystemCore.FormatBytes(newSize)})");
                     return true;
                 }
             }
 
-            Logger.Error($"[Native C#] Làm nét ảnh thất bại cho {Path.GetFileName(inputPath)}");
+            Logger.Error($"[Ảnh] Xử lý ảnh thất bại cho {Path.GetFileName(inputPath)}");
             return false;
         }
 
-        public async Task<bool> EnhanceMediaAsync(string inputPath, string outputPath, int enhanceLevel = 1, CancellationToken cancellationToken = default)
+        public Task<bool> EnhanceMediaAsync(string inputPath, string outputPath, CancellationToken cancellationToken = default, int color = 0, bool denoise = false)
         {
             return IsImageFile(inputPath)
-                ? await EnhanceImageAsync(inputPath, outputPath, enhanceLevel, cancellationToken)
-                : await EnhanceVideoAsync(inputPath, outputPath, enhanceLevel, cancellationToken);
+                ? EnhanceImageAsync(inputPath, outputPath, cancellationToken, color, denoise)
+                : Task.FromResult(false);
         }
 
         public async Task<bool> ExtractAudioAsync(string inputPath, string outputPath, string format = "mp3", CancellationToken cancellationToken = default)
@@ -618,34 +591,6 @@ namespace CMD_BOX_GUI.Services
 
             Logger.Error($"[FFmpeg] Trích xuất Audio thất bại cho {Path.GetFileName(inputPath)}");
             return false;
-        }
-
-        public async Task<bool> TrimVideoAsync(
-            string inputPath, 
-            string outputPath, 
-            double startTimeSec, 
-            double durationSec, 
-            CancellationToken cancellationToken = default)
-        {
-            if (IsImageFile(inputPath)) return false;
-
-            if (!double.IsFinite(startTimeSec) || startTimeSec < 0 ||
-                !double.IsFinite(durationSec) || durationSec < 0)
-            {
-                Logger.Error("[FFmpeg] Thời điểm bắt đầu và độ dài cắt phải là số giây không âm.");
-                return false;
-            }
-
-            string ffmpeg = FindFFmpegPath();
-            var (inputDurationSec, _) = await ProbeMediaInfoAsync(inputPath, ffmpeg, cancellationToken);
-            if (inputDurationSec > 0 && startTimeSec >= inputDurationSec)
-            {
-                Logger.Error(FormattableString.Invariant(
-                    $"[FFmpeg] Thời điểm bắt đầu ({startTimeSec}s) phải nhỏ hơn thời lượng video ({inputDurationSec}s)."));
-                return false;
-            }
-
-            return await CopySegmentAsync(ffmpeg, inputPath, outputPath, startTimeSec, durationSec, cancellationToken);
         }
 
         private static async Task<bool> CopySegmentAsync(string ffmpeg, string inputPath, string outputPath,

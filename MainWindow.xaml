@@ -206,7 +206,7 @@
                                             Height="33"
                                             Cursor="Hand"
                                             ToolTip="{Binding ToolTipText}"
-                                            MouseLeftButtonDown="TabItem_MouseLeftButtonDown">
+                                            MouseDown="TabItem_MouseDown">
                                         <Grid>
                                             <!-- Vạch sáng xanh trên đầu tab đang chọn -->
                                             <Border x:Name="topBar" Height="2" VerticalAlignment="Top" Background="{DynamicResource AccentCyan}" Visibility="Collapsed"/>

@@ -14,7 +14,7 @@ internal sealed record Feature(string Title, string Section, string Target, stri
         new("Nối video", "Media", "Card_join_video", "ghep video merge mp4"),
         new("Nén dung lượng", "Media", "Card_compress_media", "giam size anh video compress"),
         new("Đổi định dạng", "Media", "Card_convert_media", "chuyen doi anh video heic jpg png mp4 convert"),
-        new("Làm nét media", "Media", "Card_enhance_media", "anh video sharpen"),
+        new("Làm nét ảnh", "Media", "Card_enhance_media", "anh sharpen ai realesrgan"),
         new("Xóa metadata", "Media", "Card_strip_metadata", "exif gps vi tri anh video"),
         new("Tạo khung EXIF ảnh", "Media", "Card_exif_frame", "leica glass kinh phan quang"),
         new("Tách âm thanh", "Media", "Card_extract_audio", "video mp3 audio nhac"),
@@ -37,7 +37,7 @@ internal sealed record Feature(string Title, string Section, string Target, stri
         new("Báo cáo pin", "Thanh trạng thái", "BtnStatusBattery", "battery laptop"),
         new("Cập nhật ứng dụng", "Profile", "BtnCheck", "github update phien ban"),
         new("Thống kê sử dụng", "Profile", "TxtTotalUses", "ho so dung luong"),
-        new("Nhật ký hoạt động", "Profile", "TxtLogCount", "lich su log")
+        new("Nhật ký hoạt động", "Profile", "IcRecentLogs", "lich su log")
     ];
 
     internal static Feature[] Find(string query)

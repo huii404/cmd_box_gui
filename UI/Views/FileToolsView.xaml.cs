@@ -45,10 +45,6 @@ namespace CMD_BOX_GUI.UI.Views
             SetActiveCard("word_to_pdf");
         }
 
-        private void FileToolsView_Loaded(object sender, RoutedEventArgs e)
-        {
-        }
-
         // =========================================================================
         // 1. ĐĂNG KÝ CARD CHỨC NĂNG FILE
         // =========================================================================
@@ -151,9 +147,6 @@ namespace CMD_BOX_GUI.UI.Views
             {
                 AddFilesToCard(card, valid);
             }
-            else
-            {
-            }
             e.Handled = true;
         }
 
@@ -200,22 +193,14 @@ namespace CMD_BOX_GUI.UI.Views
             }
 
             UpdateCardCountDisplay(card);
-            string? statusMsg = null;
             if (added > 0)
             {
-                statusMsg = $"[{card.Title}] Đã thêm {added} tệp (Tổng: {card.Files.Count} tệp).";
                 Logger.Info($"[File] [{card.Title}] Đã nạp {added} tệp.");
             }
 
             if (rejected > 0)
             {
-                string message = $"[{card.Title}] Bỏ qua {rejected} tệp không hợp lệ.";
-                statusMsg = added > 0 ? $"{statusMsg} {message}" : message;
-                Logger.Warning(message);
-            }
-
-            if (statusMsg != null)
-            {
+                Logger.Warning($"[{card.Title}] Bỏ qua {rejected} tệp không hợp lệ.");
             }
         }
 
@@ -228,7 +213,6 @@ namespace CMD_BOX_GUI.UI.Views
             UpdateGlobalRunButton();
         }
 
-        private bool _isBusy;
         private bool _isStopping;
 
         public string RunButtonText => _cards.TryGetValue(_activeCardKey, out var card)
@@ -236,7 +220,7 @@ namespace CMD_BOX_GUI.UI.Views
                 : "▶ Chạy (0)";
 
         public string RunButtonToolTip => "Thực thi tác vụ của Card đang chọn";
-        public bool IsBusy => _isBusy;
+        public bool IsBusy => _isRunning;
         public bool IsStopping => _isStopping;
         public event Action? ActionStateChanged;
 
@@ -294,7 +278,7 @@ namespace CMD_BOX_GUI.UI.Views
                 if (!engineStatus.HasAnyEngine)
                 {
                     MessageBox.Show(
-                        "Chưa tìm thấy Microsoft Word hoặc LibreOffice. Trong tab Xử lý file, cuộn đến Cấu hình tài liệu để chọn soffice.exe nếu đã cài LibreOffice.",
+                        "Chưa tìm thấy Microsoft Word hoặc LibreOffice. Mở tab Cấu hình trong Xử lý file để chọn soffice.exe nếu đã cài LibreOffice.",
                         "Thiếu Engine Chuyển Đổi",
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning);
@@ -394,7 +378,6 @@ namespace CMD_BOX_GUI.UI.Views
 
         private void SetControlsEnabled(bool enabled)
         {
-            _isBusy = !enabled;
             if (enabled) _isStopping = false;
             ActionStateChanged?.Invoke();
         }

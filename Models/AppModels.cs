@@ -8,8 +8,6 @@ namespace CMD_BOX_GUI.Models
     public class AppSettings
     {
         public bool IsDarkMode { get; set; } = true;
-        public bool IsIpMasked { get; set; } = false;
-        public string LastSelectedTab { get; set; } = "Optimizer";
         public DateTime LastSavedTime { get; set; } = DateTime.Now;
     }
 
@@ -87,7 +85,6 @@ namespace CMD_BOX_GUI.Models
             {
                 _currentStartupMode = value;
                 OnPropertyChanged();
-                OnPropertyChanged(nameof(IsDisabled));
                 OnPropertyChanged(nameof(StatusText));
             }
         }
@@ -102,8 +99,6 @@ namespace CMD_BOX_GUI.Models
                 OnPropertyChanged();
             }
         }
-
-        public bool IsDisabled => _currentStartupMode == ServiceStartupMode.Disabled;
 
         public string StatusText => _currentStartupMode switch
         {

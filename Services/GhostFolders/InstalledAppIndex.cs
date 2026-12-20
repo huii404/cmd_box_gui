@@ -84,14 +84,6 @@ public sealed partial class InstalledAppIndex
         return index;
     }
 
-    public static InstalledAppIndex BuildFromEntries(IEnumerable<InstalledAppEntry> entries)
-    {
-        var index = new InstalledAppIndex();
-        foreach (var entry in entries)
-            index.AddEntry(entry);
-        return index;
-    }
-
     public void AddEntry(InstalledAppEntry entry)
     {
         AddToken(entry.DisplayName);

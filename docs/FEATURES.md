@@ -1,4 +1,4 @@
-# Tính Năng — CMD BOX GUI v1.7.0
+# Tính Năng — CMD BOX GUI v1.8.0
 
 ## System Optimizer (`OptimizerView`)
 
@@ -6,9 +6,9 @@
 - **Deep Clean PRO**: `Prefetch`, `WinSxS`, Delivery Optimization, Shader GPU (NVIDIA/AMD/Intel) và tệp log cũ. Giữ Windows Event Logs.
 - **Windows.old & Cache**: Xóa `Windows.old`/`$Windows.~BT`/`$Windows.~WS`; dọn cache NPM, Yarn, Pip, NuGet, Gradle, Cargo, Composer và trình duyệt phát hiện được.
 - **Dừng** cho phép ngắt quét hoặc dọn. Các thay đổi đã hoàn thành vẫn được giữ.
-- **Thư mục ma**: Quét cây thư mục rỗng/cache cũ ≥ 30 ngày; mục ở gốc ổ đĩa, dấu vết ảnh Windows và dữ liệu chưa xác định chỉ hiện để xem.
+- **Thư mục ma**: Quét thư mục rỗng, cache và nhật ký theo nội dung, không giới hạn tuổi. BlueStacks chỉ được chọn nếu thư mục Local riêng chỉ chứa nhật ký đã nhận diện, có log gỡ và không khớp ứng dụng đang dùng. Quét lại trước khi đưa vào Thùng rác. Các mục ở gốc ổ đĩa, dấu vết ảnh Windows và dữ liệu chưa xác định chỉ hiện để xem.
 - **Quét dung lượng**: Đo dung lượng trống ổ hệ thống và ước lượng rác.
-- **Dịch vụ Windows**: Hiển thị mức an toàn (`Safe`, `Moderate`, `Complex`), lọc theo mức độ, đổi chế độ khởi động (`Disabled`, `Manual`, `Auto`, `Auto Delayed`) đơn lẻ hoặc hàng loạt.
+- **Dịch vụ Windows**: Hiển thị mức an toàn (`Safe`, `Moderate`, `Complex`), lọc theo nhóm (`Tất cả mức độ`, `An toàn`, `Cần cân nhắc`), đổi chế độ khởi động (`Disabled`, `Manual`, `Auto`, `Auto Delayed`) đơn lẻ hoặc hàng loạt.
 
 ## Tiện Ích & Tự Động (`UtilitiesView`)
 
@@ -24,8 +24,8 @@
 - **Media (`MediaView`)**:
   - **Khôi phục hàng đợi**: Lưu đường dẫn theo thứ tự vào `media-queue.json` cạnh ứng dụng khi thêm, gỡ hoặc xóa hết. Mở lại Media sẽ bỏ qua tệp không còn tồn tại và không tự bật tác vụ.
   - **Không gian Hybrid 3 cột (log ra Terminal)**: **Hàng đợi** độc lập (trái, nạp ảnh/video bất kỳ lúc nào kèm thumbnail ảnh/video và tiến độ từng tệp), **Xem trước** toàn chiều cao không overlay (giữa, ảnh/video kèm thanh phát, tua và giữ vị trí khi chuyển tab), **Pipeline tác vụ** (phải, công tắc bật/tắt gán **mỗi tệp nhiều bước có sắp xếp `↑/↓`** hoặc **nhiều tệp / `Áp tất cả`** giữ nguyên tệp không tương thích; mặc định nén dung lượng tắt, chạy nối chuỗi qua tệp tạm rồi xuất 1 tệp cuối).
-  - **Video & Ảnh**: Nén (H.264 2-pass / `JPG`, `WEBP`, `PNG`), đổi định dạng (mặc định `HEIC/HEIF/AVIF → JPG`, Video → `MP4`), làm nét 3 cấp độ, xóa metadata/EXIF/GPS, tạo khung EXIF (Leica, Kính Phản Quang).
-  - **Âm thanh & Video**: Tách âm thanh (`MP3`, `WAV`, `AAC`, `FLAC`, `OGG`), cắt ảnh đều từ video.
+  - **Video & Ảnh**: Nén (H.264 2-pass / `JPG`, `WEBP`, `PNG`), đổi định dạng (mặc định `HEIC/HEIF/AVIF → JPG`, Video → `MP4`), làm nét ảnh AI 2× (Real-ESRGAN) kèm hộp thoại `EnhanceSettingsWindow` để bật khử nhiễu tùy chọn (NAFNet SIDD) và chỉnh màu tự động (Adaptive 3D LUT) chạy offline trên CPU, xóa metadata/EXIF/GPS, tạo khung EXIF (Leica, Kính Phản Quang).
+  - **Âm thanh & Video**: Tách âm thanh (`MP3`), cắt ảnh đều từ video.
   - **Cắt video nhanh**: Mở dialog `TrimVideoWindow` để lưu mốc/cách xuất riêng từng tệp (mặc định 15 giây đầu), kéo mốc hoặc dùng `←/→` (0,1s), `Đến cuối`, `Áp mốc cho tất cả`, hỗ trợ `Nối đoạn` / `Xuất riêng`.
   - **Nối video**: Mở dialog `JoinVideoWindow`, chọn ≥ 2 video, kéo thả hoặc Lên/Xuống để xếp thứ tự.
   - **Cấu hình**: Tự nhận diện/chọn `ffmpeg.exe`; mặc định xuất ra `Downloads`.

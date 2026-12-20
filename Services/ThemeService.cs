@@ -36,7 +36,6 @@ namespace CMD_BOX_GUI.Services
             { "AccentPrimary", (Color)ColorConverter.ConvertFromString("#0E639C") },
             { "AccentPrimaryHover", (Color)ColorConverter.ConvertFromString("#1177BB") },
             { "AccentSuccess", (Color)ColorConverter.ConvertFromString("#89D185") },
-            { "AccentWarning", (Color)ColorConverter.ConvertFromString("#CCA700") },
             { "AccentDanger", (Color)ColorConverter.ConvertFromString("#F14C4C") },
             { "AccentCyan", (Color)ColorConverter.ConvertFromString("#4FC1FF") },
 
@@ -75,7 +74,6 @@ namespace CMD_BOX_GUI.Services
             { "AccentPrimary", (Color)ColorConverter.ConvertFromString("#0969DA") },
             { "AccentPrimaryHover", (Color)ColorConverter.ConvertFromString("#0858B8") },
             { "AccentSuccess", (Color)ColorConverter.ConvertFromString("#1A7F37") },
-            { "AccentWarning", (Color)ColorConverter.ConvertFromString("#9A6700") },
             { "AccentDanger", (Color)ColorConverter.ConvertFromString("#CF222E") },
             { "AccentCyan", (Color)ColorConverter.ConvertFromString("#0969DA") },
 

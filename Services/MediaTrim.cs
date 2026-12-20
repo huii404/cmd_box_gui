@@ -7,6 +7,9 @@ namespace CMD_BOX_GUI.Services;
 internal readonly record struct VideoSegment(double Start, double End, bool UntilEnd = false)
 {
     public double Length => End - Start;
+    // Mốc sao chép có thể vượt thời lượng của tệp đích. Giữ nguyên kế hoạch gốc.
+    public VideoSegment ForPreview(double duration) =>
+        this with { Start = Math.Min(Start, duration), End = UntilEnd ? duration : Math.Min(End, duration) };
     public static string Time(double seconds)
     {
         long ticks = (long)Math.Round(seconds * 100);

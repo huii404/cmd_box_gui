@@ -34,7 +34,6 @@
     <SolidColorBrush x:Key="AccentPrimary" Color="#0E639C"/>
     <SolidColorBrush x:Key="AccentPrimaryHover" Color="#1177BB"/>
     <SolidColorBrush x:Key="AccentSuccess" Color="#89D185"/>
-    <SolidColorBrush x:Key="AccentWarning" Color="#CCA700"/>
     <SolidColorBrush x:Key="AccentDanger" Color="#F14C4C"/>
     <SolidColorBrush x:Key="AccentCyan" Color="#4FC1FF"/>
 

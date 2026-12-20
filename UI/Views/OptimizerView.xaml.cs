@@ -302,16 +302,14 @@ namespace CMD_BOX_GUI.UI.Views
             _cleanup = source;
             BtnCancelCleanup.IsEnabled = true;
             BtnCancelCleanup.Visibility = PnlOptGeneral.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
-            SetRunning(true, startingStatus);
-            string status = "Thao tác thất bại. Xem log để biết chi tiết.";
+            SetRunning(true);
             try
             {
-                status = await operation();
+                await operation();
             }
             catch (OperationCanceledException) when (source.IsCancellationRequested)
             {
-                status = "Đã dừng. Các thay đổi đã thực hiện vẫn được giữ.";
-                Logger.Info($"[Optimizer] {status}");
+                Logger.Info("[Optimizer] Đã dừng. Các thay đổi đã thực hiện vẫn được giữ.");
             }
             catch (Exception ex)
             {
@@ -321,11 +319,11 @@ namespace CMD_BOX_GUI.UI.Views
             {
                 _cleanup = null;
                 BtnCancelCleanup.Visibility = Visibility.Collapsed;
-                SetRunning(false, status);
+                SetRunning(false);
             }
         }
 
-        private void SetRunning(bool running, string statusText)
+        private void SetRunning(bool running)
         {
             _isRunning = running;
 

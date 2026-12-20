@@ -273,10 +273,10 @@
                         <!-- Empty Dropzone -->
                         <StackPanel x:Name="PreviewEmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20">
                             <TextBlock x:Name="TxtPreviewEmptyIcon" Text="🎬" FontSize="38" HorizontalAlignment="Center" Margin="0,0,0,10" Opacity="0.72"/>
-                            <TextBlock x:Name="TxtPreviewEmptyTitle" Text="Xem trước Media"
+                            <TextBlock x:Name="TxtPreviewEmptyTitle" Text="Cách dùng"
                                        FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center"/>
                             <TextBlock x:Name="TxtPreviewEmptyDesc"
-                                       Text="Thả ảnh hoặc video vào hàng đợi, sau đó chọn tác vụ bên phải"
+                                       Text="Thả ảnh vào hàng đợi. Bật công tắc Làm nét ảnh, rồi bấm Chạy phía trên. Dùng Cài đặt để chọn khử nhiễu."
                                        FontSize="11" Foreground="{DynamicResource TextMuted}"
                                        TextWrapping="Wrap" TextAlignment="Center" MaxWidth="300" Margin="0,5,0,0"/>
                         </StackPanel>
@@ -399,8 +399,8 @@
                                     <CheckBox x:Name="Tgl_enhance_media" DockPanel.Dock="Right" Style="{StaticResource PillToggleSwitch}"
                                               Tag="enhance_media" Click="TaskToggle_Click"/>
                                     <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
-                                        <TextBlock Text="✨ Làm nét media" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                        <TextBlock Text="Khử nhiễu &amp; tăng độ nét" FontSize="10" Foreground="{DynamicResource TextMuted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="✨ Làm nét ảnh" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                        <TextBlock Text="Làm nét AI &amp; chỉnh màu ảnh" FontSize="10" Foreground="{DynamicResource TextMuted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
                                     </StackPanel>
                                 </DockPanel>
                                 <Border x:Name="StepBar_enhance_media" Visibility="Collapsed" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="10,4">
@@ -414,11 +414,8 @@
                                 </Border>
                                 <Border x:Name="Settings_enhance_media" Visibility="Collapsed"
                                         BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="10,8">
-                                    <ComboBox x:Name="CmbEnhanceLevel" Height="28" FontSize="11" HorizontalAlignment="Stretch">
-                                        <ComboBoxItem Content="Nhẹ (Tự nhiên)"/>
-                                        <ComboBoxItem Content="Tiêu chuẩn (HD)" IsSelected="True"/>
-                                        <ComboBoxItem Content="Mạnh (Sắc nét cao)"/>
-                                    </ComboBox>
+                                    <Button x:Name="EnhanceSettings" Style="{DynamicResource SecondaryButton}"
+                                            Content="AI 2× · Cài đặt" Click="ConfigureEnhance"/>
                                 </Border>
                             </StackPanel>
                         </Border>

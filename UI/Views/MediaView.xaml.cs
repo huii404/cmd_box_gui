@@ -110,7 +110,6 @@ namespace CMD_BOX_GUI.UI.Views
         private string _customVideoFormat = ".mp4";
         private int _customFormatQuality = 0;
         private bool _isRunning;
-        private bool _isBusy;
         private bool _isStopping;
         private bool _isSyncingToggles;
         private CancellationTokenSource? _cts;
@@ -118,7 +117,9 @@ namespace CMD_BOX_GUI.UI.Views
 
         private bool _isVideoPlaying;
         private bool _isDraggingSeek;
-        private bool _isUpdatingSeek;
+        private VideoSegment[] _ranges = [];
+        private int _rangeIndex;
+        private double _elapsedBeforeRange;
         private string? _currentPreviewPath;
 
         private static readonly VideoSegment[] DefaultTrim = [new(0, 15)];
@@ -149,7 +150,7 @@ namespace CMD_BOX_GUI.UI.Views
             InitializeComponent();
             QueueListBox.ItemsSource = _queueItems;
 
-            _videoTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+            _videoTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
             _videoTimer.Tick += VideoTimer_Tick;
             IsVisibleChanged += (_, _) =>
             {
@@ -180,7 +181,6 @@ namespace CMD_BOX_GUI.UI.Views
             _videoTimer.Stop();
             _isVideoPlaying = false;
             BtnPlayPause.Content = "▶";
-            VideoTimer_Tick(this, EventArgs.Empty);
         }
 
         // =========================================================================
@@ -189,7 +189,6 @@ namespace CMD_BOX_GUI.UI.Views
 
         private void InitializeTaskRegistry()
         {
-            bool IsAnyMedia(string p) => MediaService.IsVideoFile(p) || MediaService.IsImageFile(p);
 
             RegisterTask(new MediaTaskConfig
             {
@@ -208,10 +207,10 @@ namespace CMD_BOX_GUI.UI.Views
             RegisterTask(new MediaTaskConfig
             {
                 Key = "enhance_media",
-                Title = "Làm Nét Media",
+                Title = "Làm Nét Ảnh",
                 ShortLabel = "Nét",
                 IsChainable = true,
-                FileFilter = IsAnyMedia,
+                FileFilter = MediaService.IsImageFile,
                 Toggle = Tgl_enhance_media,
                 CardBorder = Card_enhance_media,
                 StepBar = StepBar_enhance_media,
@@ -219,10 +218,9 @@ namespace CMD_BOX_GUI.UI.Views
                 SettingsPanel = Settings_enhance_media,
                 ExecuteStepAsync = async (input, outDir, options, ct) =>
                 {
-                    int level = options.Enhance;
-                    string ext = MediaService.IsVideoFile(input) ? ".mp4" : Path.GetExtension(input);
+                    string ext = Path.GetExtension(input);
                     string outPath = BuildUniqueOutputPath(outDir, input, "", ext);
-                    return await _mediaService.EnhanceMediaAsync(input, outPath, level, ct) ? outPath : null;
+                    return await _mediaService.EnhanceMediaAsync(input, outPath, ct, options.Color, options.Denoise) ? outPath : null;
                 }
             });
 
@@ -253,7 +251,7 @@ namespace CMD_BOX_GUI.UI.Views
                 Title = "Đổi Định Dạng",
                 ShortLabel = "Đổi",
                 IsChainable = true,
-                FileFilter = IsAnyMedia,
+                FileFilter = p => MediaService.IsImageFile(p) || MediaService.IsVideoFile(p),
                 Toggle = Tgl_convert_media,
                 CardBorder = Card_convert_media,
                 StepBar = StepBar_convert_media,
@@ -274,7 +272,7 @@ namespace CMD_BOX_GUI.UI.Views
                 Title = "Nén Dung Lượng",
                 ShortLabel = "Nén",
                 IsChainable = true,
-                FileFilter = IsAnyMedia,
+                FileFilter = p => MediaService.IsImageFile(p) || MediaService.IsVideoFile(p),
                 Toggle = Tgl_compress_media,
                 CardBorder = Card_compress_media,
                 StepBar = StepBar_compress_media,
@@ -294,7 +292,7 @@ namespace CMD_BOX_GUI.UI.Views
                 Title = "Xóa Metadata",
                 ShortLabel = "Metadata",
                 IsChainable = true,
-                FileFilter = IsAnyMedia,
+                FileFilter = p => MediaService.IsImageFile(p) || MediaService.IsVideoFile(p),
                 Toggle = Tgl_strip_metadata,
                 CardBorder = Card_strip_metadata,
                 StepBar = StepBar_strip_metadata,
@@ -366,29 +364,6 @@ namespace CMD_BOX_GUI.UI.Views
         {
             _tasks[config.Key] = config;
             _taskOrder.Add(config);
-        }
-
-        // Kept for compatibility with external callers
-        internal void SetActiveCard(string key)
-        {
-            if (!_tasks.TryGetValue(key, out var task)) return;
-
-            var selected = GetSelectedQueueItems();
-            if (selected.Count > 0)
-            {
-                foreach (var item in selected.Where(i => task.FileFilter(i.FullPath)))
-                {
-                    AddTaskInOrder(item.AssignedTasks, task.Key);
-                    RefreshItemModesLabel(item);
-                }
-            }
-            else
-            {
-                AddTaskInOrder(_defaultTasks, task.Key);
-            }
-
-            SyncInspectorFromSelection();
-            UpdateGlobalRunButton();
         }
 
         private static void AddTaskInOrder(List<string> list, string key)
@@ -809,6 +784,7 @@ namespace CMD_BOX_GUI.UI.Views
                 BtnApplyAll.ToolTip = mixed ? "Chọn một tệp mẫu để áp dụng" :
                     "Thay chuỗi của các tệp tương thích, giữ nguyên các tệp khác";
                 UpdateTrimSummary();
+                RefreshVideoRanges();
                 var chainOrder = referenceOrder
                     .Where(k => _tasks.TryGetValue(k, out var t) && t.IsChainable)
                     .ToList();
@@ -883,7 +859,6 @@ namespace CMD_BOX_GUI.UI.Views
                 try
                 {
                     PreviewVideo.Source = new Uri(item.FullPath);
-                    PreviewVideo.Position = TimeSpan.Zero;
                     PreviewVideo.Play();
                     PreviewVideo.Pause();
                     _isVideoPlaying = false;
@@ -938,12 +913,14 @@ namespace CMD_BOX_GUI.UI.Views
             VideoTransportBar.Visibility = Visibility.Collapsed;
             PreviewEmptyState.Visibility = Visibility.Visible;
             TxtPreviewEmptyIcon.Text = "🎬";
-            TxtPreviewEmptyTitle.Text = "Xem trước Media";
-            TxtPreviewEmptyDesc.Text = fallbackMessage ?? "Thả ảnh hoặc video vào hàng đợi, sau đó chọn tác vụ bên phải";
+            TxtPreviewEmptyTitle.Text = "Cách dùng";
+            TxtPreviewEmptyDesc.Text = fallbackMessage ?? "1. Chọn ảnh  2. Bật Làm nét ảnh bên phải  3. Bấm Chạy phía trên.\nCài đặt mở khử nhiễu NAFNet và chỉnh màu.";
         }
 
         private void StopPreviewVideo()
         {
+            _ranges = [];
+            _isDraggingSeek = false;
             _videoTimer.Stop();
             _isVideoPlaying = false;
             try
@@ -954,28 +931,57 @@ namespace CMD_BOX_GUI.UI.Views
             catch { }
         }
 
-        private void PreviewVideo_MediaOpened(object sender, RoutedEventArgs e)
+        private void PreviewVideo_MediaOpened(object sender, RoutedEventArgs e) => RefreshVideoRanges();
+
+        private void RefreshVideoRanges()
         {
-            if (PreviewVideo.NaturalDuration.HasTimeSpan)
-            {
-                var dur = PreviewVideo.NaturalDuration.TimeSpan;
-                VideoSeekSlider.Maximum = Math.Max(1, dur.TotalSeconds);
-                TxtVideoTimecode.Text = $"00:00 / {FormatDuration(dur)}";
-            }
+            if (PreviewVideo.Source == null || !PreviewVideo.NaturalDuration.HasTimeSpan) return;
+            double duration = PreviewVideo.NaturalDuration.TimeSpan.TotalSeconds;
+            var item = _queueItems.FirstOrDefault(i => i.FullPath == _currentPreviewPath);
+            VideoSegment[] ranges = item != null && item.AssignedTasks.Contains("trim_video")
+                ? _trimPlans.GetValueOrDefault(item.FullPath, DefaultTrim)
+                    .Select(s => s.ForPreview(duration)).Where(s => s.Length > 0).ToArray()
+                : [new(0, duration)];
+            if (_ranges.Length > 0 && _ranges.SequenceEqual(ranges)) return;
+            PausePreview();
+            _ranges = ranges;
+            VideoSeekSlider.Maximum = ranges.Sum(s => s.Length);
+            BtnPlayPause.IsEnabled = VideoSeekSlider.IsEnabled = ranges.Length > 0;
+            SeekPreview(0);
         }
+
+        // Thanh tua dùng thời gian cộng dồn, MediaElement dùng thời gian trên tệp nguồn.
+        private void SeekPreview(double seconds)
+        {
+            _rangeIndex = 0;
+            _elapsedBeforeRange = 0;
+            while (_rangeIndex + 1 < _ranges.Length &&
+                   seconds >= _elapsedBeforeRange + _ranges[_rangeIndex].Length)
+                _elapsedBeforeRange += _ranges[_rangeIndex++].Length;
+            if (_ranges.Length > 0)
+                PreviewVideo.Position = TimeSpan.FromSeconds(_ranges[_rangeIndex].Start + (seconds - _elapsedBeforeRange));
+            VideoSeekSlider.Value = seconds;
+            ShowVideoTime(seconds);
+        }
+
+        private void ShowVideoTime(double seconds) =>
+            TxtVideoTimecode.Text = $"{FormatDuration(TimeSpan.FromSeconds(seconds))} / {FormatDuration(TimeSpan.FromSeconds(VideoSeekSlider.Maximum))}";
 
         private void PreviewVideo_MediaEnded(object sender, RoutedEventArgs e)
         {
-            _videoTimer.Stop();
-            _isVideoPlaying = false;
-            BtnPlayPause.Content = "▶";
-            PreviewVideo.Position = TimeSpan.Zero;
-            PreviewVideo.Pause();
-            _isUpdatingSeek = true;
-            VideoSeekSlider.Value = 0;
-            _isUpdatingSeek = false;
-            if (PreviewVideo.NaturalDuration.HasTimeSpan)
-                TxtVideoTimecode.Text = $"00:00 / {FormatDuration(PreviewVideo.NaturalDuration.TimeSpan)}";
+            if (_isVideoPlaying && _ranges.Length > 0) AdvancePreview();
+        }
+
+        private void AdvancePreview()
+        {
+            if (_rangeIndex + 1 < _ranges.Length)
+            {
+                SeekPreview(_elapsedBeforeRange + _ranges[_rangeIndex].Length);
+                PreviewVideo.Play();
+                return;
+            }
+            PausePreview();
+            SeekPreview(0);
         }
 
         private void PreviewVideo_MediaFailed(object sender, ExceptionRoutedEventArgs e)
@@ -985,7 +991,7 @@ namespace CMD_BOX_GUI.UI.Views
 
         private void BtnPlayPause_Click(object sender, RoutedEventArgs e)
         {
-            if (PreviewVideo.Source == null) return;
+            if (_ranges.Length == 0) return;
             if (_isVideoPlaying)
             {
                 PausePreview();
@@ -1007,13 +1013,17 @@ namespace CMD_BOX_GUI.UI.Views
 
         private void VideoTimer_Tick(object? sender, EventArgs e)
         {
-            if (_isDraggingSeek || !PreviewVideo.NaturalDuration.HasTimeSpan) return;
-            var pos = PreviewVideo.Position;
-            var dur = PreviewVideo.NaturalDuration.TimeSpan;
-            _isUpdatingSeek = true;
-            VideoSeekSlider.Value = Math.Min(VideoSeekSlider.Maximum, pos.TotalSeconds);
-            _isUpdatingSeek = false;
-            TxtVideoTimecode.Text = $"{FormatDuration(pos)} / {FormatDuration(dur)}";
+            if (_isDraggingSeek || _ranges.Length == 0) return;
+            var range = _ranges[_rangeIndex];
+            double position = PreviewVideo.Position.TotalSeconds;
+            if (position >= range.End)
+            {
+                AdvancePreview();
+                return;
+            }
+            double seconds = _elapsedBeforeRange + Math.Max(0, position - range.Start);
+            VideoSeekSlider.Value = seconds;
+            ShowVideoTime(seconds);
         }
 
         private void VideoSeekSlider_PreviewMouseDown(object sender, MouseButtonEventArgs e) => _isDraggingSeek = true;
@@ -1021,18 +1031,12 @@ namespace CMD_BOX_GUI.UI.Views
         private void VideoSeekSlider_PreviewMouseUp(object sender, MouseButtonEventArgs e)
         {
             _isDraggingSeek = false;
-            if (PreviewVideo.Source != null)
-                PreviewVideo.Position = TimeSpan.FromSeconds(VideoSeekSlider.Value);
+            if (_ranges.Length > 0) SeekPreview(VideoSeekSlider.Value);
         }
 
         private void VideoSeekSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
-            if (_isUpdatingSeek || !_isDraggingSeek || PreviewVideo.Source == null) return;
-            if (PreviewVideo.NaturalDuration.HasTimeSpan)
-            {
-                var target = TimeSpan.FromSeconds(VideoSeekSlider.Value);
-                TxtVideoTimecode.Text = $"{FormatDuration(target)} / {FormatDuration(PreviewVideo.NaturalDuration.TimeSpan)}";
-            }
+            if (_isDraggingSeek) ShowVideoTime(e.NewValue);
         }
 
         private static string FormatDuration(TimeSpan ts) =>
@@ -1139,17 +1143,19 @@ namespace CMD_BOX_GUI.UI.Views
                 if (trimFiles.Count == 0) return;
             }
 
-            var dialog = new TrimVideoWindow(_mediaService, trimFiles, _joinedFiles, _trimPlans);
+            PausePreview();
+            var dialog = new TrimVideoWindow(_mediaService, trimFiles, _joinedFiles, _trimPlans, _currentPreviewPath);
             if (!DialogService.Show(this, dialog)) return;
 
             foreach (var (path, segments) in dialog.Plans)
                 SetTrimPlan(path, segments, dialog.JoinedFiles.Contains(path));
             UpdateTrimSummary();
+            RefreshVideoRanges();
 
             if (dialog.StartNow) await RunTrimAsync(trimFiles);
         }
 
-        internal Task RunTrimAsync(List<string> trimFiles)
+        private Task RunTrimAsync(List<string> trimFiles)
         {
             var items = trimFiles
                 .Select(f => _queueItems.FirstOrDefault(i => string.Equals(i.FullPath, f, StringComparison.OrdinalIgnoreCase)) ?? CreateQueueItem(f))
@@ -1157,7 +1163,7 @@ namespace CMD_BOX_GUI.UI.Views
             return ExecutePerFilePipelinesAsync(items, trimOnly: true);
         }
 
-        internal void SetTrimPlan(string path, IEnumerable<VideoSegment> segments, bool merge)
+        private void SetTrimPlan(string path, IEnumerable<VideoSegment> segments, bool merge)
         {
             _trimPlans[path] = segments.ToArray();
             if (merge) _joinedFiles.Add(path);
@@ -1166,7 +1172,7 @@ namespace CMD_BOX_GUI.UI.Views
 
         private void UpdateTrimSummary()
         {
-            var trimItems = _queueItems.Where(i => i.IsVideo && i.AssignedTasks.Contains("trim_video", StringComparer.OrdinalIgnoreCase)).ToList();
+            var trimItems = GetSelectedQueueItems().Where(i => i.IsVideo && i.AssignedTasks.Contains("trim_video", StringComparer.OrdinalIgnoreCase)).ToList();
             if (trimItems.Count == 0)
             {
                 TrimSummary.Text = "15 giây đầu • Stream Copy";
@@ -1197,7 +1203,7 @@ namespace CMD_BOX_GUI.UI.Views
         }
 
         public string RunButtonToolTip => "Chạy tuần tự từng bước cho mỗi tệp đã gán tác vụ (xem tiến trình tại Terminal)";
-        public bool IsBusy => _isBusy;
+        public bool IsBusy => _isRunning;
         public bool IsStopping => _isStopping;
         public event Action? ActionStateChanged;
 
@@ -1223,7 +1229,19 @@ namespace CMD_BOX_GUI.UI.Views
             await ExecutePerFilePipelinesAsync(activeItems);
         }
 
-        private sealed record BatchOptions(int Enhance, int Style, bool Auto, string Image,
+        private int _color;
+        private bool _denoise;
+
+        private void ConfigureEnhance(object sender, RoutedEventArgs e)
+        {
+            var dialog = new EnhanceSettingsWindow(_color, _denoise);
+            if (!DialogService.Show(this, dialog)) return;
+            _color = dialog.AutoColor.IsChecked == true ? dialog.ColorStrength : 0;
+            _denoise = dialog.UseDenoise;
+            EnhanceSettings.Content = $"AI 2× · {(_color > 0 ? $"Màu {_color}%" : "Cài đặt")}";
+        }
+
+        private sealed record BatchOptions(int Color, bool Denoise, int Style, bool Auto, string Image,
             string Video, int Quality, int Count, string Frame);
 
         private sealed record Job(MediaQueueItem Item, MediaTaskConfig[] Steps, VideoSegment[] Segments, bool Merge);
@@ -1308,7 +1326,7 @@ namespace CMD_BOX_GUI.UI.Views
         private async Task ExecutePerFilePipelinesAsync(List<MediaQueueItem> items, bool trimOnly = false)
         {
             if (_isRunning || items.Count == 0) return;
-            var options = new BatchOptions(CmbEnhanceLevel.SelectedIndex, CmbExifFrameStyle.SelectedIndex,
+            var options = new BatchOptions(_color, _denoise, CmbExifFrameStyle.SelectedIndex,
                 _isAutoFormatMode, _customImageFormat, _customVideoFormat, _customFormatQuality,
                 Math.Clamp((int)Math.Round(ParseDoubleOrDefault(TxtFrameCount.Text, 5)), 1, 200),
                 (CmbFrameFormat.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? ".png");
@@ -1327,7 +1345,7 @@ namespace CMD_BOX_GUI.UI.Views
             var pending = new Dictionary<MediaQueueItem, string[]>();
             try
             {
-                if (jobs.Any(j => j.Steps.Any(t => t.Key != "exif_frame")))
+                if (jobs.Any(j => j.Steps.Any(t => t.Key is not ("exif_frame" or "enhance_media"))))
                 {
                     var status = await _mediaService.GetFFmpegStatusAsync();
                     ct.ThrowIfCancellationRequested();
@@ -1396,7 +1414,7 @@ namespace CMD_BOX_GUI.UI.Views
             {
                 Logger.Warning("[Media] Đã dừng theo yêu cầu.");
             }
-            catch (Exception ex) { Logger.Error($"[Media] {ex.Message}"); }
+            catch (Exception ex) { Logger.Error($"[Media] Pipeline error: {ex}"); }
             finally
             {
                 foreach (var item in items.Where(i => !i.CanRemove))
@@ -1472,7 +1490,6 @@ namespace CMD_BOX_GUI.UI.Views
 
         private void SetControlsEnabled(bool enabled)
         {
-            _isBusy = !enabled;
             PipelinePane.IsEnabled = enabled;
             if (enabled) _isStopping = false;
             ActionStateChanged?.Invoke();
