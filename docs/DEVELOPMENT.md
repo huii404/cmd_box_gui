@@ -49,8 +49,6 @@ dotnet build CMD_BOX_GUI.slnx
 dotnet run --project CMD_BOX_GUI.csproj
 git diff --check
 dotnet build CMD_BOX_GUI.csproj -c Release
-# Kiểm thử smoke cục bộ (tùy chọn)
-dotnet run --project tests/MediaAI/Smoke.csproj
 # Sau khi commit & push cùng build_release/notes/vX.Y.Z.md (tạo tag GUI_VX.Y.Z)
 .\build_release\build-release.ps1
 ```
