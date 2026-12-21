@@ -73,10 +73,6 @@ internal static class AppUpdateService
     {
         if (!CanInstall || release.Version <= Current || release.Digest == null || ParseTag(release.Tag) != release.Version)
             throw new InvalidOperationException("Không thể cài bản phát hành này.");
-        string target = Environment.ProcessPath!;
-        string stage = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        string backup = target + $".v{Current}.bak";
-        if (File.Exists(backup)) throw new IOException($"Đã có bản sao lưu {backup}.");
         try
         {
             using var response = await Client.GetAsync(release.Download, HttpCompletionOption.ResponseHeadersRead, ct);
@@ -99,23 +95,81 @@ internal static class AppUpdateService
             if (zip.Length != release.Size || !Convert.ToHexString(hash).Equals(release.Digest, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Gói cập nhật không khớp SHA-256.");
             zip.Position = 0;
-            using var archive = new ZipArchive(zip, ZipArchiveMode.Read);
-            if (archive.Entries.Count != 1 || archive.GetEntry(ExeName) is not { Length: > 0 and <= MaxBytes } entry)
+            string backup = await InstallPackageAsync(zip, Environment.ProcessPath!, release.Version, ct);
+            Logger.Success($"[Update] Đã cài v{release.Version}. Sao lưu: {backup}");
+        }
+        catch (InvalidDataException ex)
+        {
+            throw new InvalidDataException($"Gói cập nhật không hợp lệ: {ex.Message}", ex);
+        }
+    }
+
+    internal static async Task<string> InstallPackageAsync(Stream zip, string target, Version version, CancellationToken ct)
+    {
+        using var archive = new ZipArchive(zip, ZipArchiveMode.Read, leaveOpen: true);
+        string folder = $"Models/v{version}";
+        string[] files = [ExeName, $"{folder}/NAFNet-SIDD-width32.onnx",
+            $"{folder}/AdaptiveLUT/srgb.onnx", $"{folder}/AdaptiveLUT/LICENSE",
+            $"{folder}/RealESRGAN/general.onnx", $"{folder}/RealESRGAN/LICENSE"];
+        var entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
+        long remaining = MaxBytes;
+        foreach (var entry in archive.Entries)
+        {
+            string name = entry.FullName.Replace('\\', '/');
+            if (!files.Contains(name) || !entries.TryAdd(name, entry) ||
+                entry.Length <= 0 || entry.Length > remaining)
                 throw new InvalidDataException("Gói không đúng định dạng portable.");
-            await using (var input = entry.Open())
-            await using (var output = new FileStream(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
+            remaining -= entry.Length;
+        }
+        if (entries.Count != files.Length) throw new InvalidDataException("Gói thiếu tệp.");
+
+        string root = Path.GetDirectoryName(target)!;
+        string stage = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        string backup = target + $".v{Current}.bak";
+        if (Path.Exists(backup)) backup = target + $".v{Current}.{Guid.NewGuid():N}.bak";
+        string models = Path.Combine(root, folder);
+        string stagedModels = Path.Combine(stage, folder);
+        string exe = Path.Combine(stage, ExeName);
+        Directory.CreateDirectory(stage);
+        try
+        {
+            foreach (string name in files)
+            {
+                ct.ThrowIfCancellationRequested();
+                string path = Path.Combine(stage, name);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                await using var input = entries[name].Open();
+                await using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
                 await input.CopyToAsync(output, ct);
-            var info = FileVersionInfo.GetVersionInfo(stage);
-            if (new Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart) != release.Version)
+                if (output.Length != entries[name].Length) throw new InvalidDataException("Sai kích thước tệp.");
+            }
+            var info = FileVersionInfo.GetVersionInfo(exe);
+            if (new Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart) != version)
                 throw new InvalidDataException("Phiên bản trong gói không khớp tag.");
             ct.ThrowIfCancellationRequested();
-            File.Replace(stage, target, backup);
-            Logger.Success($"[Update] Đã cài v{release.Version}. Sao lưu: {backup}");
+            // The running executable still reads its own version's models.
+            Directory.CreateDirectory(Path.GetDirectoryName(models)!);
+            if (Directory.Exists(models))
+            {
+                // A retry after a failed replace or a manual rollback can reuse identical files.
+                foreach (string file in files.Skip(1))
+                {
+                    await using var existing = File.OpenRead(Path.Combine(root, file));
+                    await using var incoming = File.OpenRead(Path.Combine(stage, file));
+                    var originalHash = await SHA256.HashDataAsync(existing, ct);
+                    var incomingHash = await SHA256.HashDataAsync(incoming, ct);
+                    if (!originalHash.SequenceEqual(incomingHash))
+                        throw new IOException($"Model đã tồn tại với nội dung khác: {file}");
+                }
+            }
+            else Directory.Move(stagedModels, models);
+            File.Replace(exe, target, backup);
+            return backup;
         }
         finally
         {
-            try { File.Delete(stage); }
-            catch (Exception ex) { Logger.Warning($"[Update] Không dọn được tệp tạm: {ex.Message}"); }
+            try { Directory.Delete(stage, recursive: true); }
+            catch (Exception ex) { Logger.Warning($"[Update] Không dọn được thư mục tạm: {ex.Message}"); }
         }
     }
 }

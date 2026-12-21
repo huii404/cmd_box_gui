@@ -1039,8 +1039,8 @@ namespace CMD_BOX_GUI.UI.Views
             if (_isDraggingSeek) ShowVideoTime(e.NewValue);
         }
 
-        private static string FormatDuration(TimeSpan ts) =>
-            ts.TotalHours >= 1 ? ts.ToString(@"hh\:mm\:ss") : ts.ToString(@"mm\:ss");
+        internal static string FormatDuration(TimeSpan ts) =>
+            ts.TotalHours >= 1 ? $"{(int)ts.TotalHours:00}:{ts.Minutes:00}:{ts.Seconds:00}" : ts.ToString(@"mm\:ss");
 
         private static string FormatFileSize(long bytes)
         {

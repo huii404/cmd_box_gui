@@ -9,12 +9,11 @@ internal static class PhotoAI
     private static InferenceSession Open(string model)
     {
         using var options = new SessionOptions { IntraOpNumThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4) };
-        string name = "CMD_BOX_GUI.Models." + model.Replace('/', '.');
-        using var stream = typeof(PhotoAI).Assembly.GetManifestResourceStream(name)
-            ?? throw new FileNotFoundException("Thiếu model " + model);
-        var bytes = new byte[checked((int)stream.Length)];
-        stream.ReadExactly(bytes);
-        return new InferenceSession(bytes, options);
+        var version = typeof(PhotoAI).Assembly.GetName().Version!.ToString(3);
+        string path = Path.Combine(AppContext.BaseDirectory, "Models", $"v{version}", model);
+        if (!File.Exists(path))
+            throw new FileNotFoundException($"Thiếu model AI. Hãy giải nén lại thư mục Models: {path}", path);
+        return new InferenceSession(path, options);
     }
 
     public static byte[] Denoise(byte[] src, int width, int height, CancellationToken ct)

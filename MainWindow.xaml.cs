@@ -22,9 +22,9 @@ namespace CMD_BOX_GUI
     public partial class MainWindow : Window
     {
         private readonly OptimizerView _optimizerView = new();
-        private readonly UtilitiesView _utilitiesView = new();
-        private readonly FileProcessingView _fileProcessingView = new();
-        private readonly ReviewView _reviewView = new();
+        private UtilitiesView _utilitiesView => field ??= new();
+        private FileProcessingView _fileProcessingView => field ??= new();
+        private ReviewView _reviewView => field ??= new();
 
         private readonly ObservableCollection<WorkspaceTabItem> _openTabs = new();
         private string _currentModule = "Optimizer";
@@ -37,8 +37,7 @@ namespace CMD_BOX_GUI
         private readonly Queue<string> _logHistory = new();
         private readonly DispatcherTimer _logBatchTimer;
         private readonly DispatcherTimer _batteryTimer;
-        private const int MaxLogLines = 500;
-        private const int MaxLogBatchSize = 16384;
+        private const int MaxLogLines = Logger.HistoryLimit;
         private readonly LogEntry?[] _recentLogs = new LogEntry?[MaxLogLines];
 
         public MainWindow()
@@ -463,10 +462,10 @@ namespace CMD_BOX_GUI
             if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
             if (e.Data.GetData(DataFormats.FileDrop) is not string[] paths) return;
 
-            if (MainContentHost.Content == _fileProcessingView && _fileProcessingView.IsFileToolsSelected &&
+            if (MainContentHost.Content is FileProcessingView { IsFileToolsSelected: true } fileView &&
                 paths.Any(p => DocumentService.IsSupportedDocument(p) || Directory.Exists(p)))
             {
-                _fileProcessingView.DocumentTools.ImportExternalFiles(paths);
+                fileView.DocumentTools.ImportExternalFiles(paths);
                 e.Handled = true;
                 return;
             }
@@ -562,18 +561,16 @@ namespace CMD_BOX_GUI
 
         private void FlushLogQueue(object? sender, EventArgs e)
         {
-            int drained = Logger.DrainLatest(_recentLogs, MaxLogBatchSize);
+            int drained = Logger.DrainLatest(_recentLogs);
             if (drained == 0) return;
 
-            int kept = Math.Min(drained, MaxLogLines);
             bool replace = _logHistory.Count + drained > MaxLogLines;
-            while (_logHistory.Count + kept > MaxLogLines)
+            while (_logHistory.Count + drained > MaxLogLines)
                 _logHistory.Dequeue();
 
             var appended = replace ? null : new StringBuilder();
-            for (int i = drained - kept; i < drained; i++)
+            for (int slot = 0; slot < drained; slot++)
             {
-                int slot = i % MaxLogLines;
                 string line = _recentLogs[slot] + Environment.NewLine;
                 _recentLogs[slot] = null;
                 _logHistory.Enqueue(line);

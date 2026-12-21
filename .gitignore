@@ -52,6 +52,7 @@ publish/
 img/*
 build_release/notes/*
 !build_release/notes/v1.8.0.md
+!build_release/notes/v1.8.1.md
 
 
 # Local AI model weights & Python cache

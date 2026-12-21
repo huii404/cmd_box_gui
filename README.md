@@ -1,4 +1,4 @@
-# CMD BOX GUI v1.8.0
+# CMD BOX GUI v1.8.1
 
 Ứng dụng desktop WPF (.NET 10, `net10.0-windows10.0.19041.0`) tổng hợp dọn hệ thống, quản lý dịch vụ, tự động hóa và xử lý media/tài liệu.
 
@@ -13,7 +13,7 @@
 CMD_BOX_GUI/
 ├── build_release/      # Script đóng gói phát hành (build-release.ps1) & notes/
 ├── Core/               # Logger, NativeImageEnhancer, NativeMethods, PhotoAI, ProcessRunner, SystemCore
-├── Models/             # Mô hình dữ liệu (AppModels.cs) & model ONNX nhúng (AdaptiveLUT, RealESRGAN, NAFNet)
+├── Models/             # AppModels.cs và model ONNX rời (AdaptiveLUT, RealESRGAN, NAFNet)
 ├── Services/           # Optimizer, GhostFolders, Media/Queue/Trim/Join, Document, Dialog, Utility, Settings, Theme, Telemetry, Update
 ├── UI/
 │   ├── Dialogs/        # EnhanceSettingsWindow, FormatSettingsWindow, GhostFoldersWindow, JoinVideoWindow, TrimVideoWindow
@@ -34,18 +34,13 @@ dotnet run --project CMD_BOX_GUI.csproj
 
 ## Đóng gói & Phát hành
 
-Yêu cầu **PowerShell 7.2+ (`pwsh`)**, **.NET 10 SDK** và **Git** (chạy từ thư mục chứa `CMD_BOX_GUI.slnx`).
+Chạy từ gốc dự án bằng Windows PowerShell 5.1 hoặc PowerShell 7. Build cục bộ cần .NET 10 SDK và ba tệp không lưu trong Git gồm `Models/NAFNet-SIDD-width32.onnx`, `Models/RealESRGAN/general.onnx` và `Models/AdaptiveLUT/srgb.onnx`. Không cần commit, push hoặc token.
 
-1. Đặt `<Version>` trong `CMD_BOX_GUI.csproj` (`X.Y.Z`).
-2. Viết ghi chú phát hành vào `build_release/notes/vX.Y.Z.md` (xem [mẫu v1.8.0](build_release/notes/v1.8.0.md); file trống hoặc thiếu sẽ dừng). Script tự thêm tên ZIP, dung lượng, SHA-256 và commit.
-3. Commit & push lên `origin`. Xác thực bằng GitHub CLI (`gh`), `GH_TOKEN`/`GITHUB_TOKEN` (hoặc `.env` cục bộ).
-4. Chạy `.\build_release\build-release.ps1` để đóng gói, xác minh và tạo release thật với tag `GUI_VX.Y.Z` (dừng nếu working tree còn thay đổi hoặc `HEAD` lệch `origin`).
+```powershell
+.\build_release\build-release.ps1
+.\build_release\build-release.ps1 -SkipBuild
+```
 
-| Tùy chọn                                  | Hành vi                                                                                    |
-| :------------------------------------------ | :------------------------------------------------------------------------------------------ |
-| `-DryRun`                                 | Xem ghi chú & thông tin Git cục bộ, không build/ghi file/kết nối GitHub.             |
-| `-NoPublish`                              | Đóng gói cục bộ (cho phép thay đổi chưa commit).                                       |
-| `-NoPublish -SkipBuild`                   | Kiểm tra lại ZIP/manifest sẵn có.                                                      |
-| `-Draft` / `-Prerelease`                | Tạo bản nháp hoặc bản thử nghiệm.                                                    |
-| `-Overwrite`                              | Cập nhật release đã có (dùng `-Overwrite -Draft:$false` để công bố bản nháp). |
-| `-NotesFile <path>` / `-Notes "<text>"` | Ghi đè nội dung ghi chú cho lần chạy này.                                            |
+Lệnh đầu tạo ZIP trong `publish/vX.Y.Z/`. Lệnh sau kiểm tra lại gói đã có. Khi cài, giải nén cả EXE và `Models/vX.Y.Z/` cùng nhau. **Từ 1.8.0 phải tải và giải nén thủ công một lần** vì trình cập nhật cũ chỉ nhận ZIP một tệp. Giữ thư mục model cũ nếu cần quay lại bản sao lưu.
+
+Để phát hành, đặt Version trong csproj, viết `build_release/notes/vX.Y.Z.md`, commit và push lên origin. Xác thực bằng gh, GH_TOKEN hoặc GITHUB_TOKEN. Chạy `.\build_release\build-release.ps1 -Publish` để tạo release `GUI_VX.Y.Z`. Thêm `-Draft` để tạo nháp, `-Overwrite` để thay gói cùng commit hoặc `-SkipBuild` để dùng ZIP từ bản build sạch cùng commit.

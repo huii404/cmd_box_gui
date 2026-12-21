@@ -1,19 +1,15 @@
-﻿#requires -Version 7.2
+﻿#requires -Version 5.1
 [CmdletBinding()]
-param(
-    [string]$Version, [string]$Tag, [string]$Target,
-    [switch]$NoPublish, [switch]$SkipBuild,
-    [switch]$DryRun, [switch]$Overwrite, [switch]$Draft, [switch]$Prerelease,
-    [string]$Notes, [string]$NotesFile, [string]$Token
-)
+param([switch]$Publish, [switch]$SkipBuild, [switch]$Draft, [switch]$Overwrite)
 
 $ErrorActionPreference = 'Stop'
+if (!$Publish -and ($Draft -or $Overwrite)) { throw 'Cần -Publish khi dùng -Draft hoặc -Overwrite.' }
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+Add-Type -AssemblyName System.IO.Compression
 $root = Split-Path -Parent $PSScriptRoot
 $timer = [Diagnostics.Stopwatch]::StartNew()
 $flags = @{}
-foreach ($key in 'Draft','Prerelease') {
-    if ($PSBoundParameters.ContainsKey($key)) { $flags[$key.ToLowerInvariant()] = [bool]$PSBoundParameters[$key] }
-}
+if ($PSBoundParameters.ContainsKey('Draft')) { $flags.draft = [bool]$Draft }
 
 function Invoke-GitChecked {
     $result = & git @args
@@ -22,7 +18,7 @@ function Invoke-GitChecked {
 }
 
 function Get-ReleaseToken {
-    foreach ($value in $Token,$env:GH_TOKEN,$env:GITHUB_TOKEN) {
+    foreach ($value in $env:GH_TOKEN,$env:GITHUB_TOKEN) {
         if ($value -and $value.Trim()) { return $value.Trim() }
     }
     if (Get-Command gh -ErrorAction SilentlyContinue) {
@@ -37,7 +33,8 @@ function Get-ReleaseToken {
             }
         }
     }
-    $value = Read-Host 'GitHub token' -MaskInput
+    $secret = Read-Host 'GitHub token' -AsSecureString
+    $value = [Net.NetworkCredential]::new('', $secret).Password
     if (!$value) { throw 'Thiếu GitHub token.' }
     return $value
 }
@@ -73,7 +70,7 @@ function Find-Release {
 }
 
 function Assert-Source {
-    if (Invoke-GitChecked status --porcelain) { throw 'Còn thay đổi chưa commit. Dùng -NoPublish để build local.' }
+    if (Invoke-GitChecked status --porcelain) { throw 'Còn thay đổi chưa commit. Bỏ -Publish để build local.' }
     if ((Invoke-GitChecked rev-parse HEAD) -ne $sha) { throw 'HEAD đã thay đổi.' }
     $refs = @(Invoke-GitChecked ls-remote origin "refs/heads/$branch" "refs/tags/$Tag" "refs/tags/$Tag^{}")
     $remote = @{}
@@ -82,7 +79,8 @@ function Assert-Source {
         $remote[$ref] = $hash
     }
     if ($remote["refs/heads/$branch"] -ne $sha) { throw "origin/$branch chưa trùng HEAD $sha." }
-    $tagHash = $remote["refs/tags/$Tag^{}"] ?? $remote["refs/tags/$Tag"]
+    $tagHash = $remote["refs/tags/$Tag^{}"]
+    if (!$tagHash) { $tagHash = $remote["refs/tags/$Tag"] }
     if ($tagHash -and $tagHash -ne $sha) { throw "$Tag trỏ đến commit khác." }
 }
 
@@ -136,7 +134,10 @@ function Test-Package($path) {
     $archive = [IO.Compression.ZipFile]::OpenRead($path)
     try {
         $entry = $archive.GetEntry('CMD_BOX_GUI.exe')
-        if ($archive.Entries.Count -ne 1 -or !$entry -or $entry.Length -le 0 -or $entry.Length -gt 256MB) {
+        $names = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\','/') })
+        if ($names.Count -ne $expected.Count -or (Compare-Object $expected $names -CaseSensitive) -or
+            ($archive.Entries | Where-Object { $_.Length -le 0 }) -or
+            ($archive.Entries | Measure-Object Length -Sum).Sum -gt 256MB) {
             throw 'ZIP không tương thích với AppUpdateService.'
         }
         $stream = $entry.Open()
@@ -149,35 +150,27 @@ function Invoke-Release {
     $project = 'CMD_BOX_GUI.csproj'
     $raw = ([xml](Get-Content $project -Raw)).Project.PropertyGroup.Version.Trim()
     if ($raw -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') { throw "Version không hợp lệ: $raw" }
-    if ($Version -and $Version -cne "v$raw") { throw 'Version không khớp csproj.' }
-    if ($Tag -and $Tag -cne "GUI_V$raw") { throw 'Tag không khớp csproj.' }
     $Tag = "GUI_V$raw"
     $assetName = "CMD_BOX_GUI-win-x64-v$raw.zip"
     $base = Join-Path $root "publish/v$raw"
     $zipPath = Join-Path $base $assetName
     $manifest = Join-Path $base 'package.json'
-    if ($Notes -and $NotesFile) { throw 'Chỉ chọn -Notes hoặc -NotesFile.' }
-    $text = $Notes
-    if (!$text) {
-        $file = $NotesFile ? $NotesFile : "build_release/notes/v$raw.md"
-        $text = Get-Content -LiteralPath $file -Raw -Encoding utf8
+    $expected = @('CMD_BOX_GUI.exe', "Models/v$raw/NAFNet-SIDD-width32.onnx",
+        "Models/v$raw/AdaptiveLUT/srgb.onnx", "Models/v$raw/AdaptiveLUT/LICENSE",
+        "Models/v$raw/RealESRGAN/general.onnx", "Models/v$raw/RealESRGAN/LICENSE")
+    $sha = ''
+    $dirty = $true
+    $text = "Local $Tag"
+    if (Get-Command git -ErrorAction SilentlyContinue) {
+        try {
+            $sha = Invoke-GitChecked rev-parse HEAD
+            $dirty = [bool](Invoke-GitChecked status --porcelain)
+        } catch { if ($Publish) { throw } }
     }
-    if ([string]::IsNullOrWhiteSpace($text)) { throw 'Ghi chú phát hành trống.' }
-    $sha = Invoke-GitChecked rev-parse HEAD
-    $branch = Invoke-GitChecked branch --show-current
-    if ($Target -and $Target -cne $branch -and $Target -cne $sha) { throw 'Target phải là nhánh hiện tại hoặc SHA của HEAD.' }
-    $dirty = [bool](Invoke-GitChecked status --porcelain)
-    Write-Host "$Tag | $branch | $sha | dirty=$dirty"
-    if ($DryRun) {
-        Write-Host "DRY RUN | $zipPath | Draft=$Draft | Prerelease=$Prerelease"
-        Write-Host $text
-        Write-Host 'Dung lượng và SHA-256 được thêm sau khi đóng gói.'
-        return
-    }
-    $null = Get-Command dotnet
-    $sdk = dotnet --version
-    if ($LASTEXITCODE -or [int]($sdk.Split('.')[0]) -lt 10) { throw 'Cần .NET SDK 10 trở lên.' }
-    if (!$NoPublish) {
+    if ($Publish) {
+        $text = Get-Content -LiteralPath "build_release/notes/v$raw.md" -Raw -Encoding utf8
+        if ([string]::IsNullOrWhiteSpace($text)) { throw 'Ghi chú phát hành trống.' }
+        $branch = Invoke-GitChecked branch --show-current
         if (!$branch) { throw 'Cần checkout một nhánh trước khi phát hành.' }
         $origin = Invoke-GitChecked remote get-url origin
         if ($origin -notmatch '^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([\w.-]+/[\w.-]+?)(?:\.git)?/?$') {
@@ -193,30 +186,45 @@ function Invoke-Release {
     }
     $build = [Diagnostics.Stopwatch]::StartNew()
     if (!$SkipBuild) {
+        foreach ($name in $expected[1..($expected.Count - 1)]) {
+            $source = $name.Replace("Models/v$raw/", "Models/")
+            if (!(Test-Path -LiteralPath $source -PathType Leaf)) { throw "Thiếu $source" }
+        }
         $stage = Join-Path $base ([guid]::NewGuid().ToString('N'))
         $out = Join-Path $stage 'win-x64'
         $exe = Join-Path $out 'CMD_BOX_GUI.exe'
         $package = Join-Path $stage $assetName
-        dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=false -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o $out
-        if ($LASTEXITCODE) { throw 'dotnet publish thất bại.' }
-        $files = @(Get-ChildItem -LiteralPath $out -Force)
-        if ($files.Count -ne 1 -or !(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Kiểm tra tệp phụ trong $out." }
-        $v = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
-        if ("$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart)" -ne $raw) { throw 'Sai phiên bản EXE.' }
-        Compress-Archive -LiteralPath $exe -DestinationPath $package -CompressionLevel Optimal
-        $exeHash = Test-Package $package
-        if ($exeHash -ne (Get-FileHash -LiteralPath $exe).Hash) { throw 'EXE trong ZIP không khớp.' }
-        $hash = (Get-FileHash -LiteralPath $package).Hash
-        $record = @{ sha = $sha; dirty = $dirty; digest = $hash; exe = $exeHash; tag = $Tag }
-        $record | ConvertTo-Json | Set-Content -LiteralPath "$stage/package.json" -Encoding utf8
-        [IO.File]::Move($package,$zipPath,$true)
-        [IO.File]::Move("$stage/package.json",$manifest,$true)
-        [IO.File]::Delete($exe)
-        [IO.Directory]::Delete($out)
-        [IO.Directory]::Delete($stage)
+        try {
+            dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=false -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o $out
+            if ($LASTEXITCODE) { throw 'dotnet publish thất bại.' }
+            $v = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
+            if ("$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart)" -ne $raw) { throw 'Sai phiên bản EXE.' }
+            $archive = [IO.Compression.ZipFile]::Open($package, [IO.Compression.ZipArchiveMode]::Create)
+            try {
+                foreach ($name in $expected) {
+                    $path = Join-Path $out $name
+                    $level = [IO.Compression.CompressionLevel]::Optimal
+                    if ($name -eq 'CMD_BOX_GUI.exe') { $level = [IO.Compression.CompressionLevel]::NoCompression }
+                    $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $path, $name, $level)
+                }
+            } finally { $archive.Dispose() }
+            $exeHash = Test-Package $package
+            if ($exeHash -ne (Get-FileHash -LiteralPath $exe).Hash) { throw 'EXE trong ZIP không khớp.' }
+            $hash = (Get-FileHash -LiteralPath $package).Hash
+            $record = @{ sha = $sha; dirty = $dirty; digest = $hash; exe = $exeHash; tag = $Tag }
+            $record | ConvertTo-Json | Set-Content -LiteralPath "$stage/package.json" -Encoding utf8
+            Move-Item -LiteralPath $package -Destination $zipPath -Force
+            Move-Item -LiteralPath "$stage/package.json" -Destination $manifest -Force
+        } finally {
+            if ((Test-Path -LiteralPath $stage) -and
+                ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($stage)) -eq [IO.Path]::GetFullPath($base)) -and
+                ([IO.Path]::GetFileName($stage) -match '^[a-f0-9]{32}$')) {
+                Remove-Item -LiteralPath $stage -Recurse -Force
+            }
+        }
     } else {
         $record = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
-        if ($record.sha -ne $sha -or $record.tag -cne $Tag -or (!$NoPublish -and $record.dirty -ne $false) -or
+        if (($Publish -and $record.sha -ne $sha) -or $record.tag -cne $Tag -or ($Publish -and $record.dirty -ne $false) -or
             (Test-Package $zipPath) -ne $record.exe) { throw 'Gói cũ không khớp mã nguồn. Hãy build lại.' }
     }
     $digest = (Get-FileHash -LiteralPath $zipPath).Hash.ToLowerInvariant()
@@ -235,7 +243,7 @@ function Invoke-Release {
     $body | Set-Content -LiteralPath "$base/release.md" -Encoding utf8
     Write-Host "$zipPath | $bytes bytes | SHA-256 $digest"
     Write-Host "Build/package: $($build.Elapsed)"
-    if (!$NoPublish) {
+    if ($Publish) {
         Assert-Source
         $current = Find-Release
         if ($current.id -ne $release.id -or $current.updated_at -ne $release.updated_at) { throw 'Release đã thay đổi. Chạy lại.' }

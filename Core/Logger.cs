@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 
 namespace CMD_BOX_GUI.Core
@@ -33,41 +32,41 @@ namespace CMD_BOX_GUI.Core
 
     public static class Logger
     {
-        private static readonly ConcurrentQueue<LogEntry> _queue = new();
+        internal const int HistoryLimit = 500;
+        private static readonly Queue<LogEntry> _queue = new(HistoryLimit);
 
         public static void Log(string message, LogLevel level = LogLevel.Info)
         {
             var entry = new LogEntry
             {
-                Timestamp = DateTime.Now,
                 Level = level,
                 Message = message
             };
 
-            _queue.Enqueue(entry);
+            lock (_queue)
+            {
+                // Older pending lines would already be outside the terminal history.
+                if (_queue.Count == HistoryLimit) _queue.Dequeue();
+                _queue.Enqueue(entry);
+            }
         }
 
-        // The terminal only retains its latest entries. Bound work even if producers never stop.
-        internal static int DrainLatest(Span<LogEntry?> buffer, int limit)
+        internal static int DrainLatest(Span<LogEntry?> buffer)
         {
             ArgumentOutOfRangeException.ThrowIfZero(buffer.Length);
-            int count = 0;
-            while (count < limit && _queue.TryDequeue(out var entry))
-                buffer[count++ % buffer.Length] = entry;
-            return count;
-        }
-
-        public static List<LogEntry> DequeueBatch(int maxEntries)
-        {
-            var list = new List<LogEntry>();
-            while (list.Count < maxEntries && _queue.TryDequeue(out var item))
+            lock (_queue)
             {
-                list.Add(item);
+                while (_queue.Count > buffer.Length) _queue.Dequeue();
+                int count = _queue.Count;
+                for (int i = 0; i < count; i++) buffer[i] = _queue.Dequeue();
+                return count;
             }
-            return list;
         }
 
-        public static void ClearPending() => _queue.Clear();
+        public static void ClearPending()
+        {
+            lock (_queue) _queue.Clear();
+        }
 
         public static void Info(string message) => Log(message, LogLevel.Info);
         public static void Success(string message) => Log(message, LogLevel.Success);

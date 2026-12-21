@@ -1,4 +1,4 @@
-# Hướng Dẫn Phát Triển — CMD BOX GUI v1.8.0
+# Hướng Dẫn Phát Triển — CMD BOX GUI v1.8.1
 
 ## 1. Bản đồ mã nguồn
 
@@ -46,11 +46,14 @@
 
 ```powershell
 dotnet build CMD_BOX_GUI.slnx
+dotnet run --project tests/CmdBox.Regression.csproj
 dotnet run --project CMD_BOX_GUI.csproj
 git diff --check
 dotnet build CMD_BOX_GUI.csproj -c Release
-# Sau khi commit & push cùng build_release/notes/vX.Y.Z.md (tạo tag GUI_VX.Y.Z)
+# Đóng gói local bằng Windows PowerShell 5.1 hoặc PowerShell 7
 .\build_release\build-release.ps1
+# Sau khi commit & push cùng build_release/notes/vX.Y.Z.md (tạo tag GUI_VX.Y.Z)
+.\build_release\build-release.ps1 -Publish
 ```
 
 ## Kiểm tra thư mục ma
