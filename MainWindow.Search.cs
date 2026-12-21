@@ -112,6 +112,10 @@ public partial class MainWindow
             case "Thanh trạng thái":
                 view = this;
                 break;
+            case "Internet":
+                SwitchToModule("Internet");
+                view = _internetView;
+                break;
             case "Tiện ích":
                 SwitchToModule("Utilities");
                 view = _utilitiesView;

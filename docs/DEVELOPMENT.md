@@ -1,4 +1,4 @@
-# Hướng Dẫn Phát Triển — CMD BOX GUI v1.8.1
+# Hướng Dẫn Phát Triển — CMD BOX GUI v1.9.1
 
 ## 1. Bản đồ mã nguồn
 
@@ -9,7 +9,8 @@
 | Thư mục ma                | `UI/Dialogs/GhostFoldersWindow` → `Services/GhostCleanupService.cs` → `Services/GhostFolders/`                                                        |
 | Cập nhật ứng dụng       | `ReviewView` → `Services/AppUpdateService.cs`                                                                                                            |
 | Điều hướng, tab, log    | `MainWindow.xaml(.cs)` → `UI/Views/FileTabView.xaml.cs` → `Core/ProcessRunner.cs`, `Core/Logger.cs`                                                 |
-| Media & EXIF                | `FileProcessingView` → `MediaView` → `Services/MediaService.cs`, `MediaQueueStore.cs` → `Core/ProcessRunner.cs`, `Core/NativeImageEnhancer.cs` → `Core/PhotoAI.cs` (ONNX CPU, NAFNet tùy chọn → Real-ESRGAN 2× → Adaptive LUT tùy chọn) |
+| Internet | `InternetView` → `Services/DownloadService.cs` (HTTP Range, kiểm tra ETag) |
+| Media & EXIF                | `FileProcessingView` → `MediaView` → `Services/MediaService.cs`, `MediaQueueStore.cs` → `Core/ProcessRunner.cs`, `Core/NativeImageEnhancer.cs` → `Core/PhotoAI.cs` → `Core/PhotoDevice.cs` (NAFNet CPU tùy chọn → Real-ESRGAN 2× tự chọn CPU/DirectML → Adaptive LUT CPU tùy chọn) |
 | Hộp thoại (Dialog)        | `UI/Dialogs/*Window` → `Services/DialogService.cs`                                                                                                       |
 | Tài liệu (Word ⇄ PDF)    | `FileProcessingView` → `FileToolsView` → `Services/DocumentService.cs` → `Core/ProcessRunner.cs`                                                   |
 | Dọn hệ thống & dịch vụ | `OptimizerView` → `Services/OptimizerService.cs` → `Core/SystemCore.cs`, `Core/NativeMethods.cs`                                                    |
@@ -25,6 +26,12 @@
 - **`RunCommandAndGetOutputAsync`**: Gộp stdout + stderr theo thứ tự nhận (FFmpeg ghi probe ra stderr kể cả khi mã thoát ≠ 0).
 - **Lưu trữ**: `%LOCALAPPDATA%\CMD_BOX_GUI\config.json` (lần đầu đọc cấu hình cũ cạnh ứng dụng nếu có); SQLite thống kê tại `%LOCALAPPDATA%\CMD_BOX_GUI\usage_stats.db`; hàng đợi Media tại `media-queue.json` cạnh file thực thi (`AppContext.BaseDirectory`).
 - **Đa luồng**: Tác vụ nền chạy ngoài UI thread, hỗ trợ `CancellationToken`, cập nhật WPF qua `Dispatcher`, ghi log qua `Logger`.
+
+### Chọn thiết bị ảnh
+
+PhotoDevice dùng DXGI để liệt kê GPU phần cứng theo chỉ số DirectML. Lần làm nét đầu tiên đo một vùng mẫu trên CPU rồi trên từng GPU, kiểm tra sai lệch RGB và lưu chi phí khởi động cùng thời gian mỗi vùng vào `%LOCALAPPDATA%\CMD_BOX_GUI\photo-device.json` nếu mọi thiết bị đạt kiểm tra. Khi phiên bản ứng dụng, thông tin CPU, danh sách GPU hoặc phiên bản driver DXGI thay đổi, ứng dụng đo lại.
+
+Mỗi ảnh chọn chi phí dự kiến thấp nhất theo số vùng 128 × 128. Chỉ giữ một session Real-ESRGAN, tuần tự hóa Run, giải phóng sau khoảng một phút rảnh. Khi GPU lỗi ONNX, bỏ GPU đó trong phiên và chạy lại bước phóng ảnh trên CPU từ dữ liệu gốc. Hủy tác vụ không kích hoạt chạy lại. Xem [bài kiểm thử](../tests/README.md).
 
 ## 3. Quy chuẩn UI/UX
 
@@ -46,7 +53,8 @@
 
 ```powershell
 dotnet build CMD_BOX_GUI.slnx
-dotnet run --project tests/CmdBox.Regression.csproj
+dotnet run -c Release --project tests/PhotoGpuBench -- --auto
+dotnet run -c Release --project tests/PhotoGpuBench -- --fallback
 dotnet run --project CMD_BOX_GUI.csproj
 git diff --check
 dotnet build CMD_BOX_GUI.csproj -c Release

@@ -6,13 +6,19 @@ namespace CMD_BOX_GUI.Core;
 
 internal static class PhotoAI
 {
-    private static InferenceSession Open(string model)
+    internal static InferenceSession Open(string model, int? adapter = null)
     {
         using var options = new SessionOptions { IntraOpNumThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4) };
         var version = typeof(PhotoAI).Assembly.GetName().Version!.ToString(3);
         string path = Path.Combine(AppContext.BaseDirectory, "Models", $"v{version}", model);
         if (!File.Exists(path))
             throw new FileNotFoundException($"Thiếu model AI. Hãy giải nén lại thư mục Models: {path}", path);
+        if (adapter.HasValue)
+        {
+            options.EnableMemoryPattern = false;
+            options.ExecutionMode = ExecutionMode.ORT_SEQUENTIAL;
+            options.AppendExecutionProvider_DML(adapter.Value);
+        }
         return new InferenceSession(path, options);
     }
 
@@ -59,10 +65,18 @@ internal static class PhotoAI
 
     private static byte Channel(float value) => (byte)Math.Clamp(MathF.Round(value * 255), 0, 255);
 
+    private static readonly PhotoDevice Device = new();
+
     public static byte[] Upscale(byte[] src, int width, int height, CancellationToken ct)
+        => Device.Run(src, width, height, ct);
+
+    internal static byte[] Upscale(byte[] src, int width, int height, CancellationToken ct,
+        InferenceSession session, int pad = 34)
     {
-        const int tile = 128, pad = 34, size = tile + 2 * pad;
-        using var session = Open("RealESRGAN/general.onnx");
+        const int size = 196;
+        if (pad < 0 || pad >= size / 2) throw new ArgumentOutOfRangeException(nameof(pad));
+        int tile = size - 2 * pad;
+        ct.ThrowIfCancellationRequested();
         var dst = new byte[checked(src.Length * 4)];
         var input = new DenseTensor<float>(new[] { 1, 3, size, size });
         var feeds = new[] { NamedOnnxValue.CreateFromTensor("rgb", input) };
@@ -70,12 +84,16 @@ internal static class PhotoAI
         for (int left = 0; left < width; left += tile)
         {
             ct.ThrowIfCancellationRequested();
+            var planes = input.Buffer.Span;
+            const int area = size * size;
             for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
             {
                 int i = 4 * (Math.Clamp(top + y - pad, 0, height - 1) * width + Math.Clamp(left + x - pad, 0, width - 1));
-                for (int c = 0; c < 3; c++)
-                    input[0,c,y,x] = src[i+2-c] / 255f;
+                int pos = y * size + x;
+                planes[pos] = src[i+2] / 255f;
+                planes[area + pos] = src[i+1] / 255f;
+                planes[2 * area + pos] = src[i] / 255f;
             }
             using var output = session.Run(feeds);
             var rgb = output.First().AsTensor<float>();
@@ -131,4 +149,3 @@ internal static class PhotoAI
         }
     }
 }
-

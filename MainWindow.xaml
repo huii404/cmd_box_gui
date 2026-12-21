@@ -14,10 +14,24 @@
         PreviewKeyDown="Window_PreviewKeyDown"
         Background="{DynamicResource BgPrimary}">
 
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="31" ResizeBorderThickness="5" GlassFrameThickness="0"
+                      CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+
     <Grid>
+        <Grid.Style>
+            <Style TargetType="Grid">
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+                        <Setter Property="Margin" Value="8"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </Grid.Style>
         <Grid.RowDefinitions>
             <!-- 0. Top Horizontal Bar (VS Code / Web Dropdown Menu Bar) -->
-            <RowDefinition Height="38"/>
+            <RowDefinition Height="36"/>
             <!-- 1. Main Workspace (Collapsible Modules Sidebar + Multi-Tab Host + Terminal) -->
             <RowDefinition Height="*"/>
             <!-- 2. Bottom Status Bar -->
@@ -26,7 +40,29 @@
 
         <!-- ================= 0. TOP HORIZONTAL MENU BAR (WEB DROPDOWN STYLE) ================= -->
         <Border Grid.Row="0" Background="{DynamicResource BgSecondary}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1">
-            <Grid Margin="10,0,10,0">
+            <Grid Margin="10,0,0,0">
+                <Grid.Resources>
+                    <Style x:Key="CaptionButton" TargetType="Button">
+                        <Setter Property="Width" Value="46"/>
+                        <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+                        <Setter Property="FontSize" Value="10"/>
+                        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Surface" Background="Transparent">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource BgCardHover}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Grid.Resources>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
@@ -36,7 +72,9 @@
                 <!-- Left: Dropdown Menus -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <!-- Thanh Menu ngang: Tính năng đặc quyền hệ thống (Không trùng lặp UI dưới) -->
-                    <Menu Style="{StaticResource WebMenuBar}">
+                    <Image Source="{Binding Icon, RelativeSource={RelativeSource AncestorType=Window}}"
+                           Width="16" Height="16" Margin="0,0,6,0"/>
+                    <Menu Style="{StaticResource WebMenuBar}" WindowChrome.IsHitTestVisibleInChrome="True">
                         <!-- 1. FILE -->
                         <MenuItem Header="File" Style="{StaticResource WebTopMenuItem}">
                             <MenuItem Header="💾  Xuất Log Terminal Ra File..." Style="{StaticResource WebSubMenuItem}" Click="MenuExportLog_Click"/>
@@ -68,7 +106,7 @@
                     </Menu>
                 </StackPanel>
 
-                <Grid Grid.Column="1" MaxWidth="390" Margin="12,4">
+                <Grid Grid.Column="1" MaxWidth="340" Margin="24,5" WindowChrome.IsHitTestVisibleInChrome="True">
                     <TextBox x:Name="FeatureQuery" Style="{StaticResource FlatTextBox}" Padding="10,2,56,2" VerticalContentAlignment="Center"
                              MaxLength="100" TextChanged="SearchChanged" GotKeyboardFocus="SearchFocused"
                              PreviewMouseLeftButtonDown="SearchClicked" LostKeyboardFocus="SearchBlurred" AutomationProperties.Name="Tìm tính năng"/>
@@ -95,11 +133,30 @@
                     </Popup>
                 </Grid>
                 <!-- Right: Theme Switch Button -->
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Style="{StaticResource IconToolButton}" Padding="7,4"
+                <StackPanel Grid.Column="2" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Button Style="{StaticResource IconToolButton}" Padding="7,4" VerticalAlignment="Center" Margin="0,0,8,0"
                             Click="BtnToggleTheme_Click" ToolTip="Chuyển đổi Giao diện Sáng / Tối">
                         <TextBlock x:Name="TxtTopThemeIcon" Text="🌙" FontSize="11.5"/>
                     </Button>
+                    <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" ToolTip="Thu nhỏ"
+                            AutomationProperties.Name="Thu nhỏ" Click="MinimizeWindow_Click"/>
+                    <Button Click="ToggleMaximize_Click">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource CaptionButton}">
+                                <Setter Property="Content" Value="&#xE922;"/>
+                                <Setter Property="ToolTip" Value="Phóng to"/>
+                                <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+                                        <Setter Property="Content" Value="&#xE923;"/>
+                                        <Setter Property="ToolTip" Value="Khôi phục"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button Style="{StaticResource CaptionButton}" Content="&#xE8BB;" ToolTip="Đóng"
+                            AutomationProperties.Name="Đóng" Click="CloseWindow_Click"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -154,6 +211,13 @@
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="⚡" Style="{StaticResource ModuleIcon}"/>
                                     <TextBlock Text="Tiện Ích &amp; Tự Động" Style="{StaticResource ModuleLabel}"/>
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="NavInternet" Style="{StaticResource SidebarNavButton}"
+                                         ToolTip="Internet &amp; Mạng" Tag="Internet" Click="SidebarModule_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="🌐" Style="{StaticResource ModuleIcon}"/>
+                                    <TextBlock Text="Internet" Style="{StaticResource ModuleLabel}"/>
                                 </StackPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavFileProcessing" Style="{StaticResource SidebarNavButton}"

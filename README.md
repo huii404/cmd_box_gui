@@ -1,6 +1,13 @@
-# CMD BOX GUI v1.8.1
+# CMD BOX GUI v1.9.1
 
 Ứng dụng desktop WPF (.NET 10, `net10.0-windows10.0.19041.0`) tổng hợp dọn hệ thống, quản lý dịch vụ, tự động hóa và xử lý media/tài liệu.
+
+## Điểm mới trong 1.9.1
+
+- **Internet** hỗ trợ tải tệp từ liên kết HTTP/HTTPS với 1, 2, 4 hoặc 8 kết nối tùy máy chủ.
+- **Media → Làm nét ảnh** tự chọn CPU, GPU tích hợp hoặc GPU rời cho Real-ESRGAN 2×. Lần đầu có thể lâu hơn do đo tốc độ. Terminal hiển thị thiết bị được chọn. Không cần cấu hình GPU hay bản cài riêng.
+
+Xem [ghi chú 1.9.1](build_release/notes/v1.9.1.md) và [kiểm thử hiệu năng](tests/README.md).
 
 ## Tài liệu
 
@@ -12,13 +19,13 @@
 ```text
 CMD_BOX_GUI/
 ├── build_release/      # Script đóng gói phát hành (build-release.ps1) & notes/
-├── Core/               # Logger, NativeImageEnhancer, NativeMethods, PhotoAI, ProcessRunner, SystemCore
+├── Core/               # Logger, NativeImageEnhancer, NativeMethods, PhotoAI, PhotoDevice, ProcessRunner, SystemCore
 ├── Models/             # AppModels.cs và model ONNX rời (AdaptiveLUT, RealESRGAN, NAFNet)
-├── Services/           # Optimizer, GhostFolders, Media/Queue/Trim/Join, Document, Dialog, Utility, Settings, Theme, Telemetry, Update
+├── Services/           # Download, Optimizer, GhostFolders, Media/Queue/Trim/Join, Document, Dialog, Utility, Settings, Theme, Telemetry, Update
 ├── UI/
 │   ├── Dialogs/        # EnhanceSettingsWindow, FormatSettingsWindow, GhostFoldersWindow, JoinVideoWindow, TrimVideoWindow
 │   ├── Styles/         # Colors.xaml, Controls.xaml
-│   └── Views/          # Optimizer, Utilities, FileProcessing, Media, FileTools, Review, FileTab
+│   └── Views/          # Internet, Optimizer, Utilities, FileProcessing, Media, FileTools, Review, FileTab
 ├── MainWindow.xaml(.cs)# Shell điều hướng, tìm kiếm (Ctrl+K), tab & terminal log
 └── App.xaml(.cs)       # Điểm khởi chạy
 ```

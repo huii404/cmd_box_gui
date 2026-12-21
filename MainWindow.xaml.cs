@@ -23,6 +23,7 @@ namespace CMD_BOX_GUI
     {
         private readonly OptimizerView _optimizerView = new();
         private UtilitiesView _utilitiesView => field ??= new();
+        private InternetView _internetView => field ??= new();
         private FileProcessingView _fileProcessingView => field ??= new();
         private ReviewView _reviewView => field ??= new();
 
@@ -39,6 +40,16 @@ namespace CMD_BOX_GUI
         private readonly DispatcherTimer _batteryTimer;
         private const int MaxLogLines = Logger.HistoryLimit;
         private readonly LogEntry?[] _recentLogs = new LogEntry?[MaxLogLines];
+
+        private void MinimizeWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+
+        private void ToggleMaximize_Click(object sender, RoutedEventArgs e)
+        {
+            if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
+            else SystemCommands.MaximizeWindow(this);
+        }
+
+        private void CloseWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
 
         public MainWindow()
         {
@@ -95,6 +106,7 @@ namespace CMD_BOX_GUI
             MainContentHost.Content = moduleId switch
             {
                 "Utilities" => _utilitiesView,
+                "Internet" => _internetView,
                 "FileProcessing" => _fileProcessingView,
                 "Review" => _reviewView,
                 _ => _optimizerView
@@ -219,6 +231,7 @@ namespace CMD_BOX_GUI
         {
             if (NavOptimizer != null) NavOptimizer.IsChecked = string.Equals(activeId, "Optimizer", StringComparison.OrdinalIgnoreCase);
             if (NavUtilities != null) NavUtilities.IsChecked = string.Equals(activeId, "Utilities", StringComparison.OrdinalIgnoreCase);
+            if (NavInternet != null) NavInternet.IsChecked = string.Equals(activeId, "Internet", StringComparison.OrdinalIgnoreCase);
             if (NavFileProcessing != null) NavFileProcessing.IsChecked = string.Equals(activeId, "FileProcessing", StringComparison.OrdinalIgnoreCase);
             if (NavReview != null) NavReview.IsChecked = string.Equals(activeId, "Review", StringComparison.OrdinalIgnoreCase);
         }
