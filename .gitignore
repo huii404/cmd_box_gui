@@ -49,7 +49,8 @@ publish/
 .env
 .env.*
 !.env.example
-build_release/notes/*
+/build_release/notes/
+/docs/notes/
 
 # Local AI model weights & Python cache
 *.onnx

@@ -150,8 +150,9 @@ public partial class TrimVideoWindow : Window
     private void RefreshSegments()
     {
         Clips.Items.Clear();
-        foreach (var segment in Segments) Clips.Items.Add(new TextBlock());
-        Clips.SelectedIndex = Math.Min(_lastSelection.GetValueOrDefault(_source), Segments.Count - 1);
+        int count = Segments.Count;
+        for (int i = 0; i < count; i++) Clips.Items.Add(new TextBlock());
+        Clips.SelectedIndex = Math.Min(_lastSelection.GetValueOrDefault(_source), count - 1);
         Clips.ScrollIntoView(Clips.SelectedItem);
     }
 

@@ -145,6 +145,18 @@ function Test-Package($path) {
     } finally { $archive.Dispose() }
 }
 
+function Get-ReleaseNotes([string]$Version, [switch]$Required) {
+    $notesPath = Join-Path $root "docs/notes/v$Version.md"
+    $text = if (Test-Path -LiteralPath $notesPath -PathType Leaf) {
+        Get-Content -LiteralPath $notesPath -Raw -Encoding utf8
+    }
+    if ([string]::IsNullOrWhiteSpace($text)) {
+        if ($Required) { throw "Thiếu hoặc trống ghi chú phát hành: $notesPath" }
+        $text = "Local GUI_V$Version"
+    }
+    return $text
+}
+
 function Invoke-Release {
     $project = 'CMD_BOX_GUI.csproj'
     $raw = ([xml](Get-Content $project -Raw)).Project.PropertyGroup.Version.Trim()
@@ -159,7 +171,7 @@ function Invoke-Release {
         "Models/v$raw/RealESRGAN/general.onnx", "Models/v$raw/RealESRGAN/LICENSE")
     $sha = ''
     $dirty = $true
-    $text = "Local $Tag"
+    $text = Get-ReleaseNotes -Version $raw -Required:$Publish
     if (Get-Command git -ErrorAction SilentlyContinue) {
         try {
             $sha = Invoke-GitChecked rev-parse HEAD
@@ -167,8 +179,6 @@ function Invoke-Release {
         } catch { if ($Publish) { throw } }
     }
     if ($Publish) {
-        $text = Get-Content -LiteralPath "build_release/notes/v$raw.md" -Raw -Encoding utf8
-        if ([string]::IsNullOrWhiteSpace($text)) { throw 'Ghi chú phát hành trống.' }
         $branch = Invoke-GitChecked branch --show-current
         if (!$branch) { throw 'Cần checkout một nhánh trước khi phát hành.' }
         $origin = Invoke-GitChecked remote get-url origin
