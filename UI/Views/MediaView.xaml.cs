@@ -1115,7 +1115,7 @@ namespace CMD_BOX_GUI.UI.Views
             if (!status.isAvailable) throw new InvalidOperationException("Chọn FFmpeg trong Cấu hình media.");
             string folder = _outputDirectory();
             string output = BuildUniqueOutputPath(folder, files[0], "_joined", ".mp4");
-            await _mediaService.JoinVideosAsync(files, output, new Progress<int>(_ => { }), ct);
+            await _mediaService.JoinVideosAsync(files, output, ct);
             ct.ThrowIfCancellationRequested();
             _lastOutputDirectory = folder;
             Logger.Success($"[Nối video] Đã xuất {output}");
@@ -1236,9 +1236,9 @@ namespace CMD_BOX_GUI.UI.Views
         {
             var dialog = new EnhanceSettingsWindow(_color, _denoise);
             if (!DialogService.Show(this, dialog)) return;
-            _color = dialog.AutoColor.IsChecked == true ? dialog.ColorStrength : 0;
+            _color = dialog.ColorStrength;
             _denoise = dialog.UseDenoise;
-            EnhanceSettings.Content = $"AI 2× · {(_color > 0 ? $"Màu {_color}%" : "Cài đặt")}";
+            EnhanceSettings.Content = $"AI 2× · {(_color > 0 ? "Tự động màu" : "Cài đặt")}";
         }
 
         private sealed record BatchOptions(int Color, bool Denoise, int Style, bool Auto, string Image,

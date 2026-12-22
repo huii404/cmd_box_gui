@@ -33,6 +33,7 @@ namespace CMD_BOX_GUI.Core
                     sourceBitmap.CopyPixels(src, stride, 0);
                     if (denoise) src = PhotoAI.Denoise(src, width, height, cancellationToken);
                     var dst = PhotoAI.Upscale(src, width, height, cancellationToken);
+                    src = null!;
                     if (color > 0) PhotoAI.Color(dst, outputWidth, outputHeight, color, cancellationToken);
                     var result = BitmapSource.Create(outputWidth, outputHeight, dpiX * 2, dpiY * 2,
                         PixelFormats.Bgra32, null, dst, outputStride);

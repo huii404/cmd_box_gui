@@ -234,34 +234,127 @@ namespace CMD_BOX_GUI.Services
             }
         }
 
+        private readonly record struct CompressionProbe(
+            double DurationSec,
+            int BitrateKbps,
+            int Width,
+            int Height,
+            string AudioCodec,
+            int AudioBitrateKbps);
+
+        private async Task<CompressionProbe> ProbeCompressionDetailsAsync(string inputPath, string ffmpegPath, CancellationToken cancellationToken)
+        {
+            try
+            {
+                string output = await ProcessRunner.RunCommandAndGetOutputAsync(ffmpegPath, $"-i \"{inputPath}\"", cancellationToken);
+                double duration = 0;
+                int bitrate = 0, width = 0, height = 0, audioBitrate = 0;
+                string audioCodec = string.Empty;
+
+                var durationMatch = System.Text.RegularExpressions.Regex.Match(output, @"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (durationMatch.Success)
+                {
+                    double hours = double.Parse(durationMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                    double minutes = double.Parse(durationMatch.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+                    double seconds = double.Parse(durationMatch.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture);
+                    duration = hours * 3600 + minutes * 60 + seconds;
+                }
+
+                var bitrateMatch = System.Text.RegularExpressions.Regex.Match(output, @"bitrate:\s*(\d+)\s*kb/s", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (bitrateMatch.Success)
+                    int.TryParse(bitrateMatch.Groups[1].Value, out bitrate);
+
+                if (bitrate <= 0 && duration > 0)
+                {
+                    long fileSize = new FileInfo(inputPath).Length;
+                    bitrate = (int)((fileSize * 8.0) / (duration * 1000.0));
+                }
+
+                var videoMatch = System.Text.RegularExpressions.Regex.Match(output, @"Video:.*?,\s*(\d{2,5})x(\d{2,5})(?:[\s,\[])", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (videoMatch.Success)
+                {
+                    int.TryParse(videoMatch.Groups[1].Value, out width);
+                    int.TryParse(videoMatch.Groups[2].Value, out height);
+                }
+
+                var audioMatch = System.Text.RegularExpressions.Regex.Match(output, @"Audio:\s*([a-zA-Z0-9_]+)(?:.*?(\d+)\s*kb/s)?", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (audioMatch.Success)
+                {
+                    audioCodec = audioMatch.Groups[1].Value.ToLowerInvariant();
+                    if (audioMatch.Groups[2].Success)
+                        int.TryParse(audioMatch.Groups[2].Value, out audioBitrate);
+                }
+
+                return new CompressionProbe(duration, bitrate, width, height, audioCodec, audioBitrate);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                return default;
+            }
+        }
+
+        private static async Task<bool> VerifyMediaFileAsync(string ffmpegPath, string filePath, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var info = new FileInfo(filePath);
+                if (!info.Exists || info.Length <= 0) return false;
+                // Decode the first frame with -xerror to detect broken headers or truncated streams.
+                string args = $"-v error -xerror -i \"{filePath}\" -frames:v 1 -f null -";
+                int code = await ProcessRunner.RunProcessAsync(ffmpegPath, args, cancellationToken: cancellationToken);
+                return code == 0;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Logger.Warning($"[FFmpeg] Lỗi kiểm tra tệp đầu ra: {ex.Message}");
+                return false;
+            }
+        }
+
         public async Task<bool> CompressVideoAsync(string inputPath, string outputPath, int compressionLevel = 1, CancellationToken cancellationToken = default)
         {
             string ffmpeg = FindFFmpegPath();
             long oldSize = new FileInfo(inputPath).Length;
-            var (durationSec, origBitrateKbps) = await ProbeMediaInfoAsync(inputPath, ffmpeg, cancellationToken);
+            var probe = await ProbeCompressionDetailsAsync(inputPath, ffmpeg, cancellationToken);
+            double durationSec = probe.DurationSec;
+            int origBitrateKbps = probe.BitrateKbps;
 
-            // Mức CRF chuẩn điện ảnh: CRF 23 là mốc "Visually Lossless" (mắt thường không phân biệt được với bản gốc)
+            // Nén nhẹ 10–20% để giữ trọn độ nét gốc, tránh mờ video
             int crf = compressionLevel switch
             {
-                0 => 21, // Chất lượng cực cao
-                2 => 26, // Nén khá
-                3 => 29, // Nén sâu
-                _ => 23  // Mặc định: Giữ độ nét tối đa, giảm ~35-45% dung lượng
+                0 => 19, // Giảm ~10%
+                2 => 21, // Giảm ~18%
+                3 => 22, // Giảm ~20%
+                _ => 20  // Mặc định: Giảm ~15%
             };
 
             double targetRatio = compressionLevel switch
             {
-                0 => 0.80,
-                2 => 0.50,
-                3 => 0.38,
-                _ => 0.65
+                0 => 0.90,
+                2 => 0.82,
+                3 => 0.80,
+                _ => 0.85
             };
 
-            int audioBitrate = compressionLevel == 0 ? 160 : (compressionLevel >= 2 ? 96 : 128);
+            int audioBitrate = compressionLevel == 0 ? 160 : 128;
+            bool needEvenScale = probe.Width <= 0 || probe.Height <= 0 || (probe.Width % 2 != 0) || (probe.Height % 2 != 0);
+            string scaleFilter = needEvenScale ? "-vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2\" " : string.Empty;
 
-            string stagedPath = Path.Combine(
-                Path.GetDirectoryName(outputPath) ?? string.Empty,
-                $".{Guid.NewGuid():N}{Path.GetExtension(outputPath)}");
+            string targetAudioArgs(int maxAudioKbps) =>
+                probe.AudioCodec == "aac" && probe.AudioBitrateKbps > 0 && probe.AudioBitrateKbps <= maxAudioKbps
+                    ? "-c:a copy"
+                    : $"-c:a aac -b:a {maxAudioKbps}k";
+
+            string directory = Path.GetDirectoryName(Path.GetFullPath(outputPath))!;
+            string stagedPath = Path.Combine(directory, $".{Guid.NewGuid():N}{Path.GetExtension(outputPath)}");
             string args;
             if (origBitrateKbps > 0)
             {
@@ -269,47 +362,43 @@ namespace CMD_BOX_GUI.Services
                 int targetAudioKbps = Math.Min(audioBitrate, Math.Max(64, (int)(targetTotalKbps * 0.12)));
                 int maxVideoBitrate = Math.Max(150, targetTotalKbps - targetAudioKbps);
 
-                Logger.Info($"[FFmpeg] Nén Video Chuẩn HD [{Path.GetFileName(inputPath)}] (Gốc: {origBitrateKbps} kbps, MaxRate: {maxVideoBitrate} kbps, CRF {crf}, Tune: Film)...");
-                // Dùng -preset slow + -tune film + -profile:v high + -map_metadata 0 để tối ưu nén mà giữ trọn chi tiết và metadata gốc
-                args = $"-y -i \"{inputPath}\" -map_metadata 0 -vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2\" -c:v libx264 -profile:v high -preset slow -tune film -crf {crf} -maxrate {maxVideoBitrate}k -bufsize {maxVideoBitrate * 2}k -pix_fmt yuv420p -movflags +faststart+use_metadata_tags -c:a aac -b:a {targetAudioKbps}k \"{stagedPath}\"";
+                Logger.Info($"[FFmpeg] Nén nhẹ Video [{Path.GetFileName(inputPath)}] (Gốc: {origBitrateKbps} kbps, MaxRate: {maxVideoBitrate} kbps, CRF {crf}, Preset: medium)...");
+                args = $"-y -i \"{inputPath}\" -map_metadata 0 {scaleFilter}-c:v libx264 -profile:v high -preset medium -tune film -crf {crf} -maxrate {maxVideoBitrate}k -bufsize {maxVideoBitrate * 2}k -pix_fmt yuv420p -movflags +faststart+use_metadata_tags {targetAudioArgs(targetAudioKbps)} \"{stagedPath}\"";
             }
             else
             {
-                Logger.Info($"[FFmpeg] Nén Video Chuẩn HD [{Path.GetFileName(inputPath)}] (CRF {crf}, Tune: Film)...");
-                args = $"-y -i \"{inputPath}\" -map_metadata 0 -vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2\" -c:v libx264 -profile:v high -preset slow -tune film -crf {crf} -pix_fmt yuv420p -movflags +faststart+use_metadata_tags -c:a aac -b:a {audioBitrate}k \"{stagedPath}\"";
+                Logger.Info($"[FFmpeg] Nén nhẹ Video [{Path.GetFileName(inputPath)}] (CRF {crf}, Preset: medium)...");
+                args = $"-y -i \"{inputPath}\" -map_metadata 0 {scaleFilter}-c:v libx264 -profile:v high -preset medium -tune film -crf {crf} -pix_fmt yuv420p -movflags +faststart+use_metadata_tags {targetAudioArgs(audioBitrate)} \"{stagedPath}\"";
             }
 
             try
             {
                 int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
-
                 cancellationToken.ThrowIfCancellationRequested();
 
-                if (code == 0 && File.Exists(stagedPath) && new FileInfo(stagedPath).Length > 0)
+                bool validStaged = code == 0 && await VerifyMediaFileAsync(ffmpeg, stagedPath, cancellationToken);
+                if (validStaged)
                 {
                     long newSize = new FileInfo(stagedPath).Length;
 
-                    // Tự động kiểm tra: Nếu sau khi nén mà file vẫn lớn hơn hoặc bằng file gốc -> Chạy Pass 2 an toàn
-                    if (newSize >= oldSize)
+                    // Nếu bản nén >= file gốc và có thời lượng hợp lệ -> Pass 2 nhẹ theo đúng targetRatio (10–20%) với preset fast
+                    if (newSize >= oldSize && durationSec > 0)
                     {
-                        Logger.Warning($"[FFmpeg] File sau khi encode ({SystemCore.FormatBytes(newSize)}) >= File gốc ({SystemCore.FormatBytes(oldSize)}). Tự động kích hoạt nén thích ứng (Safe Bitrate)...");
+                        Logger.Warning($"[FFmpeg] File sau khi encode ({SystemCore.FormatBytes(newSize)}) >= File gốc ({SystemCore.FormatBytes(oldSize)}). Thử nén thích ứng ({Math.Round((1 - targetRatio) * 100)}%)...");
 
-                        double dur = durationSec > 0 ? durationSec : 10;
-                        long targetSizeBytes = (long)(oldSize * 0.65); // Ép mục tiêu dung lượng ~65%
-                        int strictTotalKbps = Math.Max(160, (int)((targetSizeBytes * 8.0) / (dur * 1000.0)));
-                        int strictAudioKbps = Math.Min(96, Math.Max(48, (int)(strictTotalKbps * 0.12)));
-                        int strictVideoKbps = Math.Max(120, strictTotalKbps - strictAudioKbps);
+                        long targetSizeBytes = (long)(oldSize * targetRatio);
+                        int strictTotalKbps = Math.Max(180, (int)((targetSizeBytes * 8.0) / (durationSec * 1000.0)));
+                        int strictAudioKbps = Math.Min(audioBitrate, Math.Max(64, (int)(strictTotalKbps * 0.12)));
+                        int strictVideoKbps = Math.Max(140, strictTotalKbps - strictAudioKbps);
 
-                        string retryPath = Path.Combine(
-                            Path.GetDirectoryName(outputPath) ?? string.Empty,
-                            $".{Guid.NewGuid():N}{Path.GetExtension(outputPath)}");
+                        string retryPath = Path.Combine(directory, $".{Guid.NewGuid():N}{Path.GetExtension(outputPath)}");
                         try
                         {
-                            string pass2Args = $"-y -i \"{inputPath}\" -map_metadata 0 -vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2\" -c:v libx264 -profile:v high -b:v {strictVideoKbps}k -maxrate {strictVideoKbps}k -bufsize {strictVideoKbps * 2}k -preset slow -tune film -pix_fmt yuv420p -movflags +faststart+use_metadata_tags -c:a aac -b:a {strictAudioKbps}k \"{retryPath}\"";
+                            string pass2Args = $"-y -i \"{inputPath}\" -map_metadata 0 {scaleFilter}-c:v libx264 -profile:v high -b:v {strictVideoKbps}k -maxrate {strictVideoKbps}k -bufsize {strictVideoKbps * 2}k -preset fast -tune film -pix_fmt yuv420p -movflags +faststart+use_metadata_tags {targetAudioArgs(strictAudioKbps)} \"{retryPath}\"";
                             int retryCode = await ProcessRunner.RunProcessAsync(ffmpeg, pass2Args, cancellationToken: cancellationToken);
                             cancellationToken.ThrowIfCancellationRequested();
 
-                            if (retryCode == 0 && File.Exists(retryPath))
+                            if (retryCode == 0 && await VerifyMediaFileAsync(ffmpeg, retryPath, cancellationToken))
                             {
                                 long retrySize = new FileInfo(retryPath).Length;
                                 if (retrySize > 0 && retrySize < newSize)
@@ -320,7 +409,7 @@ namespace CMD_BOX_GUI.Services
                             }
                             else
                             {
-                                Logger.Warning("[FFmpeg] Nén lại thất bại. Giữ bản nén đầu tiên.");
+                                Logger.Warning("[FFmpeg] Bản nén lại không hợp lệ hoặc thất bại. Giữ bản nén đầu tiên.");
                             }
                         }
                         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -334,12 +423,19 @@ namespace CMD_BOX_GUI.Services
                     }
 
                     cancellationToken.ThrowIfCancellationRequested();
+                    if (newSize >= oldSize)
+                    {
+                        Logger.Info($"[FFmpeg] Video gốc đã tối ưu ({SystemCore.FormatBytes(oldSize)}), giữ nguyên bản gốc để tránh hỏng/mờ.");
+                        File.Copy(inputPath, outputPath, overwrite: true);
+                        return true;
+                    }
+
                     File.Move(stagedPath, outputPath, overwrite: true);
                     Logger.Success($"[FFmpeg] Nén xong Video [{Path.GetFileName(inputPath)}]: {SystemCore.FormatBytes(oldSize)} ➔ {SystemCore.FormatBytes(newSize)}");
                     return true;
                 }
 
-                Logger.Error($"[FFmpeg] Nén Video thất bại cho {Path.GetFileName(inputPath)}");
+                Logger.Error($"[FFmpeg] Nén Video thất bại hoặc tệp đầu ra không hợp lệ cho {Path.GetFileName(inputPath)}");
                 return false;
             }
             finally
@@ -364,7 +460,7 @@ namespace CMD_BOX_GUI.Services
             string outExt = Path.GetExtension(outputPath).ToLowerInvariant();
             long oldSize = new FileInfo(inputPath).Length;
 
-            Logger.Info($"[FFmpeg] Nén Ảnh [{Path.GetFileName(inputPath)}]...");
+            Logger.Info($"[FFmpeg] Nén nhẹ Ảnh [{Path.GetFileName(inputPath)}]...");
 
             string directory = Path.GetDirectoryName(Path.GetFullPath(outputPath))!;
             string staged = Path.Combine(directory, $".{Guid.NewGuid():N}{outExt}");
@@ -375,17 +471,20 @@ namespace CMD_BOX_GUI.Services
                 string args = $"-n -i \"{inputPath}\" -map_metadata 0 -frames:v 1 -update 1 {options} \"{destination}\"";
                 int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
-                return code == 0 && File.Exists(destination) ? new FileInfo(destination).Length : 0;
+                if (code != 0) return 0;
+                if (!await VerifyMediaFileAsync(ffmpeg, destination, cancellationToken)) return 0;
+                return new FileInfo(destination).Length;
             }
 
+            // Nén nhẹ 10–20% để giữ độ nét ảnh gốc; PNG dùng mức 6 cho tốc độ tốt hơn mức 9.
             const string jpeg = "-pix_fmt yuvj420p -color_range 2";
             string format = outExt is ".jpg" or ".jpeg" or ".webp" or ".png" ? outExt : ext;
             string options = format switch
             {
-                ".jpg" or ".jpeg" => $"-q:v {(compressionLevel == 0 ? 4 : compressionLevel >= 2 ? 8 : 6)} {jpeg}",
-                ".webp" => $"-c:v libwebp -quality {(compressionLevel == 0 ? 78 : compressionLevel >= 2 ? 50 : 65)} -preset default",
-                ".png" => $"-c:v png -compression_level {(compressionLevel == 0 ? 7 : 9)}",
-                _ => "-q:v 6"
+                ".jpg" or ".jpeg" => $"-q:v {(compressionLevel == 0 ? 3 : compressionLevel >= 2 ? 5 : 4)} {jpeg}",
+                ".webp" => $"-c:v libwebp -quality {(compressionLevel == 0 ? 88 : compressionLevel >= 2 ? 76 : 82)} -preset default",
+                ".png" => "-c:v png -compression_level 6",
+                _ => "-q:v 4"
             };
 
             try
@@ -393,22 +492,22 @@ namespace CMD_BOX_GUI.Services
                 long newSize = await EncodeAsync(staged, options);
                 if (newSize <= 0)
                 {
-                    Logger.Error($"[FFmpeg] Nén ảnh thất bại: {Path.GetFileName(inputPath)}");
+                    Logger.Error($"[FFmpeg] Nén ảnh thất bại hoặc tệp đầu ra không hợp lệ: {Path.GetFileName(inputPath)}");
                     return false;
                 }
 
                 string selected = staged;
-                string? fallback = outExt switch
+                string? fallback = format switch
                 {
-                    ".jpg" or ".jpeg" => $"-q:v 10 {jpeg}",
-                    ".webp" => "-c:v libwebp -quality 48 -preset default",
+                    ".jpg" or ".jpeg" => $"-q:v 6 {jpeg}",
+                    ".webp" => "-c:v libwebp -quality 72 -preset default",
                     _ => null
                 };
                 if (newSize >= oldSize && fallback != null)
                 {
                     long retrySize = await EncodeAsync(retry, fallback);
                     if (retrySize == 0)
-                        Logger.Warning("[FFmpeg] Nén lại thất bại. Giữ bản nén đầu tiên.");
+                        Logger.Warning("[FFmpeg] Bản nén lại không hợp lệ hoặc thất bại. Giữ bản nén đầu tiên.");
                     else if (retrySize < newSize)
                     {
                         selected = retry;
@@ -417,6 +516,13 @@ namespace CMD_BOX_GUI.Services
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
+                if (newSize >= oldSize && string.Equals(ext, outExt, StringComparison.OrdinalIgnoreCase))
+                {
+                    Logger.Info($"[FFmpeg] Ảnh gốc đã tối ưu ({SystemCore.FormatBytes(oldSize)}), giữ nguyên bản gốc để tránh mờ.");
+                    File.Copy(inputPath, outputPath, overwrite: true);
+                    return true;
+                }
+
                 File.Move(selected, outputPath, overwrite: true);
                 Logger.Success($"[FFmpeg] Nén xong ảnh [{Path.GetFileName(inputPath)}]: {SystemCore.FormatBytes(oldSize)} ➔ {SystemCore.FormatBytes(newSize)}");
                 return true;

@@ -9,7 +9,7 @@ namespace CMD_BOX_GUI.Core;
 // DirectML permits only one Run at a time per session.
 internal sealed class PhotoDevice : IDisposable
 {
-    internal record Adapter(int Index, string Name, long Driver);
+    internal record Adapter(int Index, string Name, long Driver, long Luid = 0, ulong DedicatedVram = 0);
     internal record Cost(int? Index, double Startup, double Tile);
     private record Profile(string Key, Cost[] Costs);
     private const string Model = "RealESRGAN/general.onnx";
@@ -49,7 +49,9 @@ internal sealed class PhotoDevice : IDisposable
                 var desc = gpu.Description1;
                 if ((desc.Flags & AdapterFlags.Software) != 0) continue;
                 gpu.CheckInterfaceSupport(typeof(IDXGIDevice).GUID, out long driver);
-                list.Add(new((int)i, desc.Description, driver));
+                long luid = ((long)desc.Luid.HighPart << 32) | (uint)desc.Luid.LowPart;
+                // Keep original DXGI EnumAdapters1 index (i) because AppendExecutionProvider_DML resolves device_id via EnumAdapters1.
+                list.Add(new((int)i, desc.Description, driver, luid, (ulong)desc.DedicatedVideoMemory));
             }
         }
         return list.ToArray();
@@ -70,29 +72,34 @@ internal sealed class PhotoDevice : IDisposable
                 Logger.Warning($"[AI ảnh] Không đọc được DXGI, dùng CPU. {e.Message}");
                 adapters = [];
             }
-            string key = $"ort-buffer-v1|{typeof(PhotoAI).Assembly.GetName().Version}|{Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER")}|{Environment.ProcessorCount}|{JsonSerializer.Serialize(adapters)}";
+            string key = $"ort-dml-v2|{typeof(PhotoAI).Assembly.GetName().Version}|{Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER")}|{Environment.ProcessorCount}|{JsonSerializer.Serialize(adapters)}";
             if (profile?.Key != key)
             {
                 Release();
                 profile = null;
                 foreach (var gpu in adapters)
-                    Logger.Info($"[AI ảnh] GPU #{gpu.Index} {gpu.Name}, driver {gpu.Driver:X}");
+                    Logger.Info($"[AI ảnh] GPU #{gpu.Index} {gpu.Name} ({gpu.DedicatedVram >> 20} MiB VRAM), driver {gpu.Driver:X}");
                 profile = adapters.Length == 0 ? new(key, [new(null, 0, 1)])
                     : Load(key, adapters) ?? Benchmark(key, adapters, ct);
             }
             long tiles = ((w + 127L) / 128) * ((h + 127L) / 128);
-            int? id = Choose(profile.Costs, tiles, active, session != null).Index;
-            try
+            while (true)
             {
-                return Process(id);
-            }
-            catch (Exception e) when (id.HasValue && ProviderError(e))
-            {
-                ct.ThrowIfCancellationRequested();
-                Release();
-                profile = profile with { Costs = profile.Costs.Where(c => c.Index != id).ToArray() };
-                Logger.Warning($"[AI ảnh] GPU #{id} lỗi, chạy lại bằng CPU. {e.Message}");
-                return Process(null);
+                int? id = Choose(profile.Costs, tiles, active, session != null).Index;
+                try
+                {
+                    return Process(id);
+                }
+                catch (Exception e) when (id.HasValue && ProviderError(e) && !ct.IsCancellationRequested)
+                {
+                    Release();
+                    var remaining = profile.Costs.Where(c => c.Index != id).ToArray();
+                    if (remaining.Length == 0) remaining = [new(null, 0, 1)];
+                    profile = profile with { Costs = remaining };
+                    int? next = Choose(profile.Costs, tiles, active, false).Index;
+                    string fallbackTarget = next.HasValue ? $"GPU #{next}" : "CPU";
+                    Logger.Warning($"[AI ảnh] GPU #{id} lỗi, chuyển sang {fallbackTarget}. {e.Message}");
+                }
             }
 
             byte[] Process(int? index)
@@ -155,7 +162,7 @@ internal sealed class PhotoDevice : IDisposable
         }
         ct.ThrowIfCancellationRequested();
         var resultProfile = new Profile(key, costs.ToArray());
-        if (costs.Count == adapters.Length + 1)
+        if (costs.Count > 0)
         {
             try
             {
@@ -176,9 +183,11 @@ internal sealed class PhotoDevice : IDisposable
         {
             if (!File.Exists(cache)) return null;
             var data = JsonSerializer.Deserialize<Profile>(File.ReadAllText(cache));
+            var validGpuIndices = adapters.Select(a => a.Index).ToHashSet();
             if (data?.Key == key && data.Costs is { Length: > 0 } costs &&
-                costs.All(c => c != null && c.Tile > 0 && c.Startup >= 0) &&
-                costs.Select(c => c.Index).SequenceEqual(adapters.Select(a => (int?)a.Index).Prepend(null)))
+                costs.All(c => c != null && c.Tile > 0 && c.Startup >= 0 && (!c.Index.HasValue || validGpuIndices.Contains(c.Index.Value))) &&
+                costs.Any(c => !c.Index.HasValue) &&
+                costs.Select(c => c.Index).Distinct().Count() == costs.Length)
                 return data;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)

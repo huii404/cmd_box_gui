@@ -2,7 +2,7 @@
 
 Ứng dụng desktop WPF cho Windows (`.NET 10`, `net10.0-windows10.0.19041.0`) tích hợp dọn hệ thống, quản lý dịch vụ, tự động hóa và xử lý media/tài liệu.
 
-**Phiên bản hiện tại:** `v1.9.1` — [Ghi chú phát hành](build_release/notes/v1.9.1.md) · [Hướng dẫn phát triển](docs/DEVELOPMENT.md) · [Kiểm thử hiệu năng](tests/README.md)
+**Phiên bản hiện tại:** `v1.9.2` — [Ghi chú phát hành](build_release/notes/v1.9.2.md) · [Hướng dẫn phát triển](docs/DEVELOPMENT.md) · [Kiểm thử hiệu năng](tests/README.md)
 
 ## Tính năng chính
 

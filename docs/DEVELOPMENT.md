@@ -1,4 +1,4 @@
-# Hướng Dẫn Phát Triển — CMD BOX GUI v1.9.1
+# Hướng Dẫn Phát Triển — CMD BOX GUI v1.9.2
 
 ## 1. Bản đồ mã nguồn
 
@@ -22,7 +22,7 @@
 - **`ProcessRunner`**: `RunProcessAsync` trả mã thoát (`-1` khi lỗi); hủy ném `OperationCanceledException` sau khi dừng cây tiến trình. `RunCommandAndGetOutputAsync` gộp stdout + stderr theo thứ tự (FFmpeg ghi probe ra stderr).
 - **Đa luồng**: Chạy nền ngoài UI thread, hỗ trợ `CancellationToken`, cập nhật UI qua `Dispatcher`, log qua `Logger`.
 - **Lưu trữ**: `%LOCALAPPDATA%\CMD_BOX_GUI\` (`config.json`, `usage_stats.db`, `photo-device.json`); hàng đợi Media tại `media-queue.json` cạnh EXE (`AppContext.BaseDirectory`).
-- **PhotoDevice** (Real-ESRGAN 2×): Liệt kê GPU qua DXGI theo chỉ số DirectML. Lần đầu đo mẫu trên CPU/từng GPU, kiểm tra sai lệch RGB rồi lưu cache `photo-device.json` (tự đo lại khi đổi phiên bản app, CPU, GPU hoặc driver). Giữ 1 session, tuần tự hóa `Run`, giải phóng sau ~1 phút rảnh. Lỗi ONNX trên GPU → bỏ GPU trong phiên và chạy lại trên CPU (không chạy lại khi bị hủy). Xem [tests/README.md](../tests/README.md).
+- **PhotoDevice & PhotoAI**: Liệt kê GPU qua DXGI `EnumAdapters1` (bỏ `AdapterFlags.Software` nhưng **giữ nguyên chỉ số gốc** cho `AppendExecutionProvider_DML`), lưu kèm `Luid` + `DedicatedVram` vào khóa cache `photo-device.json` (vẫn lưu cache nếu một GPU bị loại). Giữ 1 session, tuần tự hóa `Run`, giải phóng sau ~1 phút rảnh; lỗi ONNX trên GPU → loại GPU lỗi và chuyển sang GPU tốt kế tiếp hoặc CPU (không fallback khi bị hủy). DirectML dùng `EnableMemoryPattern = false`, `ORT_SEQUENTIAL`, **không bật** `ep.dml.enable_graph_capture` khi `OrtValue` cấp phát trên CPU allocator (gây lệch ảnh ở các ô sau). `Denoise` (NAFNet) tái sử dụng `OrtValue` + SIMD; `Color` (3D LUT) chạy song song theo hàng (`Parallel.For`). Xem [tests/README.md](../tests/README.md).
 
 ## 3. Quy chuẩn UI/UX
 
@@ -41,12 +41,11 @@ Commit: `vX.Y.Z [loại] Động từ + mô tả ngắn` (`code`, `bug`, `error`
 
 ```powershell
 # Build solution
-dotnet build CMD_BOX_GUI.slnx  
-# Build Release
-dotnet run --project CMD_BOX_GUI.csproj               
+dotnet build CMD_BOX_GUI.slnx
 # Chạy ứng dụng
-git diff --check
+dotnet run --project CMD_BOX_GUI.csproj
 # Kiểm tra whitespace
+git diff --check
 dotnet run -c Release --project tests/PhotoGpuBench -- --auto
 dotnet run -c Release --project tests/PhotoGpuBench -- --fallback
 # Tạo ZIP tại publish/vX.Y.Z/

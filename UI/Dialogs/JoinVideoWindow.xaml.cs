@@ -80,7 +80,7 @@ public partial class JoinVideoWindow : Window
         var picker = new OpenFileDialog { Filter = _filter, Multiselect = true };
         if (picker.ShowDialog(this) != true) return;
         int start = Files.Count;
-        Files.AddRange(picker.FileNames.Where(MediaService.IsVideoFile).Except(Files, StringComparer.OrdinalIgnoreCase).ToArray());
+        Files.AddRange(picker.FileNames.Where(MediaService.IsVideoFile).Except(Files, StringComparer.OrdinalIgnoreCase));
         if (Files.Count > start) RefreshList(start);
     }
 

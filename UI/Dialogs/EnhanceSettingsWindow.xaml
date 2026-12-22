@@ -10,13 +10,8 @@
                   Foreground="{DynamicResource TextPrimary}"/>
         <TextBlock Text="Chỉ bật khi ảnh có nhiễu. Khoảng 26 giây cho ảnh 1,5K trên CPU 4 luồng." FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}" Margin="0,4,0,8"/>
         <TextBlock Text="AI chạy trên CPU, có thể mất vài phút với ảnh lớn." FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,8,0,0"/>
-        <CheckBox x:Name="AutoColor" Content="Chỉnh màu tự động · 3D LUT" Margin="0,18,0,8"
+        <CheckBox x:Name="AutoColor" Content="Chỉnh màu tự động · 3D LUT" Margin="0,18,0,0"
                   Foreground="{DynamicResource TextPrimary}"/>
-        <DockPanel IsEnabled="{Binding IsChecked, ElementName=AutoColor}">
-            <TextBlock DockPanel.Dock="Right" Width="48" TextAlignment="Right"
-                       Text="{Binding Value, ElementName=Strength, StringFormat={}{0:0}%}"/>
-            <Slider x:Name="Strength" Minimum="1" Maximum="100" IsSnapToTickEnabled="True" TickFrequency="1"/>
-        </DockPanel>
         <Separator Margin="0,16"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="Hủy" IsCancel="True" Style="{DynamicResource SecondaryButton}" Margin="0,0,8,0"/>

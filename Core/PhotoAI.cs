@@ -10,7 +10,11 @@ internal static class PhotoAI
 {
     internal static InferenceSession Open(string model, int? adapter = null)
     {
-        using var options = new SessionOptions { IntraOpNumThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4) };
+        using var options = new SessionOptions
+        {
+            IntraOpNumThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4),
+            GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL
+        };
         var version = typeof(PhotoAI).Assembly.GetName().Version!.ToString(3);
         string path = Path.Combine(AppContext.BaseDirectory, "Models", $"v{version}", model);
         if (!File.Exists(path))
@@ -26,43 +30,72 @@ internal static class PhotoAI
 
     public static byte[] Denoise(byte[] src, int width, int height, CancellationToken ct)
     {
-        const int tile = 64, halo = 16, extent = tile + 2 * halo, stride = 8;
+        const int tile = 64, halo = 16, extent = tile + 2 * halo, stride = 8, area = extent * extent;
+        ct.ThrowIfCancellationRequested();
         using var session = Open("NAFNet-SIDD-width32.onnx");
-        var dst = new byte[src.Length];
-        var input = new DenseTensor<float>(new[] { 1, 3, extent, extent });
-        var feeds = new[] { NamedOnnxValue.CreateFromTensor("rgb", input) };
+        var dst = GC.AllocateUninitializedArray<byte>(src.Length);
+        using var input = OrtValue.CreateAllocatedTensorValue(OrtAllocator.DefaultInstance,
+            TensorElementType.Float, [1, 3, extent, extent]);
+        using var output = OrtValue.CreateAllocatedTensorValue(OrtAllocator.DefaultInstance,
+            TensorElementType.Float, [1, 3, extent, extent]);
+        using var options = new RunOptions();
+        string[] names = ["rgb"];
+        OrtValue[] inputs = [input], outputs = [output];
+        var planes = input.GetTensorMutableDataAsSpan<float>();
+        var rgb = output.GetTensorDataAsSpan<float>();
+        var pixels = MemoryMarshal.Cast<byte, uint>(src);
         for (int top = 0; top < height; top += tile)
         for (int left = 0; left < width; left += tile)
         {
             ct.ThrowIfCancellationRequested();
             for (int y = 0; y < extent; y++)
-            for (int x = 0; x < extent; x++)
             {
-                int i = 4 * (Math.Clamp(top+y-halo,0,height-1)*width+Math.Clamp(left+x-halo,0,width-1));
-                for (int c=0;c<3;c++) input[0,c,y,x]=src[i+2-c]/255f;
-            }
-            using var output=session.Run(feeds);
-            var rgb=output.First().AsTensor<float>();
-            int copyH=Math.Min(tile,height-top), copyW=Math.Min(tile,width-left);
-            for(int y=0;y<copyH;y++)
-            for(int x=0;x<copyW;x++)
-            {
-                int srcIndex=4*((top+y)*width+left+x), dstIndex=srcIndex;
-                int oy=y+halo, ox=x+halo;
-                for(int c=0;c<3;c++)
+                int row = Math.Clamp(top + y - halo, 0, height - 1) * width;
+                int x = 0;
+                int origin = left - halo;
+                if (Vector.IsHardwareAccelerated && origin >= 0)
                 {
-                    int channelIndex=2-c;
-                    float value=rgb[0,c,oy,ox];
-                    // Preserve alpha and soften seams between independently processed tiles.
-                    float weight=1;
-                    if(left>0 && x<stride) weight=Math.Min(weight,(float)x/stride);
-                    if(top>0 && y<stride) weight=Math.Min(weight,(float)y/stride);
-                    dst[dstIndex+channelIndex]=Channel(float.Lerp(src[srcIndex+channelIndex]/255f,value,weight));
+                    int end = Math.Min(extent, width - origin) - Vector<uint>.Count;
+                    for (; x <= end; x += Vector<uint>.Count)
+                    {
+                        var bgra = new Vector<uint>(pixels.Slice(row + origin + x));
+                        int pos = y * extent + x;
+                        Normalize(bgra >> 16).CopyTo(planes[pos..]);
+                        Normalize(bgra >> 8).CopyTo(planes[(area + pos)..]);
+                        Normalize(bgra).CopyTo(planes[(2 * area + pos)..]);
+                    }
                 }
-                dst[dstIndex+3]=src[srcIndex+3];
+                for (; x < extent; x++)
+                {
+                    int i = 4 * (row + Math.Clamp(origin + x, 0, width - 1));
+                    int pos = y * extent + x;
+                    planes[pos] = src[i + 2] / 255f;
+                    planes[area + pos] = src[i + 1] / 255f;
+                    planes[2 * area + pos] = src[i] / 255f;
+                }
+            }
+            session.Run(options, names, inputs, session.OutputNames, outputs);
+            ct.ThrowIfCancellationRequested();
+            int copyH = Math.Min(tile, height - top), copyW = Math.Min(tile, width - left);
+            for (int y = 0; y < copyH; y++)
+            for (int x = 0; x < copyW; x++)
+            {
+                int srcIndex = 4 * ((top + y) * width + left + x), dstIndex = srcIndex;
+                int pos = (y + halo) * extent + (x + halo);
+                // Preserve alpha and soften seams between independently processed tiles.
+                float weight = 1;
+                if (left > 0 && x < stride) weight = Math.Min(weight, (float)x / stride);
+                if (top > 0 && y < stride) weight = Math.Min(weight, (float)y / stride);
+                dst[dstIndex + 2] = Channel(float.Lerp(src[srcIndex + 2] / 255f, rgb[pos], weight));
+                dst[dstIndex + 1] = Channel(float.Lerp(src[srcIndex + 1] / 255f, rgb[area + pos], weight));
+                dst[dstIndex] = Channel(float.Lerp(src[srcIndex] / 255f, rgb[2 * area + pos], weight));
+                dst[dstIndex + 3] = src[srcIndex + 3];
             }
         }
         return dst;
+
+        static Vector<float> Normalize(Vector<uint> values) =>
+            Vector.ConvertToSingle(values & new Vector<uint>(255)) / new Vector<float>(255f);
     }
 
     private static byte Channel(float value) => (byte)Math.Clamp(MathF.Round(value * 255), 0, 255);
@@ -198,19 +231,26 @@ internal static class PhotoAI
         float amount = Math.Clamp(percent, 0, 100)/100f;
         // LUT layout is [channel, blue, green, red]. Keep upper edge inside the last cell.
         const float step = 32f / (255 * 1.0001f);
-        for (int i = 0; i < pixels.Length; i += 4)
+        int rowBytes = checked(width * 4);
+        Parallel.For(0, height, new ParallelOptions { CancellationToken = ct }, y =>
         {
-            if ((i & 65535) == 0) ct.ThrowIfCancellationRequested();
-            float b = pixels[i]*step, g = pixels[i+1]*step, r = pixels[i+2]*step;
-            int index = ((int)b*33+(int)g)*33+(int)r;
-            float Red(int p) => float.Lerp(lut[p],lut[p+1],r-(int)r);
-            float Green(int p) => float.Lerp(Red(p),Red(p+33),g-(int)g);
-            for (int c = 0; c < 3; c++, index += 33*33*33)
+            int start = y * rowBytes;
+            int end = start + rowBytes;
+            for (int i = start; i < end; i += 4)
             {
-                float result = float.Lerp(Green(index),Green(index+33*33),b-(int)b);
-                int j = i+2-c;
-                pixels[j] = Channel(float.Lerp(pixels[j]/255f,result,amount));
+                float b = pixels[i] * step, g = pixels[i + 1] * step, r = pixels[i + 2] * step;
+                int ib = (int)b, ig = (int)g, ir = (int)r;
+                float fb = b - ib, fg = g - ig, fr = r - ir;
+                int index = (ib * 33 + ig) * 33 + ir;
+                float Red(int p) => float.Lerp(lut[p], lut[p + 1], fr);
+                float Green(int p) => float.Lerp(Red(p), Red(p + 33), fg);
+                for (int c = 0; c < 3; c++, index += 33 * 33 * 33)
+                {
+                    float result = float.Lerp(Green(index), Green(index + 33 * 33), fb);
+                    int j = i + 2 - c;
+                    pixels[j] = Channel(float.Lerp(pixels[j] / 255f, result, amount));
+                }
             }
-        }
+        });
     }
 }
