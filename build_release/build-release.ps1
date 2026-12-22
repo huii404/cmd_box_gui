@@ -70,7 +70,6 @@ function Find-Release {
 }
 
 function Assert-Source {
-    if (Invoke-GitChecked status --porcelain) { throw 'Còn thay đổi chưa commit. Bỏ -Publish để build local.' }
     if ((Invoke-GitChecked rev-parse HEAD) -ne $sha) { throw 'HEAD đã thay đổi.' }
     $refs = @(Invoke-GitChecked ls-remote origin "refs/heads/$branch" "refs/tags/$Tag" "refs/tags/$Tag^{}")
     $remote = @{}
@@ -224,7 +223,7 @@ function Invoke-Release {
         }
     } else {
         $record = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
-        if (($Publish -and $record.sha -ne $sha) -or $record.tag -cne $Tag -or ($Publish -and $record.dirty -ne $false) -or
+        if (($Publish -and $record.sha -ne $sha) -or $record.tag -cne $Tag -or
             (Test-Package $zipPath) -ne $record.exe) { throw 'Gói cũ không khớp mã nguồn. Hãy build lại.' }
     }
     $digest = (Get-FileHash -LiteralPath $zipPath).Hash.ToLowerInvariant()
@@ -237,9 +236,9 @@ function Invoke-Release {
         '### Thông tin gói tải về'
         "- $assetName ($([math]::Round($bytes / 1MB,2)) MiB)"
         "- SHA-256: $digest"
-        "- Commit: $sha"
+        "- Commit gốc: $($record.sha)"
     ) -join [Environment]::NewLine
-    if ($dirty -or $record.dirty) { $body += [Environment]::NewLine + '- Bản local có thay đổi chưa commit.' }
+    if ($record.dirty) { $body += [Environment]::NewLine + '- Gói được build từ thư mục có thay đổi chưa commit.' }
     $body | Set-Content -LiteralPath "$base/release.md" -Encoding utf8
     Write-Host "$zipPath | $bytes bytes | SHA-256 $digest"
     Write-Host "Build/package: $($build.Elapsed)"

@@ -56,4 +56,5 @@ build_release/notes/*
 *.pth
 __pycache__/
 *.pyc
+# khong push tests/
 tests/*

@@ -1,3 +1,5 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using System.IO;
@@ -71,41 +73,104 @@ internal static class PhotoAI
         => Device.Run(src, width, height, ct);
 
     internal static byte[] Upscale(byte[] src, int width, int height, CancellationToken ct,
-        InferenceSession session, int pad = 34)
+        InferenceSession session, int pad = 34, PhotoGpuPacer? pacer = null)
     {
         const int size = 196;
         if (pad < 0 || pad >= size / 2) throw new ArgumentOutOfRangeException(nameof(pad));
         int tile = size - 2 * pad;
         ct.ThrowIfCancellationRequested();
-        var dst = new byte[checked(src.Length * 4)];
-        var input = new DenseTensor<float>(new[] { 1, 3, size, size });
-        var feeds = new[] { NamedOnnxValue.CreateFromTensor("rgb", input) };
+        // Every BGRA byte is written before returning, including partial edge tiles.
+        var dst = GC.AllocateUninitializedArray<byte>(checked(src.Length * 4));
+        const int area = size * size, outputArea = area * 4;
+        using var input = OrtValue.CreateAllocatedTensorValue(OrtAllocator.DefaultInstance,
+            TensorElementType.Float, [1, 3, size, size]);
+        using var output = OrtValue.CreateAllocatedTensorValue(OrtAllocator.DefaultInstance,
+            TensorElementType.Float, [1, 3, size * 2, size * 2]);
+        using var options = new RunOptions();
+        string[] names = ["rgb"];
+        OrtValue[] inputs = [input], outputs = [output];
+        var planes = input.GetTensorMutableDataAsSpan<float>();
+        var rgb = output.GetTensorDataAsSpan<float>();
         for (int top = 0; top < height; top += tile)
         for (int left = 0; left < width; left += tile)
         {
             ct.ThrowIfCancellationRequested();
-            var planes = input.Buffer.Span;
-            const int area = size * size;
+            var pixels = MemoryMarshal.Cast<byte, uint>(src);
             for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
             {
-                int i = 4 * (Math.Clamp(top + y - pad, 0, height - 1) * width + Math.Clamp(left + x - pad, 0, width - 1));
-                int pos = y * size + x;
-                planes[pos] = src[i+2] / 255f;
-                planes[area + pos] = src[i+1] / 255f;
-                planes[2 * area + pos] = src[i] / 255f;
+                int row = Math.Clamp(top + y - pad, 0, height - 1) * width;
+                int x = 0;
+                int origin = left - pad;
+                if (Vector.IsHardwareAccelerated && origin >= 0)
+                {
+                    int end = Math.Min(size, width - origin) - Vector<uint>.Count;
+                    for (; x <= end; x += Vector<uint>.Count)
+                    {
+                        var bgra = new Vector<uint>(pixels.Slice(row + origin + x));
+                        int pos = y * size + x;
+                        Normalize(bgra >> 16).CopyTo(planes[pos..]);
+                        Normalize(bgra >> 8).CopyTo(planes[(area + pos)..]);
+                        Normalize(bgra).CopyTo(planes[(2 * area + pos)..]);
+                    }
+                }
+                for (; x < size; x++)
+                {
+                    int i = 4 * (row + Math.Clamp(origin + x, 0, width - 1));
+                    int pos = y * size + x;
+                    planes[pos] = src[i+2] / 255f;
+                    planes[area + pos] = src[i+1] / 255f;
+                    planes[2 * area + pos] = src[i] / 255f;
+                }
             }
-            using var output = session.Run(feeds);
-            var rgb = output.First().AsTensor<float>();
+            long started = pacer == null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
+            session.Run(options, names, inputs, session.OutputNames, outputs);
+            ct.ThrowIfCancellationRequested();
+            double runMs = pacer == null ? 0 : System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            int copyWidth = 2 * Math.Min(tile, width - left);
+            var target = MemoryMarshal.Cast<byte, uint>(dst.AsSpan());
             for (int y = 0; y < 2 * Math.Min(tile, height-top); y++)
-            for (int x = 0; x < 2 * Math.Min(tile, width-left); x++)
             {
-                int i = 4 * ((2*top+y) * 2*width + 2*left+x);
-                for (int c = 0; c < 3; c++)
-                    dst[i+2-c] = Channel(rgb[0,c,y+2*pad,x+2*pad]);
-                dst[i+3] = src[4*((top+y/2)*width+left+x/2)+3];
+                int row = (2*top+y) * 2*width + 2*left;
+                int source = (top+y/2)*width + left;
+                int offset = (y + 2 * pad) * (2 * size) + 2 * pad;
+                int x = 0;
+                // Duplicate each source alpha for the two horizontal output pixels.
+                if (Vector.IsHardwareAccelerated)
+                {
+                    for (; x <= copyWidth - Vector<uint>.Count; x += Vector<uint>.Count)
+                    {
+                        int pos = offset + x;
+                        var b = Pack(rgb[(2 * outputArea + pos)..]);
+                        var g = Pack(rgb[(outputArea + pos)..]);
+                        var r = Pack(rgb[pos..]);
+                        (b | (g << 8) | (r << 16)).CopyTo(target[(row + x)..]);
+                        for (int j = 0; j < Vector<uint>.Count; j += 2)
+                        {
+                            byte alpha = src[4*(source+(x+j)/2)+3];
+                            dst[4*(row+x+j)+3] = alpha;
+                            dst[4*(row+x+j)+7] = alpha;
+                        }
+                    }
+                }
+                for (; x < copyWidth; x++)
+                {
+                    int i = 4 * (row + x), pos = offset + x;
+                    dst[i+2] = Channel(rgb[pos]);
+                    dst[i+1] = Channel(rgb[outputArea + pos]);
+                    dst[i] = Channel(rgb[2 * outputArea + pos]);
+                    dst[i+3] = src[4*(source+x/2)+3];
+                }
             }
+            if (pacer != null && (left + tile < width || top + tile < height))
+                pacer.Yield(runMs, pacer.IdleMilliseconds(), ct);
         }
+
+        static Vector<float> Normalize(Vector<uint> values) =>
+            Vector.ConvertToSingle(values & new Vector<uint>(255)) / new Vector<float>(255f);
+
+        static Vector<uint> Pack(ReadOnlySpan<float> values) =>
+            Vector.ConvertToUInt32(Vector.Round(Vector.Clamp(new Vector<float>(values) * 255f,
+                Vector<float>.Zero, new Vector<float>(255f))));
         return dst;
     }
 

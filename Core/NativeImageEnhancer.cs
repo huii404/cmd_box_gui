@@ -49,7 +49,7 @@ namespace CMD_BOX_GUI.Core
             }, cancellationToken);
         }
 
-        private static (BitmapSource bitmap, BitmapMetadata? metadata, System.Collections.ObjectModel.ReadOnlyCollection<ColorContext>? colorContexts, double dpiX, double dpiY) LoadBitmap(string filePath)
+        internal static (BitmapSource bitmap, BitmapMetadata? metadata, System.Collections.ObjectModel.ReadOnlyCollection<ColorContext>? colorContexts, double dpiX, double dpiY) LoadBitmap(string filePath)
         {
             using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
             var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);

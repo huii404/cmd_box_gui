@@ -70,7 +70,7 @@ internal sealed class PhotoDevice : IDisposable
                 Logger.Warning($"[AI ảnh] Không đọc được DXGI, dùng CPU. {e.Message}");
                 adapters = [];
             }
-            string key = $"{typeof(PhotoAI).Assembly.GetName().Version}|{Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER")}|{Environment.ProcessorCount}|{JsonSerializer.Serialize(adapters)}";
+            string key = $"ort-buffer-v1|{typeof(PhotoAI).Assembly.GetName().Version}|{Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER")}|{Environment.ProcessorCount}|{JsonSerializer.Serialize(adapters)}";
             if (profile?.Key != key)
             {
                 Release();
@@ -104,9 +104,9 @@ internal sealed class PhotoDevice : IDisposable
                     session = PhotoAI.Open(Model, index);
                     active = index;
                 }
-                string name = index == null ? "CPU" : $"DirectML #{index} {adapters.First(a => a.Index == index).Name}";
+                string name = index == null ? "CPU" : $"DirectML #{index} {adapters.First(a => a.Index == index).Name} · Cân bằng";
                 Logger.Info($"[AI ảnh] Real-ESRGAN 2× · {name}");
-                return PhotoAI.Upscale(src, w, h, ct, session);
+                return PhotoAI.Upscale(src, w, h, ct, session, pacer: index.HasValue ? new PhotoGpuPacer() : null);
             }
         }
         finally
