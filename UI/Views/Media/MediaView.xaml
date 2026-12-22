@@ -484,9 +484,6 @@
                                         <TextBlock Text="Chỉ áp dụng cho video" FontSize="10" Foreground="{DynamicResource TextMuted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
                                     </StackPanel>
                                 </DockPanel>
-                                <Border x:Name="StepBar_extract_audio" Visibility="Collapsed" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="10,4">
-                                    <TextBlock x:Name="TxtStep_extract_audio" Text="Xuất phụ • Không ảnh hưởng chuỗi" FontSize="10" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
-                                </Border>
                             </StackPanel>
                         </Border>
 
@@ -530,9 +527,6 @@
                                         <TextBlock Text="Ghép ≥ 2 video thành MP4" FontSize="10" Foreground="{DynamicResource TextMuted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
                                     </StackPanel>
                                 </DockPanel>
-                                <Border x:Name="StepBar_join_video" Visibility="Collapsed" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="10,4">
-                                    <TextBlock x:Name="TxtStep_join_video" Text="Bước cuối • Ghép các video đã chọn" FontSize="10" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
-                                </Border>
                                 <Border x:Name="Settings_join_video" Visibility="Collapsed"
                                         BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="10,8">
                                     <Button Content="Xếp thứ tự" Style="{StaticResource SecondaryButton}"
@@ -553,9 +547,6 @@
                                         <TextBlock Text="Trích đều N khung hình" FontSize="10" Foreground="{DynamicResource TextMuted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
                                     </StackPanel>
                                 </DockPanel>
-                                <Border x:Name="StepBar_extract_frame" Visibility="Collapsed" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="10,4">
-                                    <TextBlock x:Name="TxtStep_extract_frame" Text="Xuất phụ • Không ảnh hưởng chuỗi" FontSize="10" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
-                                </Border>
                                 <Border x:Name="Settings_extract_frame" Visibility="Collapsed"
                                         BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="10,8">
                                     <Grid>
@@ -574,6 +565,122 @@
                                             <ComboBoxItem Content=".webp"/>
                                         </ComboBox>
                                     </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 10. Âm Thanh Video (Tắt / Tăng Giảm Âm Lượng — Mini Slider) -->
+                        <Border x:Name="Card_video_audio" Style="{StaticResource PipelineCard}">
+                            <StackPanel>
+                                <DockPanel Margin="11,9">
+                                    <CheckBox x:Name="Tgl_video_audio" DockPanel.Dock="Right" Style="{StaticResource PillToggleSwitch}"
+                                              Tag="video_audio" Click="TaskToggle_Click"/>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                                        <TextBlock Text="🔊 Âm thanh video" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                        <TextBlock x:Name="TxtVideoAudioSummary" Text="Tắt âm thanh" FontSize="10" Foreground="{DynamicResource TextMuted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <Border x:Name="StepBar_video_audio" Visibility="Collapsed" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="10,4">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                            <Button Content="↑" Style="{StaticResource GhostIconButton}" FontSize="12" MinWidth="28" MinHeight="26" Padding="6,2" Tag="video_audio" Click="BtnStepUp_Click" ToolTip="Đẩy bước lên trước"/>
+                                            <Button Content="↓" Style="{StaticResource GhostIconButton}" FontSize="12" MinWidth="28" MinHeight="26" Padding="6,2" Tag="video_audio" Click="BtnStepDown_Click" ToolTip="Đẩy bước xuống sau"/>
+                                        </StackPanel>
+                                        <TextBlock x:Name="TxtStep_video_audio" Text="Bước 1" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource AccentCyan}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                </Border>
+                                <Border x:Name="Settings_video_audio" Visibility="Collapsed"
+                                        BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="10,7">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="42"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Button x:Name="BtnVideoAudioMute" Grid.Column="0" Content="🔇" Style="{StaticResource GhostIconButton}"
+                                                Width="26" Height="24" Padding="0" FontSize="11.5" Margin="0,0,4,0"
+                                                Click="BtnVideoAudioMute_Click" ToolTip="Bật / Tắt tiếng nhanh"/>
+                                        <Slider x:Name="SliderVideoAudio" Grid.Column="1" Minimum="0" Maximum="500" Value="0"
+                                                TickFrequency="10" SmallChange="10" LargeChange="50"
+                                                IsSnapToTickEnabled="True" IsMoveToPointEnabled="True"
+                                                VerticalAlignment="Center" Margin="2,0,6,0"
+                                                ValueChanged="SliderVideoAudio_ValueChanged"/>
+                                        <TextBlock x:Name="TxtVideoAudioValue" Grid.Column="2" Text="Tắt"
+                                                   FontSize="10.5" FontWeight="SemiBold" FontFamily="Consolas"
+                                                   Foreground="{DynamicResource AccentCyan}"
+                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 11. Tốc Độ Video (Chậm / Nhanh) -->
+                        <Border x:Name="Card_video_speed" Style="{StaticResource PipelineCard}">
+                            <StackPanel>
+                                <DockPanel Margin="11,9">
+                                    <CheckBox x:Name="Tgl_video_speed" DockPanel.Dock="Right" Style="{StaticResource PillToggleSwitch}"
+                                              Tag="video_speed" Click="TaskToggle_Click"/>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                                        <TextBlock Text="⏩ Tốc độ video" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                        <TextBlock x:Name="TxtVideoSpeedSummary" Text="Nhanh 1.5×" FontSize="10" Foreground="{DynamicResource TextMuted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <Border x:Name="StepBar_video_speed" Visibility="Collapsed" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="10,4">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                            <Button Content="↑" Style="{StaticResource GhostIconButton}" FontSize="12" MinWidth="28" MinHeight="26" Padding="6,2" Tag="video_speed" Click="BtnStepUp_Click" ToolTip="Đẩy bước lên trước"/>
+                                            <Button Content="↓" Style="{StaticResource GhostIconButton}" FontSize="12" MinWidth="28" MinHeight="26" Padding="6,2" Tag="video_speed" Click="BtnStepDown_Click" ToolTip="Đẩy bước xuống sau"/>
+                                        </StackPanel>
+                                        <TextBlock x:Name="TxtStep_video_speed" Text="Bước 1" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource AccentCyan}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                </Border>
+                                <Border x:Name="Settings_video_speed" Visibility="Collapsed"
+                                        BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="10,8">
+                                    <StackPanel>
+                                        <ComboBox x:Name="CmbVideoSpeed" Height="28" FontSize="11" HorizontalAlignment="Stretch"
+                                                  SelectionChanged="VideoSpeedSetting_Changed">
+                                            <ComboBoxItem Content="0.25× (Rất chậm)" Tag="0.25"/>
+                                            <ComboBoxItem Content="0.5× (Chậm)" Tag="0.5"/>
+                                            <ComboBoxItem Content="0.75× (Hơi chậm)" Tag="0.75"/>
+                                            <ComboBoxItem Content="1.25× (Hơi nhanh)" Tag="1.25"/>
+                                            <ComboBoxItem Content="1.5× (Nhanh)" Tag="1.5" IsSelected="True"/>
+                                            <ComboBoxItem Content="2× (Nhanh)" Tag="2"/>
+                                            <ComboBoxItem Content="3× (Rất nhanh)" Tag="3"/>
+                                            <ComboBoxItem Content="4× (Timelapse)" Tag="4"/>
+                                            <ComboBoxItem Content="Tùy chỉnh..." Tag="custom"/>
+                                        </ComboBox>
+                                        <Grid x:Name="PanelVideoSpeedCustom" Visibility="Collapsed" Margin="0,6,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="Hệ số:" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                            <TextBox Grid.Column="1" x:Name="TxtVideoSpeedCustom" Style="{StaticResource FlatTextBox}" Text="1.5" Height="26" Padding="6,0" FontSize="11"
+                                                     VerticalContentAlignment="Center" TextChanged="VideoSpeedCustom_TextChanged" ToolTip="Từ 0.25 đến 8.0"/>
+                                            <TextBlock Grid.Column="2" Text="×" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="5,0,0,0"/>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 12. Ghép Khung Ảnh (N Khung) -->
+                        <Border x:Name="Card_collage_images" Style="{StaticResource PipelineCard}">
+                            <StackPanel>
+                                <DockPanel Margin="11,9">
+                                    <CheckBox x:Name="Tgl_collage_images" DockPanel.Dock="Right" Style="{StaticResource PillToggleSwitch}"
+                                              Tag="collage_images" Click="TaskToggle_Click"/>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                                        <TextBlock Text="🧩 Ghép khung ảnh" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                        <TextBlock Text="Ghép nhiều ảnh thành lưới N khung" FontSize="10" Foreground="{DynamicResource TextMuted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <Border x:Name="Settings_collage_images" Visibility="Collapsed"
+                                        BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="10,8">
+                                    <Button Content="Chọn khung &amp; xếp ảnh" Style="{StaticResource SecondaryButton}"
+                                            Height="28" Padding="10,0" FontSize="11" HorizontalAlignment="Stretch"
+                                            Click="OpenCollage_Click"/>
                                 </Border>
                             </StackPanel>
                         </Border>
