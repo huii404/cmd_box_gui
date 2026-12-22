@@ -2,6 +2,10 @@
 
 Ứng dụng desktop WPF cho Windows (`.NET 10`, `net10.0-windows10.0.19041.0`), solution: `CMD_BOX_GUI.slnx`. Đọc [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) trước khi sửa core/UI.
 
+## README
+- Trước khi sửa mã, đọc `README.md` của thư mục chứa tệp.
+- Khi thêm, xóa tệp hoặc thay đổi logic, cập nhật ngắn gọn `README.md` tương ứng.
+
 ## Kiến trúc & Luồng
 - Theo dõi luồng: `UI/Views/*View.xaml.cs` → `Services/` → `Core/`. `MainWindow.xaml(.cs)` và `MainWindow.Search.cs` quản lý điều hướng, `Ctrl+K`, tab và Terminal log.
 - Giữ hợp đồng `ProcessRunner` (trả mã thoát / `-1`, hủy ném `OperationCanceledException`).
@@ -23,4 +27,4 @@
 ## Kiểm tra & Phiên bản
 - Chạy `dotnet build CMD_BOX_GUI.slnx` và `git diff --check` từ thư mục gốc sau khi sửa mã.
 - Dùng tệp mẫu cho media và máy ảo khi kiểm thử thao tác dọn hệ thống, thư mục ma hoặc dịch vụ.
-- Phát hành: đồng bộ `<Version>` trong `CMD_BOX_GUI.csproj`, ghi chú tại `build_release/notes/vX.Y.Z.md`, chạy `.\build_release\build-release.ps1` (tag `GUI_VX.Y.Z`), commit theo chuẩn `vX.Y.Z [loại] mô tả`.
+- Phát hành: đồng bộ `<Version>` trong `CMD_BOX_GUI.csproj`, ghi chú tại `docs/notes/vX.Y.Z.md`, chạy `.\build_release\build-release.ps1` (tag `GUI_VX.Y.Z`), commit theo chuẩn `vX.Y.Z [loại] mô tả`.

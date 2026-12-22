@@ -2,20 +2,20 @@
 
 ## 1. Bản đồ mã nguồn
 
-| Hạng mục                  | Luồng chính                                                                                                                                                                                |
-| :-------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Điều hướng, tab, log    | `MainWindow.xaml(.cs)` → `UI/Views/FileTabView` → `Core/ProcessRunner.cs`, `Core/Logger.cs`                                                                                        |
-| Tìm kiếm (`Ctrl+K`)     | `MainWindow.xaml` → `MainWindow.Search.cs` → `Services/Feature.cs`                                                                                                                   |
-| Internet                    | `InternetView` → `Services/DownloadService.cs` (HTTP Range, ETag)                                                                                                                       |
-| Media & EXIF                | `FileProcessingView` → `MediaView` → `Services/MediaService.cs`, `MediaQueueStore.cs` → `Core/ProcessRunner.cs`, `NativeImageEnhancer.cs`, `PhotoAI.cs`, `PhotoDevice.cs` |
-| Cắt & nối video           | `MediaView` → `UI/Dialogs/TrimVideoWindow`, `JoinVideoWindow` → `Services/MediaTrim.cs`, `MediaJoin.cs`                                                                          |
-| Tài liệu (Word ⇄ PDF)    | `FileProcessingView` → `FileToolsView` → `Services/DocumentService.cs`                                                                                                               |
-| Dọn hệ thống & dịch vụ | `OptimizerView` → `Services/OptimizerService.cs` → `Core/SystemCore.cs`, `NativeMethods.cs`                                                                                        |
-| Thư mục ma                | `UI/Dialogs/GhostFoldersWindow` → `Services/GhostCleanupService.cs` → `Services/GhostFolders/`                                                                                       |
-| Tiện ích & pin            | `UtilitiesView` / `MainWindow` → `Services/UtilityService.cs` (`powercfg /batteryreport`)                                                                                           |
-| Theme & tùy chọn          | `Services/ThemeService.cs`, `SettingsService.cs` → `Models/AppModels.cs`                                                                                                              |
-| Thống kê & cập nhật     | `ReviewView` → `Services/TelemetryDbService.cs`, `AppUpdateService.cs`                                                                                                                |
-| Dialog & Styles             | `UI/Dialogs/*Window` → `Services/DialogService.cs` · `UI/Styles/Colors.xaml`, `Controls.xaml`                                                                                      |
+| Hạng mục                  | Luồng chính                                                                                                                                                                                                                                   |
+| :-------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Điều hướng, tab, log    | `MainWindow.xaml(.cs)` → `UI/Views/FileTabView` → `Core/ProcessRunner.cs`, `Core/Logger.cs`                                                                                                                                           |
+| Tìm kiếm (`Ctrl+K`)     | `MainWindow.xaml` → `MainWindow.Search.cs` → `Services/App/Feature.cs`                                                                                                                                                                  |
+| Internet                    | `InternetView` → `Services/Files/DownloadService.cs` (HTTP Range, ETag)                                                                                                                                                                    |
+| Media & EXIF                | `FileProcessingView` → `UI/Views/Media/MediaView` (`.xaml.cs`, `.Queue.cs`, `.Preview.cs`, `.Dialogs.cs`, `.Pipeline.cs`) → `Services/Media/` (`MediaPipeline`, `MediaService`, `MediaCompression`, `MediaTransform`, `MediaExifFrame`, `MediaAudioSpeed`, `MediaCollage`, `MediaQueueStore`) → `Core/` |
+| Cắt, nối & ghép ảnh     | `UI/Views/Media/MediaView` → `UI/Dialogs/Media/` (`TrimVideoWindow`, `JoinVideoWindow`, `CollageImagesWindow`) → `Services/Media/` (`MediaTrim`, `MediaJoin`, `MediaCollage`) |
+| Tài liệu (Word ⇄ PDF)    | `FileProcessingView` → `FileToolsView` → `Services/Files/DocumentService.cs`                                                                                                                                                            |
+| Dọn hệ thống & dịch vụ | `OptimizerView` → `Services/System/OptimizerService.cs` → `Core/SystemCore.cs`, `NativeMethods.cs`                                                                                                                                    |
+| Thư mục ma                | `UI/Dialogs/System/GhostFoldersWindow` → `Services/System/GhostCleanupService.cs` → `Services/GhostFolders/`                                                                                                                            |
+| Tiện ích & pin            | `UtilitiesView` / `MainWindow` → `Services/System/UtilityService.cs` (`powercfg /batteryreport`)                                                                                                                                       |
+| Theme & tùy chọn          | `Services/App/ThemeService.cs`, `SettingsService.cs` → `Models/AppModels.cs`                                                                                                                                                             |
+| Thống kê & cập nhật     | `ReviewView` → `Services/App/TelemetryDbService.cs`, `AppUpdateService.cs`                                                                                                                                                               |
+| Dialog & Styles             | `UI/Dialogs/*Window` → `Services/App/DialogService.cs` · `UI/Styles/Colors.xaml`, `Controls.xaml`                                                                                                                                     |
 
 ## 2. Core, Lưu trữ & PhotoDevice
 
@@ -36,6 +36,8 @@
 - **Dialog & Text**: Cửa sổ riêng đặt trong `UI/Dialogs/`, mở qua `DialogService.Show(this, dialog)`. Tiêu đề 2–5 từ kèm icon; mô tả ≤ 1 dòng; nhãn nút 2–4 từ.
 
 ## 4. Build, Kiểm tra & Phát hành
+
+Ghi chú phát hành lưu cục bộ tại `docs/notes/vX.Y.Z.md` (Git bỏ qua). Build đọc ghi chú nếu có. Khi dùng `-Publish`, nội dung này bắt buộc và sẽ được đăng lên GitHub Releases.
 
 Commit: `vX.Y.Z [loại] Động từ + mô tả ngắn` (`code`, `bug`, `error`, `docs`, `ui`, `perf`, `refactor`, `chore`).
 
