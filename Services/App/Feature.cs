@@ -6,26 +6,28 @@ namespace CMD_BOX_GUI.Services;
 internal sealed record Feature(string Title, string Section, string Target, string Aliases)
 {
     private readonly string _title = Normalize(Title);
-    private readonly string _terms = Normalize($"{Title} {Section} {Aliases}");
+    internal const string Studio = "Studio ảnh & video";
+    internal const string Files = "Xử lý file";
+    private readonly string _terms = Normalize($"{Title} {Section} {Aliases}" + (Section == Studio ? " media" : ""));
 
     private static readonly Feature[] All =
     [
-        new("Cắt video nhanh", "Media", "Card_trim_video", "trim clip chia doan"),
-        new("Nối video", "Media", "Card_join_video", "ghep video merge mp4"),
-        new("Nén dung lượng", "Media", "Card_compress_media", "giam size anh video compress"),
-        new("Đổi định dạng", "Media", "Card_convert_media", "chuyen doi anh video heic jpg png mp4 convert"),
-        new("Làm nét ảnh", "Media", "Card_enhance_media", "anh sharpen ai realesrgan"),
-        new("Xóa metadata", "Media", "Card_strip_metadata", "exif gps vi tri anh video"),
-        new("Tạo khung EXIF ảnh", "Media", "Card_exif_frame", "leica glass kinh phan quang"),
-        new("Tách âm thanh", "Media", "Card_extract_audio", "video mp3 audio nhac"),
-        new("Cắt ảnh từ video", "Media", "Card_extract_frame", "trich khung hinh frame"),
-        new("Âm thanh video", "Media", "Card_video_audio", "tat am thanh mute tang giam am luong volume"),
-        new("Tốc độ video", "Media", "Card_video_speed", "toc do cham nhanh slow motion timelapse speed"),
-        new("Ghép khung ảnh", "Media", "Card_collage_images", "ghep anh nhieu khung luoi collage grid"),
-        new("Cấu hình FFmpeg", "Cấu hình", "TxtFfmpegPathInfo", "duong dan"),
-        new("Word sang PDF", "Xử lý file", "Card_word_to_pdf", "chuyen doc docx libreoffice"),
-        new("PDF sang Word", "Xử lý file", "Card_pdf_to_word", "chuyen pdf docx word libreoffice"),
-        new("Cấu hình LibreOffice", "Cấu hình", "TxtLibreOfficePathInfo", "soffice"),
+        new("Cắt video nhanh", Studio, "Card_trim_video", "trim clip chia doan"),
+        new("Nối video", Studio, "Card_join_video", "ghep video merge mp4"),
+        new("Nén dung lượng", Studio, "Card_compress_media", "giam size anh video compress"),
+        new("Đổi định dạng", Studio, "Card_convert_media", "chuyen doi anh video heic jpg png mp4 convert"),
+        new("Làm nét ảnh", Studio, "Card_enhance_media", "anh sharpen ai realesrgan"),
+        new("Xóa metadata", Studio, "Card_strip_metadata", "exif gps vi tri anh video"),
+        new("Tạo khung EXIF ảnh", Studio, "Card_exif_frame", "leica glass kinh phan quang"),
+        new("Tách âm thanh", Studio, "Card_extract_audio", "video mp3 audio nhac"),
+        new("Cắt ảnh từ video", Studio, "Card_extract_frame", "trich khung hinh frame"),
+        new("Âm thanh video", Studio, "Card_video_audio", "tat am thanh mute tang giam am luong volume"),
+        new("Tốc độ video", Studio, "Card_video_speed", "toc do cham nhanh slow motion timelapse speed"),
+        new("Ghép khung ảnh", Studio, "Card_collage_images", "ghep anh nhieu khung luoi collage grid"),
+        new("Cấu hình FFmpeg", Studio, "TxtFfmpegPathInfo", "duong dan"),
+        new("Word sang PDF", Files, "Card_word_to_pdf", "chuyen doc docx libreoffice"),
+        new("PDF sang Word", Files, "Card_pdf_to_word", "chuyen pdf docx word libreoffice"),
+        new("Cấu hình LibreOffice", Files, "TxtLibreOfficePathInfo", "soffice"),
         new("Quick Clean", "Dọn rác", "BtnCleanQuick", "don nhanh xoa rac temp dns thung rac"),
         new("Deep Clean PRO", "Dọn rác", "BtnCleanPro", "don sau windows cache"),
         new("Dọn Windows.old", "Dọn rác", "BtnCleanWindowsOld", "xoa ban cu"),

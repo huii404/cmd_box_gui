@@ -13,7 +13,11 @@ namespace CMD_BOX_GUI.UI.Views
         public ReviewView()
         {
             InitializeComponent();
-            Unloaded += (_, _) => _check?.Cancel();
+            Unloaded += (_, _) =>
+            {
+                _refreshVersion++;
+                _check?.Cancel();
+            };
         }
 
         private AppUpdateService.Release? _release;
@@ -24,10 +28,11 @@ namespace CMD_BOX_GUI.UI.Views
 
         private async void ReviewView_Loaded(object sender, RoutedEventArgs e)
         {
-            RefreshData();
+            var refresh = RefreshDataAsync();
             TxtVersion.Text = $"v{AppUpdateService.Current}";
             if (DateTime.UtcNow - _lastCheck >= TimeSpan.FromHours(1))
                 await CheckForUpdateAsync();
+            await refresh;
         }
 
         private async void Check_Click(object sender, RoutedEventArgs e) => await CheckForUpdateAsync();
@@ -130,8 +135,11 @@ namespace CMD_BOX_GUI.UI.Views
             }
         }
 
-        public void RefreshData()
+        private int _refreshVersion;
+
+        private async Task RefreshDataAsync()
         {
+            int version = ++_refreshVersion;
             string userName = string.IsNullOrWhiteSpace(Environment.UserName) ? "CMD User" : Environment.UserName;
             string machineName = string.IsNullOrWhiteSpace(Environment.MachineName) ? "localhost" : Environment.MachineName;
 
@@ -141,7 +149,8 @@ namespace CMD_BOX_GUI.UI.Views
             ReviewDashboardData data;
             try
             {
-                data = TelemetryDbService.GetDashboardData();
+                data = await TelemetryDbService.GetDashboardDataAsync();
+                if (version != _refreshVersion || !IsLoaded) return;
             }
             catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
             {
@@ -157,12 +166,9 @@ namespace CMD_BOX_GUI.UI.Views
         }
 
 
-        private void BtnRefresh_Click(object sender, RoutedEventArgs e)
-        {
-            RefreshData();
-        }
+        private async void BtnRefresh_Click(object sender, RoutedEventArgs e) => await RefreshDataAsync();
 
-        private void BtnResetStats_Click(object sender, RoutedEventArgs e)
+        private async void BtnResetStats_Click(object sender, RoutedEventArgs e)
         {
             var confirm = MessageBox.Show(
                 "Bạn có chắc muốn xóa toàn bộ dữ liệu thống kê sử dụng trong SQLite?",
@@ -174,7 +180,7 @@ namespace CMD_BOX_GUI.UI.Views
 
             try
             {
-                TelemetryDbService.ClearAllStats();
+                await TelemetryDbService.ClearAllStatsAsync();
             }
             catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
             {
@@ -183,7 +189,7 @@ namespace CMD_BOX_GUI.UI.Views
             }
 
             Logger.Info("[Review SQL] Đã đặt lại toàn bộ dữ liệu thống kê.");
-            RefreshData();
+            if (IsLoaded) await RefreshDataAsync();
         }
     }
 }

@@ -10,7 +10,10 @@ namespace CMD_BOX_GUI.Core;
 internal sealed class PhotoDevice : IDisposable
 {
     internal record Adapter(int Index, string Name, long Driver, long Luid = 0, ulong DedicatedVram = 0);
-    internal record Cost(int? Index, double Startup, double Tile);
+    internal record Cost(int? Index, double Startup, double Tile)
+    {
+        internal double Estimate(long tiles) => Startup + Tile * tiles;
+    }
     private record Profile(string Key, Cost[] Costs);
     private const string Model = "RealESRGAN/general.onnx";
     private readonly SemaphoreSlim gate = new(1);
@@ -25,8 +28,7 @@ internal sealed class PhotoDevice : IDisposable
     internal PhotoDevice(Func<Adapter[]>? detect = null, string? cache = null)
     {
         this.detect = detect ?? Enumerate;
-        this.cache = cache ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "CMD_BOX_GUI", "photo-device.json");
+        this.cache = cache ?? Path.Combine(AppPaths.DataDirectory, "photo-device.json");
         idle = new Timer(_ =>
         {
             if (!gate.Wait(0)) return;
@@ -58,7 +60,7 @@ internal sealed class PhotoDevice : IDisposable
     }
 
     internal static Cost Choose(IEnumerable<Cost> costs, long tiles, int? warm, bool loaded)
-        => costs.MinBy(c => c.Tile * tiles + (loaded && warm == c.Index ? 0 : c.Startup))!;
+        => costs.MinBy(c => loaded && warm == c.Index ? c.Tile * tiles : c.Estimate(tiles))!;
 
     internal byte[] Run(byte[] src, int w, int h, CancellationToken ct)
     {
@@ -73,6 +75,7 @@ internal sealed class PhotoDevice : IDisposable
                 adapters = [];
             }
             string key = $"ort-dml-v2|{typeof(PhotoAI).Assembly.GetName().Version}|{Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER")}|{Environment.ProcessorCount}|{JsonSerializer.Serialize(adapters)}";
+            long tiles = ((w + 127L) / 128) * ((h + 127L) / 128);
             if (profile?.Key != key)
             {
                 Release();
@@ -80,9 +83,8 @@ internal sealed class PhotoDevice : IDisposable
                 foreach (var gpu in adapters)
                     Logger.Info($"[AI ảnh] GPU #{gpu.Index} {gpu.Name} ({gpu.DedicatedVram >> 20} MiB VRAM), driver {gpu.Driver:X}");
                 profile = adapters.Length == 0 ? new(key, [new(null, 0, 1)])
-                    : Load(key, adapters) ?? Benchmark(key, adapters, ct);
+                    : Load(key, adapters) ?? Benchmark(key, adapters, tiles, ct);
             }
-            long tiles = ((w + 127L) / 128) * ((h + 127L) / 128);
             while (true)
             {
                 int? id = Choose(profile.Costs, tiles, active, session != null).Index;
@@ -127,54 +129,91 @@ internal sealed class PhotoDevice : IDisposable
     private static bool ProviderError(Exception e) =>
         e is OnnxRuntimeException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException;
 
-    private Profile Benchmark(string key, Adapter[] adapters, CancellationToken ct)
+    private Profile Benchmark(string key, Adapter[] adapters, long tiles, CancellationToken ct)
     {
-        Logger.Info("[AI ảnh] Đang đo tốc độ CPU và GPU...");
-        var costs = new List<Cost>();
+        Logger.Info("[AI ảnh] Đo song song CPU và GPU...");
         var sample = new byte[128 * 128 * 4];
         new Random(42).NextBytes(sample);
-        byte[]? baseline = null;
-        foreach (int? index in adapters.Select(a => (int?)a.Index).Prepend(null))
+        int?[] devices = [null, .. adapters.Select(a => (int?)a.Index)];
+        var costs = Measure(devices, sample, tiles, ct, parallel: true);
+        if (costs.Length > 1 && costs[0].Estimate(tiles) > 0.8 * costs[1].Estimate(tiles))
         {
             ct.ThrowIfCancellationRequested();
+            Logger.Info("[AI ảnh] Chênh lệch dưới 20%, đo lại tuần tự.");
+            Release();
+            costs = Measure(costs.Select(c => c.Index).Order().ToArray(), sample, tiles, ct, parallel: false);
+        }
+
+        ct.ThrowIfCancellationRequested();
+        var result = new Profile(key, costs);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
+            File.WriteAllText(cache, JsonSerializer.Serialize(result));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Logger.Warning($"[AI ảnh] Không lưu được kết quả đo. {e.Message}");
+        }
+        return result;
+    }
+
+    private Cost[] Measure(int?[] indices, byte[] sample, long tiles, CancellationToken ct, bool parallel)
+    {
+        // CPU is always first and supplies the reference image.
+        var sessions = new InferenceSession?[indices.Length];
+        var outputs = new byte[indices.Length][];
+        var timings = new Cost?[indices.Length];
+        try
+        {
+            if (parallel)
+                Parallel.For(0, indices.Length, new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = 2 }, RunTest);
+            else
+                for (int i = 0; i < indices.Length; i++) RunTest(i);
+
+            ct.ThrowIfCancellationRequested();
+            for (int i = 1; i < indices.Length; i++)
+            {
+                if (timings[i] == null) continue;
+                if (outputs[i].Zip(outputs[0]).All(pair => Math.Abs(pair.First - pair.Second) <= 3)) continue;
+                Logger.Warning($"[AI ảnh] Bỏ GPU #{indices[i]} do sai lệch màu.");
+                timings[i] = null;
+            }
+
+            var ranked = timings.OfType<Cost>().OrderBy(c => c.Estimate(tiles)).ToArray();
+            active = ranked[0].Index;
+            int winner = Array.IndexOf(indices, active);
+            session = sessions[winner];
+            sessions[winner] = null;
+            return ranked;
+        }
+        finally
+        {
+            foreach (var test in sessions) test?.Dispose();
+        }
+
+        void RunTest(int i)
+        {
+            ct.ThrowIfCancellationRequested();
+            int? index = indices[i];
             try
             {
                 var watch = Stopwatch.StartNew();
-                using var test = PhotoAI.Open(Model, index);
-                var result = PhotoAI.Upscale(sample, 128, 128, ct, test);
+                var test = PhotoAI.Open(Model, index);
+                sessions[i] = test;
+                outputs[i] = PhotoAI.Upscale(sample, 128, 128, ct, test);
                 double first = watch.Elapsed.TotalMilliseconds;
-                baseline ??= result;
-                if (result.Where((v, i) => Math.Abs(v - baseline[i]) > 3).Any())
-                {
-                    Logger.Warning($"[AI ảnh] Bỏ GPU #{index} do sai lệch màu.");
-                    continue;
-                }
                 watch.Restart();
                 PhotoAI.Upscale(sample, 128, 128, ct, test);
                 double tile = watch.Elapsed.TotalMilliseconds;
-                costs.Add(new(index, Math.Max(0, first - tile), tile));
+                timings[i] = new(index, Math.Max(0, first - tile), tile);
                 Logger.Info($"[AI ảnh] {(index == null ? "CPU" : $"GPU #{index}")} {tile:F1} ms/vùng");
             }
-            catch (Exception e) when (index.HasValue && ProviderError(e))
+            catch (Exception e) when (index.HasValue && ProviderError(e) && !ct.IsCancellationRequested)
             {
                 Logger.Warning($"[AI ảnh] Bỏ GPU #{index}. {e.Message}");
             }
         }
-        ct.ThrowIfCancellationRequested();
-        var resultProfile = new Profile(key, costs.ToArray());
-        if (costs.Count > 0)
-        {
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
-                File.WriteAllText(cache, JsonSerializer.Serialize(resultProfile));
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                Logger.Warning($"[AI ảnh] Không lưu được kết quả đo. {e.Message}");
-            }
-        }
-        return resultProfile;
     }
 
     private Profile? Load(string key, Adapter[] adapters)

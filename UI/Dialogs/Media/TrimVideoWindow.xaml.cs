@@ -90,7 +90,7 @@ public partial class TrimVideoWindow : Window
                 var ffmpeg = await _media.GetFFmpegStatusAsync();
                 ct.ThrowIfCancellationRequested();
                 if (!ffmpeg.isAvailable) { PreviewStatus.Text = "Chọn FFmpeg trong Cấu hình media."; return; }
-                (duration, _) = await _media.ProbeMediaInfoAsync(_source, ffmpeg.path, ct);
+                duration = await _media.ProbeDurationAsync(_source, ffmpeg.path, ct);
                 ct.ThrowIfCancellationRequested();
                 if (!double.IsFinite(duration) || duration <= 0)
                 {

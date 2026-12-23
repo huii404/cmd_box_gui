@@ -1,6 +1,7 @@
 # Hộp thoại media
 
-- `CollageImagesWindow` — Chọn lưới, thu phóng và căn ảnh.
+- `CollageImagesWindow` — Ghép ảnh hoặc video, thu phóng và căn khung.
+- `FileListOrder` — Đổi thứ tự và bỏ tệp khi nối video hoặc ghép khung.
 - `EnhanceSettingsWindow` — Chọn khử nhiễu và chỉnh màu.
 - `FormatSettingsWindow` — Chọn định dạng và chất lượng.
 - `JoinVideoWindow` — Chọn và sắp xếp video cần nối.

@@ -31,14 +31,17 @@ namespace CMD_BOX_GUI.UI.Views
         private async void OpenJoin_Click(object sender, RoutedEventArgs e) =>
             await RunDialogAsync("Nối video", "join_video", true, JoinAsync);
 
-        private async void OpenCollage_Click(object sender, RoutedEventArgs e) =>
-            await RunDialogAsync("Ghép ảnh", "collage_images", false, CollageAsync);
+        private async void OpenCollage_Click(object sender, RoutedEventArgs e)
+        {
+            bool video = QueueListBox.SelectedItem is MediaQueueItem { IsVideo: true };
+            await RunDialogAsync("Ghép khung", "collage_images", video,
+                (files, ct) => CollageAsync(files, ct, video));
+        }
 
         private async Task RunDialogAsync(string title, string taskKey, bool video,
             Func<List<string>, CancellationToken, Task<HashSet<string>?>> run)
         {
-            if (_isRunning) return;
-            _isRunning = true;
+            if (IsBusy) return;
             using var operation = new CancellationTokenSource();
             _cts = operation;
             SetControlsEnabled(false);
@@ -57,7 +60,6 @@ namespace CMD_BOX_GUI.UI.Views
             finally
             {
                 _cts = null;
-                _isRunning = false;
                 SetControlsEnabled(true);
             }
         }
@@ -79,7 +81,7 @@ namespace CMD_BOX_GUI.UI.Views
             ct.ThrowIfCancellationRequested();
             if (!status.isAvailable) throw new InvalidOperationException("Chọn FFmpeg trong Cấu hình media.");
             string folder = _outputDirectory();
-            string output = BuildUniqueOutputPath(folder, files[0], "_joined", ".mp4");
+            string output = OutputPath.Unique(folder, files[0], ".mp4", "_joined");
             await _mediaService.JoinVideosAsync(files, output, ct);
             ct.ThrowIfCancellationRequested();
             _lastOutputDirectory = folder;
@@ -88,33 +90,44 @@ namespace CMD_BOX_GUI.UI.Views
             return files.ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
 
-        private async Task<HashSet<string>?> CollageAsync(List<string> seedFiles, CancellationToken ct)
+        private CollageOptions _lastVideoGrid = new(GapPx: 0);
+
+        private async Task<HashSet<string>?> CollageAsync(List<string> seedFiles, CancellationToken ct, bool? videoMode = null)
         {
             ct.ThrowIfCancellationRequested();
-            var dialog = new CollageImagesWindow(_mediaService, seedFiles, ImageFilter, _lastCollageOptions);
+            bool video = videoMode ?? MediaService.IsVideoFile(seedFiles.First());
+            if (video && !(await _mediaService.GetFFmpegStatusAsync()).isAvailable)
+                throw new InvalidOperationException("Chọn FFmpeg trong Cấu hình media.");
+            ct.ThrowIfCancellationRequested();
+            var dialog = new CollageImagesWindow(_mediaService, seedFiles, video ? VideoFilter : ImageFilter,
+                video, video ? _lastVideoGrid : _lastCollageOptions);
             if (!DialogService.Show(this, dialog)) return null;
             ct.ThrowIfCancellationRequested();
 
             var files = dialog.Files.ToArray();
-            if (files.Length == 0) throw new InvalidOperationException("Cần ít nhất 1 ảnh để ghép khung.");
-            _lastCollageOptions = dialog.Options;
+            if (files.Length == 0) throw new InvalidOperationException("Cần ít nhất 1 tệp để ghép khung.");
+            var options = dialog.Options;
+            if (video) _lastVideoGrid = options;
+            else _lastCollageOptions = options;
 
             string folder = _outputDirectory();
-            var (cols, rows) = MediaService.ResolveCollageGrid(files.Length, _lastCollageOptions.Columns, _lastCollageOptions.Rows);
-            string output = BuildUniqueOutputPath(folder, files[0], $"_collage_{cols}x{rows}", ".png");
-            bool ok = await _mediaService.CreateImageCollageAsync(files, output, _lastCollageOptions, ct);
-            ct.ThrowIfCancellationRequested();
-            if (!ok) throw new IOException("Không tạo được ảnh ghép khung.");
+            var (cols, rows) = MediaService.ResolveCollageGrid(files.Length, options.Columns, options.Rows);
+            string output = OutputPath.Unique(folder, files[0], video ? ".mp4" : ".png", $"_collage_{cols}x{rows}");
+            if (video)
+                await _mediaService.CreateVideoCollageAsync(files, output, options, ct);
+            else if (!await _mediaService.CreateImageCollageAsync(files, output, options, ct))
+                throw new IOException("Không tạo được ảnh ghép khung.");
 
             _lastOutputDirectory = folder;
-            Logger.Success($"[Ghép ảnh] Đã xuất {output}");
-            _record("media_collage_images", "Ghép Khung Ảnh", $"{files.Length} ảnh ({cols}×{rows})");
+            Logger.Success($"[Ghép khung] Đã xuất {output}");
+            _record(video ? "media_collage_video" : "media_collage_images",
+                video ? "Ghép khung video" : "Ghép khung ảnh", $"{cols}×{rows}");
             return files.Take(cols * rows).ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
 
         private async void OpenTrim_Click(object sender, RoutedEventArgs e)
         {
-            if (_isRunning) return;
+            if (IsBusy) return;
             var trimFiles = GetDialogFiles("trim_video", true);
 
             if (trimFiles.Count == 0)
@@ -132,6 +145,7 @@ namespace CMD_BOX_GUI.UI.Views
 
             foreach (var (path, segments) in dialog.Plans)
                 SetTrimPlan(path, segments, dialog.JoinedFiles.Contains(path));
+            SaveQueue();
             UpdateTrimSummary();
             RefreshVideoRanges();
 

@@ -38,6 +38,20 @@ namespace CMD_BOX_GUI.Services
             }
         }
 
+        internal Task RunBackgroundAsync(BackgroundTarget target, string[]? lines, int count, int delay)
+            => (lines == null ? _click : _paste).RunAsync(delay, token => Task.Run(async () =>
+            {
+                Logger.Info($"[Chạy nền] {count} lượt, cách nhau {delay} ms.");
+                for (int i = 0; i < count; i++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (lines == null) target.Click();
+                    else target.Type(lines[i % lines.Length], token);
+                    if (i + 1 < count) await Task.Delay(delay, token);
+                }
+                Logger.Success($"[Chạy nền] Đã chuyển {count} lượt đến cửa sổ đích.");
+            }, token));
+
         public Task StartAutoClickAsync(int x, int y, int clickCount, int intervalMs, IProgress<int>? progress = null)
             => _click.RunAsync(intervalMs, async token =>
         {
@@ -54,8 +68,7 @@ namespace CMD_BOX_GUI.Services
                         break;
                     }
 
-                    NativeMethods.SetCursorPos(x, y);
-                    SystemCore.SimulateLeftClick();
+                    SystemCore.SimulateLeftClick(x, y);
                     executed++;
 
                     if (clickCount > 0) progress?.Report((int)(executed * 100.0 / clickCount));

@@ -1,13 +1,10 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using CMD_BOX_GUI.Core;
 
@@ -15,32 +12,9 @@ namespace CMD_BOX_GUI.Services
 {
     public partial class MediaService
     {
-
-        private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
-        {
-            ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif", ".ico", ".jfif", ".gif", ".heic", ".heif", ".avif"
-        };
-
-        private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
-        {
-            ".mp4", ".mkv", ".avi", ".mov", ".wmv", ".webm", ".flv", ".m4v", ".ts", ".3gp"
-        };
-
         private string? _manualFfmpegPath;
         private string? _cachedFfmpegPath;
         private (bool isAvailable, string path, string versionInfo)? _cachedFfmpegStatus;
-
-        public static bool IsImageFile(string path)
-        {
-            if (string.IsNullOrWhiteSpace(path)) return false;
-            return ImageExtensions.Contains(Path.GetExtension(path));
-        }
-
-        public static bool IsVideoFile(string path)
-        {
-            if (string.IsNullOrWhiteSpace(path)) return false;
-            return VideoExtensions.Contains(Path.GetExtension(path));
-        }
 
         /// <summary>
         /// Tạo thư mục con bọc dữ liệu xuất cho các tính năng Media, tự động xử lý ký tự không hợp lệ và trùng tên.
@@ -193,44 +167,31 @@ namespace CMD_BOX_GUI.Services
             return _cachedFfmpegStatus.Value;
         }
 
-        public async Task<(double durationSec, int bitrateKbps)> ProbeMediaInfoAsync(string inputPath, string ffmpegPath, CancellationToken cancellationToken = default)
+        private static double ParseDuration(string output)
+        {
+            var durationMatch = System.Text.RegularExpressions.Regex.Match(output, @"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (!durationMatch.Success) return 0;
+            double hours = double.Parse(durationMatch.Groups[1].Value, CultureInfo.InvariantCulture);
+            double minutes = double.Parse(durationMatch.Groups[2].Value, CultureInfo.InvariantCulture);
+            double seconds = double.Parse(durationMatch.Groups[3].Value, CultureInfo.InvariantCulture);
+            return hours * 3600 + minutes * 60 + seconds;
+        }
+
+        public async Task<double> ProbeDurationAsync(string inputPath, string ffmpegPath, CancellationToken cancellationToken = default)
         {
             try
             {
                 string output = await ProcessRunner.RunCommandAndGetOutputAsync(ffmpegPath, $"-i \"{inputPath}\"", cancellationToken);
-                double duration = 0;
-                int bitrate = 0;
-
-                var durationMatch = System.Text.RegularExpressions.Regex.Match(output, @"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-                if (durationMatch.Success)
-                {
-                    double hours = double.Parse(durationMatch.Groups[1].Value);
-                    double minutes = double.Parse(durationMatch.Groups[2].Value);
-                    double seconds = double.Parse(durationMatch.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture);
-                    duration = hours * 3600 + minutes * 60 + seconds;
-                }
-
-                var bitrateMatch = System.Text.RegularExpressions.Regex.Match(output, @"bitrate:\s*(\d+)\s*kb/s", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-                if (bitrateMatch.Success)
-                {
-                    int.TryParse(bitrateMatch.Groups[1].Value, out bitrate);
-                }
-
-                if (bitrate <= 0 && duration > 0)
-                {
-                    long fileSize = new FileInfo(inputPath).Length;
-                    bitrate = (int)((fileSize * 8.0) / (duration * 1000.0));
-                }
-
-                return (duration, bitrate);
+                return ParseDuration(output);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 throw;
             }
-            catch
+            catch (Exception ex)
             {
-                return (0, 0);
+                Logger.Warning($"[Media] Không đọc được thời lượng: {ex.Message}");
+                return 0;
             }
         }
 
@@ -247,18 +208,9 @@ namespace CMD_BOX_GUI.Services
             try
             {
                 string output = await ProcessRunner.RunCommandAndGetOutputAsync(ffmpegPath, $"-i \"{inputPath}\"", cancellationToken);
-                double duration = 0;
+                double duration = ParseDuration(output);
                 int bitrate = 0, width = 0, height = 0, audioBitrate = 0;
                 string audioCodec = string.Empty;
-
-                var durationMatch = System.Text.RegularExpressions.Regex.Match(output, @"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-                if (durationMatch.Success)
-                {
-                    double hours = double.Parse(durationMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
-                    double minutes = double.Parse(durationMatch.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
-                    double seconds = double.Parse(durationMatch.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture);
-                    duration = hours * 3600 + minutes * 60 + seconds;
-                }
 
                 var bitrateMatch = System.Text.RegularExpressions.Regex.Match(output, @"bitrate:\s*(\d+)\s*kb/s", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                 if (bitrateMatch.Success)
@@ -291,8 +243,9 @@ namespace CMD_BOX_GUI.Services
             {
                 throw;
             }
-            catch
+            catch (Exception ex)
             {
+                Logger.Warning($"[Media] Không đọc được thông số nén: {ex.Message}");
                 return default;
             }
         }

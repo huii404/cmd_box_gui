@@ -87,23 +87,16 @@ public partial class MainWindow
         FrameworkElement view;
         switch (feature.Section)
         {
-            case "Media":
-            case "Xử lý file":
-            case "Cấu hình":
-                SwitchToModule("FileProcessing");
-                if (feature.Section == "Cấu hình")
-                {
-                    _fileProcessingView.ProcessingTabs.SelectedItem = _fileProcessingView.SettingsTab;
-                    view = _fileProcessingView;
-                }
-                else
-                {
-                    bool media = feature.Section == "Media";
-                    _fileProcessingView.ProcessingTabs.SelectedItem = media ? _fileProcessingView.MediaTab : _fileProcessingView.FileToolsTab;
-                    view = media ? _fileProcessingView.MediaTools : _fileProcessingView.DocumentTools;
-                    if (!media && feature.Target.StartsWith("Card_"))
-                        _fileProcessingView.DocumentTools.SetActiveCard(feature.Target[5..]);
-                }
+            case Feature.Studio:
+                SwitchToModule("Studio");
+                view = _studioView;
+                if (feature.Target == "TxtFfmpegPathInfo") _studioView.FfmpegSettings.IsExpanded = true;
+                break;
+            case Feature.Files:
+                SwitchToModule("Files");
+                view = _fileToolsView;
+                if (feature.Target.StartsWith("Card_"))
+                    _fileToolsView.SetActiveCard(feature.Target[5..]);
                 break;
             case "Profile":
                 SwitchToModule("Review");
@@ -111,10 +104,6 @@ public partial class MainWindow
                 break;
             case "Thanh trạng thái":
                 view = this;
-                break;
-            case "Internet":
-                SwitchToModule("Internet");
-                view = _internetView;
                 break;
             case "Tiện ích":
                 SwitchToModule("Utilities");

@@ -207,7 +207,7 @@ internal static class PhotoAI
         return dst;
     }
 
-    public static void Color(byte[] pixels, int width, int height, int percent, CancellationToken ct)
+    public static void Color(byte[] pixels, int width, int height, int strength, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         using var session = Open("AdaptiveLUT/srgb.onnx");
@@ -228,7 +228,7 @@ internal static class PhotoAI
         }
         using var output = session.Run(new[] { NamedOnnxValue.CreateFromTensor("rgb", input) });
         var lut = output.First().AsTensor<float>().ToArray();
-        float amount = Math.Clamp(percent, 0, 100)/100f;
+        float amount = Math.Clamp(strength, 0, 100) / 100f;
         // LUT layout is [channel, blue, green, red]. Keep upper edge inside the last cell.
         const float step = 32f / (255 * 1.0001f);
         int rowBytes = checked(width * 4);

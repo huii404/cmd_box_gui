@@ -1,7 +1,7 @@
 # Xử lý nghiệp vụ
 
 - [App/](App/README.md) — Cấu hình, cập nhật, thống kê và tìm kiếm.
-- [Files/](Files/README.md) — Tải tệp và chuyển đổi tài liệu.
+- [Files/](Files/README.md) — Chuyển đổi tài liệu.
 - [Media/](Media/README.md) — Điều phối và xử lý ảnh, video.
 - [GhostFolders/](GhostFolders/README.md) — Nhận diện thư mục còn sót.
 - [System/](System/README.md) — Dọn hệ thống, quản lý dịch vụ và tiện ích.

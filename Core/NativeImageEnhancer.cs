@@ -10,9 +10,9 @@ namespace CMD_BOX_GUI.Core
     /// <summary>Runs local AI photo restoration and preserves source metadata.</summary>
     public static class NativeImageEnhancer
     {
-        public static async Task<bool> EnhanceImageAsync(string inputPath, string outputPath, CancellationToken cancellationToken, int color = 0, bool denoise = false)
+        public static Task<bool> EnhanceImageAsync(string inputPath, string outputPath, CancellationToken cancellationToken, int color = 0, bool denoise = false)
         {
-            return await Task.Run(() =>
+            return Task.Run(() =>
             {
                 try
                 {
@@ -59,12 +59,12 @@ namespace CMD_BOX_GUI.Core
             BitmapMetadata? metadata = null;
             try
             {
-                if (frame.Metadata != null)
-                {
-                    metadata = frame.Metadata.Clone() as BitmapMetadata;
-                }
+                metadata = frame.Metadata?.Clone() as BitmapMetadata;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warning($"[Ảnh] Không đọc được metadata: {ex.Message}");
+            }
 
             BitmapSource source = frame.Format == PixelFormats.Bgra32
                 ? frame
@@ -82,35 +82,23 @@ namespace CMD_BOX_GUI.Core
             string ext = Path.GetExtension(outputPath).ToLowerInvariant();
             BitmapEncoder encoder = ext switch
             {
-                // QualityLevel 92 là tỉ lệ vàng cho JPEG: Mắt thường không phân biệt được với lossless,
-                // loại bỏ hoàn toàn hiện tượng phình dung lượng vô lý lên 8-9MB của mức 98/PNG.
-                ".jpg" or ".jpeg" => new JpegBitmapEncoder { QualityLevel = 92 },
                 ".bmp" => new BmpBitmapEncoder(),
                 ".png" => new PngBitmapEncoder(),
                 _ => new JpegBitmapEncoder { QualityLevel = 92 }
             };
 
-            BitmapMetadata? outMeta = null;
-            if (metadata != null)
-            {
-                try
-                {
-                    outMeta = metadata.Clone() as BitmapMetadata;
-                }
-                catch { }
-            }
-
             try
             {
-                var frame = BitmapFrame.Create(bitmap, null, outMeta, colorContexts);
+                var frame = BitmapFrame.Create(bitmap, null, metadata, colorContexts);
                 encoder.Frames.Add(frame);
             }
-            catch
+            catch (Exception ex)
             {
+                Logger.Warning($"[Ảnh] Lưu ảnh không kèm metadata và cấu hình màu: {ex.Message}");
                 encoder.Frames.Add(BitmapFrame.Create(bitmap));
             }
 
-            using var fileStream = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.None);
+            using var fileStream = new FileStream(outputPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             encoder.Save(fileStream);
         }
     }

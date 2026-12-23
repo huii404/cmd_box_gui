@@ -9,7 +9,6 @@
         <CheckBox x:Name="Denoise" Content="Khử nhiễu trước khi làm nét · NAFNet SIDD" Margin="0,10,0,0"
                   Foreground="{DynamicResource TextPrimary}"/>
         <TextBlock Text="Chỉ bật khi ảnh có nhiễu. Khoảng 26 giây cho ảnh 1,5K trên CPU 4 luồng." FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}" Margin="0,4,0,8"/>
-        <TextBlock Text="AI chạy trên CPU, có thể mất vài phút với ảnh lớn." FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,8,0,0"/>
         <CheckBox x:Name="AutoColor" Content="Chỉnh màu tự động · 3D LUT" Margin="0,18,0,0"
                   Foreground="{DynamicResource TextPrimary}"/>
         <Separator Margin="0,16"/>

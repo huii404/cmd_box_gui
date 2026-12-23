@@ -213,18 +213,18 @@
                                     <TextBlock Text="Tiện Ích &amp; Tự Động" Style="{StaticResource ModuleLabel}"/>
                                 </StackPanel>
                             </RadioButton>
-                            <RadioButton x:Name="NavInternet" Style="{StaticResource SidebarNavButton}"
-                                         ToolTip="Internet &amp; Mạng" Tag="Internet" Click="SidebarModule_Click">
+                            <RadioButton x:Name="NavStudio" Style="{StaticResource SidebarNavButton}"
+                                         ToolTip="Studio ảnh &amp; video" Tag="Studio" Click="SidebarModule_Click">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="🌐" Style="{StaticResource ModuleIcon}"/>
-                                    <TextBlock Text="Internet" Style="{StaticResource ModuleLabel}"/>
+                                    <TextBlock Text="🎬" Style="{StaticResource ModuleIcon}"/>
+                                    <TextBlock Text="Studio ảnh &amp; video" Style="{StaticResource ModuleLabel}"/>
                                 </StackPanel>
                             </RadioButton>
-                            <RadioButton x:Name="NavFileProcessing" Style="{StaticResource SidebarNavButton}"
-                                         ToolTip="Xử lý tệp" Tag="FileProcessing" Click="SidebarModule_Click">
+                            <RadioButton x:Name="NavFiles" Style="{StaticResource SidebarNavButton}"
+                                         ToolTip="Xử lý file" Tag="Files" Click="SidebarModule_Click">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="📁" Style="{StaticResource ModuleIcon}"/>
-                                    <TextBlock Text="Xử lý tệp" Style="{StaticResource ModuleLabel}"/>
+                                    <TextBlock Text="Xử lý file" Style="{StaticResource ModuleLabel}"/>
                                 </StackPanel>
                             </RadioButton>
                             <RadioButton x:Name="NavReview" Style="{StaticResource SidebarNavButton}"

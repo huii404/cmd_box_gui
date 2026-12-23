@@ -136,9 +136,19 @@
 
                     <TextBlock Grid.Row="0" Text="🕒 DÒNG THỜI GIAN" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentCyan}" VerticalAlignment="Center" Margin="0,0,0,10"/>
 
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                        <Grid>
-                            <ItemsControl x:Name="IcRecentLogs">
+                    <Grid Grid.Row="1">
+                            <ItemsControl x:Name="IcRecentLogs" VirtualizingPanel.IsVirtualizing="True"
+                                          VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
+                                <ItemsControl.Template>
+                                    <ControlTemplate TargetType="ItemsControl">
+                                        <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto">
+                                            <ItemsPresenter/>
+                                        </ScrollViewer>
+                                    </ControlTemplate>
+                                </ItemsControl.Template>
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Border Background="{DynamicResource BgInput}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
@@ -182,8 +192,7 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <TextBlock x:Name="TxtEmptyLogs" Text="Dòng thời gian còn trống. Bắt đầu sử dụng app để ghi nhật ký!" FontSize="11.5" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
-                        </Grid>
-                    </ScrollViewer>
+                    </Grid>
                 </Grid>
             </Border>
         </Grid>

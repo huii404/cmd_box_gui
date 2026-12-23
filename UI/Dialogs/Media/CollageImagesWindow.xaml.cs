@@ -16,9 +16,8 @@ public partial class CollageImagesWindow : Window
     private readonly Dictionary<string, BitmapSource?> _thumbCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, CollageCellTransform> _transforms = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? _previewCts;
-    private Point _origin;
-    private ListBoxItem? _dragged;
     private bool _ready;
+    private readonly bool _video;
 
     // Preview geometry for cell hit-testing & pan/zoom
     private int _previewCols;
@@ -36,12 +35,15 @@ public partial class CollageImagesWindow : Window
     internal List<string> Files { get; }
     internal CollageOptions Options { get; private set; } = new();
 
-    internal CollageImagesWindow(MediaService media, IEnumerable<string> files, string filter, CollageOptions? initial = null)
+    internal CollageImagesWindow(MediaService media, IEnumerable<string> files, string filter, bool video, CollageOptions? initial = null)
     {
         InitializeComponent();
         _media = media;
         _filter = filter;
         Files = [.. files];
+        FileListOrder.Attach(Queue, Files, Up, Down, Remove, RefreshList);
+        _video = video;
+        if (_video) Title = "Ghép khung video";
         if (initial != null) ApplyInitialOptions(initial);
         Closed += (_, _) => _previewCts?.Cancel();
         Loaded += (_, _) =>
@@ -72,22 +74,6 @@ public partial class CollageImagesWindow : Window
             PanelCustomGrid.Visibility = Visibility.Visible;
         }
 
-        SelectByTag(CmbGap, opt.GapPx.ToString());
-        string bgTag = opt.EffectiveBackground == Colors.Black ? "black"
-            : opt.EffectiveBackground == Color.FromRgb(32, 34, 38) ? "dark" : "white";
-        SelectByTag(CmbBg, bgTag);
-    }
-
-    private static void SelectByTag(ComboBox box, string tag)
-    {
-        foreach (ComboBoxItem item in box.Items)
-        {
-            if (string.Equals(item.Tag?.ToString(), tag, StringComparison.OrdinalIgnoreCase))
-            {
-                box.SelectedItem = item;
-                return;
-            }
-        }
     }
 
     private CollageCellTransform GetTransform(string path) =>
@@ -112,22 +98,13 @@ public partial class CollageImagesWindow : Window
             }
         }
 
-        int gap = int.TryParse((CmbGap.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out int g) ? g : 16;
-        string bgTag = (CmbBg.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "white";
-        Color bg = bgTag switch
-        {
-            "black" => Colors.Black,
-            "dark" => Color.FromRgb(32, 34, 38),
-            _ => Colors.White
-        };
-
         var (effCols, effRows) = MediaService.ResolveCollageGrid(Files.Count, cols, rows);
         int used = Math.Min(Files.Count, effCols * effRows);
         var cellTransforms = new CollageCellTransform[used];
         for (int i = 0; i < used; i++)
             cellTransforms[i] = GetTransform(Files[i]);
 
-        return new CollageOptions(cols, rows, gap, bg, cellTransforms);
+        return new CollageOptions(cols, rows, _video ? 0 : 8, Colors.White, cellTransforms);
     }
 
     private void RefreshList(int selected)
@@ -163,10 +140,11 @@ public partial class CollageImagesWindow : Window
         var (cols, rows) = MediaService.ResolveCollageGrid(Files.Count, Options.Columns, Options.Rows);
         int slots = cols * rows;
 
-        Summary.Text = $"{Files.Count} ảnh → lưới {cols}×{rows} ({slots} khung)";
-        FooterNote.Text = Files.Count > slots
-            ? $"Lưới {cols}×{rows} lấy {slots} ảnh đầu · Lăn chuột phóng to/thu nhỏ từng ô · PNG"
-            : "Lăn chuột trên từng ảnh để phóng to/thu nhỏ · Kéo căn ảnh · Nháy đúp đặt lại";
+        string kind = _video ? "video" : "ảnh";
+        Summary.Text = $"{Files.Count} {kind} → {cols}×{rows}" +
+            (Files.Count > slots ? $" · Chỉ lấy {slots} tệp đầu" : "");
+        FooterNote.Text = "Lăn để thu phóng · Kéo để căn · Nháy đúp đặt lại" +
+            (_video ? " · MP4 theo clip ngắn nhất, tiếng ô đầu" : "");
 
         SchedulePreview(cols, rows, Options);
     }
@@ -179,7 +157,7 @@ public partial class CollageImagesWindow : Window
             PreviewCanvas.Source = null;
             _previewPaths = [];
             _previewThumbs = [];
-            Note.Text = "Thêm ít nhất 1 ảnh để xem trước khung ghép";
+            Note.Text = "Thêm ít nhất 1 tệp để xem trước khung ghép";
             return;
         }
 
@@ -197,8 +175,12 @@ public partial class CollageImagesWindow : Window
                 cts.Token.ThrowIfCancellationRequested();
                 if (!_thumbCache.TryGetValue(path, out var bmp))
                 {
-                    bmp = await Task.Run(() => _media.LoadImageForPreview(path, 520), cts.Token);
-                    _thumbCache[path] = bmp;
+                    bmp = _video
+                        ? await _media.ReadTrimFrameAsync(path, 0, cts.Token, 520)
+                        : await Task.Run(() => _media.LoadImageForPreview(path, 520), cts.Token);
+                    cts.Token.ThrowIfCancellationRequested();
+                    if (bmp != null) _thumbCache[path] = bmp;
+                    else CMD_BOX_GUI.Core.Logger.Warning($"Không đọc được hình xem trước: {path}");
                 }
                 thumbs.Add(bmp);
             }
@@ -208,15 +190,16 @@ public partial class CollageImagesWindow : Window
             _previewRows = rows;
             int maxSide = Math.Max(cols, rows);
             _previewCellSize = Math.Clamp(640 / maxSide, 60, 260);
-            _previewGap = Math.Max(0, (int)Math.Round(opt.GapPx * (_previewCellSize / 600.0)));
+            _previewGap = Math.Max(0, (int)Math.Round(opt.GapPx * (_previewCellSize / (double)MediaService.CollageImageSide(cols, rows, opt.GapPx))));
             _previewPaths = paths;
             _previewThumbs = thumbs;
 
             RenderPreviewNow(opt.EffectiveBackground);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
-        catch
+        catch (Exception ex)
         {
+            CMD_BOX_GUI.Core.Logger.Warning(ex.Message);
             if (!cts.IsCancellationRequested)
                 Note.Text = "Không tạo được ảnh xem trước";
         }
@@ -357,50 +340,8 @@ public partial class CollageImagesWindow : Window
         var picker = new OpenFileDialog { Filter = _filter, Multiselect = true };
         if (picker.ShowDialog(this) != true) return;
         int start = Files.Count;
-        Files.AddRange(picker.FileNames.Where(MediaService.IsImageFile).Except(Files, StringComparer.OrdinalIgnoreCase));
+        Files.AddRange(picker.FileNames.Where(p => _video ? MediaService.IsVideoFile(p) : MediaService.IsImageFile(p)).Except(Files, StringComparer.OrdinalIgnoreCase));
         if (Files.Count > start) RefreshList(start);
-    }
-
-    private void ChangeOrder(int from, int to)
-    {
-        if (from < 0 || to < 0 || to >= Files.Count || from == to) return;
-        string file = Files[from];
-        Files.RemoveAt(from);
-        Files.Insert(to, file);
-        RefreshList(to);
-    }
-
-    private void MoveUp(object sender, RoutedEventArgs e) => ChangeOrder(Queue.SelectedIndex, Queue.SelectedIndex - 1);
-    private void MoveDown(object sender, RoutedEventArgs e) => ChangeOrder(Queue.SelectedIndex, Queue.SelectedIndex + 1);
-
-    private void RemoveFile(object sender, RoutedEventArgs e)
-    {
-        int i = Queue.SelectedIndex;
-        if (i < 0) return;
-        Files.RemoveAt(i);
-        RefreshList(i);
-    }
-
-    private void BeginDrag(object sender, MouseButtonEventArgs e)
-    {
-        _origin = e.GetPosition(Queue);
-        _dragged = ItemsControl.ContainerFromElement(Queue, e.OriginalSource as DependencyObject) as ListBoxItem;
-    }
-
-    private void DragFile(object sender, MouseEventArgs e)
-    {
-        if (_dragged == null || e.LeftButton != MouseButtonState.Pressed ||
-            Math.Abs(e.GetPosition(Queue).Y - _origin.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-        var item = _dragged;
-        _dragged = null;
-        DragDrop.DoDragDrop(Queue, item, DragDropEffects.Move);
-    }
-
-    private void DropFile(object sender, DragEventArgs e)
-    {
-        if (e.Data.GetData(typeof(ListBoxItem)) is not ListBoxItem item) return;
-        var target = ItemsControl.ContainerFromElement(Queue, e.OriginalSource as DependencyObject);
-        ChangeOrder(Queue.Items.IndexOf(item), target == null ? Files.Count - 1 : Queue.Items.IndexOf(target));
     }
 
     private void Confirm(object sender, RoutedEventArgs e)

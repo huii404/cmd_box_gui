@@ -1,0 +1,15 @@
+<UserControl x:Class="CMD_BOX_GUI.UI.Views.ProcessingActions"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <WrapPanel HorizontalAlignment="Center">
+        <Button x:Name="RunButton" Style="{StaticResource PrimaryButton}" Click="Run_Click"
+                Height="30" Padding="6,0" FontSize="11" Margin="2"/>
+        <Button x:Name="StopButton" Content="■ Dừng" Style="{StaticResource DangerButton}" Click="Stop_Click"
+                Height="30" Padding="6,0" FontSize="11" Margin="2" Visibility="Collapsed"/>
+        <Button x:Name="ClearButton" Content="Xóa danh sách" Style="{StaticResource SecondaryButton}"
+                Height="30" Padding="5,0" FontSize="11" Margin="2" Click="Clear_Click"
+                ToolTip="Gỡ tệp khỏi danh sách, giữ nguyên tệp gốc"/>
+        <Button Content="Mở thư mục" Style="{StaticResource SecondaryButton}" Click="Open_Click"
+                Height="30" Padding="5,0" FontSize="11" Margin="2" ToolTip="Mở thư mục kết quả"/>
+    </WrapPanel>
+</UserControl>

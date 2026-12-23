@@ -38,7 +38,7 @@
                 <!-- Right: Quick Actions -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="BtnRunScript" Content="▶ Chạy Script" Style="{StaticResource PrimaryButton}" Padding="10,5" FontSize="11" Margin="0,0,6,0" Visibility="Collapsed" Click="BtnRunScript_Click" ToolTip="Thực thi nhanh kịch bản này và in kết quả xuống Terminal"/>
-                    <Button x:Name="BtnSendToMedia" Content="🎬 Đưa vào Media" Style="{StaticResource PrimaryButton}" Padding="10,5" FontSize="11" Margin="0,0,6,0" Visibility="Collapsed" Click="BtnSendToMedia_Click" ToolTip="Chuyển tệp này sang tab Media"/>
+                    <Button x:Name="BtnSendToMedia" Content="🎬 Đưa vào Studio" Style="{StaticResource PrimaryButton}" Padding="10,5" FontSize="11" Margin="0,0,6,0" Visibility="Collapsed" Click="BtnSendToMedia_Click" ToolTip="Chuyển tệp này sang Studio ảnh &amp; video"/>
                     <Button x:Name="BtnCopyText" Content="📋 Copy" Style="{StaticResource SecondaryButton}" Padding="9,5" FontSize="11" Margin="0,0,6,0" Visibility="Collapsed" Click="BtnCopyText_Click" ToolTip="Sao chép nội dung văn bản"/>
                     <Button x:Name="BtnOpenExplorer" Content="📁 Mở Thư Mục" Style="{StaticResource SecondaryButton}" Padding="9,5" FontSize="11" Visibility="Collapsed" Click="BtnOpenExplorer_Click" ToolTip="Mở vị trí tệp trong Windows Explorer"/>
                 </StackPanel>
@@ -73,7 +73,7 @@
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460">
                 <TextBlock x:Name="TxtBinaryBigIcon" Text="🎬" FontSize="44" HorizontalAlignment="Center" Margin="0,0,0,10"/>
                 <TextBlock x:Name="TxtBinaryTitle" Text="Tệp Đa Phương Tiện / Nhị Phân" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center"/>
-                <TextBlock x:Name="TxtBinaryDesc" Text="Tệp này không phải văn bản thuần túy. Bạn có thể mở bằng ứng dụng mặc định của Windows hoặc chuyển sang tab Media." FontSize="11.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,16"/>
+                <TextBlock x:Name="TxtBinaryDesc" Text="Tệp này không phải văn bản thuần túy. Bạn có thể mở bằng ứng dụng mặc định của Windows hoặc chuyển sang Studio ảnh &amp; video." FontSize="11.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,16"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                     <Button x:Name="BtnOpenDefaultApp" Content="🚀 Mở Bằng App Mặc Định" Style="{StaticResource PrimaryButton}" Padding="14,7" FontSize="11.5" Margin="0,0,8,0" Click="BtnOpenDefaultApp_Click"/>
                     <Button Content="📁 Hiện Trong Thư Mục" Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="11.5" Click="BtnOpenExplorer_Click"/>

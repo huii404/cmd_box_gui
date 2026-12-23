@@ -76,7 +76,7 @@ namespace CMD_BOX_GUI.UI.Views
                 QueueListBox.SelectedIndex = 0;
 
             SyncInspectorFromSelection();
-            UpdateGlobalRunButton();
+            Actions.Refresh();
         }
 
         private void QueueListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -118,7 +118,9 @@ namespace CMD_BOX_GUI.UI.Views
             AddFilesToQueue(files);
         }
 
-        private void SaveQueue() => _queueStore?.Save(_queueItems.Select(item => item.FullPath));
+        private void SaveQueue() => _queueStore?.Save(_queueItems.Select(item =>
+            new MediaQueueEntry(item.FullPath, item.AssignedTasks.ToArray(),
+                _trimPlans.GetValueOrDefault(item.FullPath), _joinedFiles.Contains(item.FullPath))));
 
         private void RestoreQueue()
         {
@@ -134,10 +136,10 @@ namespace CMD_BOX_GUI.UI.Views
         {
             // An external drop can arrive before WPF raises Loaded.
             RestoreQueue();
-            AppendFiles(paths, restoring: false);
+            AppendFiles(paths.Select(path => new MediaQueueEntry(path)), restoring: false);
         }
 
-        private void AppendFiles(IEnumerable<string> paths, bool restoring)
+        private void AppendFiles(IEnumerable<MediaQueueEntry> entries, bool restoring)
         {
             var known = _queueItems.Select(i => i.FullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
             int added = 0;
@@ -146,8 +148,9 @@ namespace CMD_BOX_GUI.UI.Views
 
             string[] inherited = restoring ? [] : _defaultTasks.ToArray();
 
-            foreach (var p in paths)
+            foreach (var entry in entries)
             {
+                string p = entry.Path;
                 if (string.IsNullOrWhiteSpace(p) || !Path.IsPathFullyQualified(p) || !File.Exists(p) || (!MediaService.IsVideoFile(p) && !MediaService.IsImageFile(p)))
                 {
                     rejected++;
@@ -158,10 +161,15 @@ namespace CMD_BOX_GUI.UI.Views
                     continue;
 
                 var item = CreateQueueItem(p);
-                foreach (var key in inherited)
+                foreach (var key in entry.Tasks ?? inherited)
                 {
-                    if (_tasks.TryGetValue(key, out var task) && task.FileFilter(p))
-                        AddTaskInOrder(item.AssignedTasks, key);
+                    if (!string.IsNullOrWhiteSpace(key) && _tasks.TryGetValue(key, out var task) && task.FileFilter(p))
+                        AddTaskInOrder(item.AssignedTasks, task.Key);
+                }
+                if (item.IsVideo && entry.Segments is { Length: > 0 } segments &&
+                    segments.All(s => double.IsFinite(s.Start) && double.IsFinite(s.End) && s.Start >= 0 && s.End > s.Start))
+                {
+                    SetTrimPlan(p, segments, entry.Merge);
                 }
                 RefreshItemModesLabel(item);
                 _queueItems.Add(item);
@@ -176,7 +184,7 @@ namespace CMD_BOX_GUI.UI.Views
 
             UpdateQueueChrome();
             SyncInspectorFromSelection();
-            UpdateGlobalRunButton();
+            Actions.Refresh();
 
             if (added > 0)
                 Logger.Info($"[Media] Đã nạp {added} tệp vào hàng đợi (Tổng: {_queueItems.Count} tệp).");
@@ -331,8 +339,9 @@ namespace CMD_BOX_GUI.UI.Views
                 else RemoveTask(_defaultTasks, key);
             }
 
+            if (selected.Count > 0) SaveQueue();
             SyncInspectorFromSelection();
-            UpdateGlobalRunButton();
+            Actions.Refresh();
         }
 
         private void BtnStepUp_Click(object sender, RoutedEventArgs e)
@@ -372,6 +381,7 @@ namespace CMD_BOX_GUI.UI.Views
             }
 
             foreach (var item in selected) RefreshItemModesLabel(item);
+            if (selected.Count > 0) SaveQueue();
             SyncInspectorFromSelection();
         }
 
@@ -397,9 +407,10 @@ namespace CMD_BOX_GUI.UI.Views
                 applied++;
             }
 
+            if (applied > 0) SaveQueue();
             Logger.Info($"[Media] Áp dụng cho {applied} tệp, giữ nguyên {_queueItems.Count - applied} tệp không tương thích.");
             SyncInspectorFromSelection();
-            UpdateGlobalRunButton();
+            Actions.Refresh();
         }
 
         private void SyncInspectorFromSelection()

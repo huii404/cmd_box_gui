@@ -12,10 +12,9 @@ Các dịch vụ xử lý nghiệp vụ được gọi từ `UI/Views/*` và đi
 - **[MediaTrim.cs](../Media/MediaTrim.cs)**: trích khung xem trước theo mốc thời gian, cắt nhiều đoạn (`VideoSegment`) và ghép đoạn qua `ConcatClipsAsync`.
 - **[MediaAudioSpeed.cs](../Media/MediaAudioSpeed.cs)**: tắt âm thanh / chỉnh âm lượng (`AdjustVideoAudioAsync`) và đổi tốc độ chậm/nhanh (`ChangeVideoSpeedAsync`, nối chuỗi `atempo`).
 - **[MediaCollage.cs](../Media/MediaCollage.cs)**: ghép N khung ảnh (tự động hoặc lưới `Cột × Hàng` tùy chỉnh, hỗ trợ zoom/pan từng khung, xuất PNG).
-- **[MediaQueueStore.cs](../Media/MediaQueueStore.cs)**: lưu và khôi phục hàng đợi Media tại `media-queue.json` cạnh tệp EXE.
+- **[MediaQueueStore.cs](../Media/MediaQueueStore.cs)**: lưu đường dẫn, thứ tự tác vụ, mốc cắt và tùy chọn gộp đoạn của từng tệp tại `media-queue.json` cạnh tệp EXE.
 
-## `Files/` — Tài liệu & tải tệp
-- **[DownloadService.cs](../Files/DownloadService.cs)**: tải tệp từ URL hỗ trợ HTTP Range, ETag, báo tiến độ và hủy qua `CancellationToken`.
+## `Files/` — Tài liệu
 - **[DocumentService.cs](../Files/DocumentService.cs)**: chuyển đổi tài liệu Word ⇄ PDF thông qua LibreOffice (`soffice --headless`).
 
 ## `System/` & `GhostFolders/` — Hệ thống, dọn rác & tiện ích

@@ -1,13 +1,12 @@
 # Màn hình chức năng
 
-- `FileProcessingView` — Chuyển giữa media và công cụ tài liệu.
-- `FileTabView` — Xem tệp và gửi sang Media.
-- `FileToolsView` — Chuyển đổi tài liệu.
-- `InternetView` — Tải tệp từ URL.
+- `ProcessingActions` — Chạy, dừng, xóa danh sách và mở thư mục xuất.
+- `FileTabView` — Xem tệp và gửi sang Studio.
+- `FileToolsView` — Xử lý file đặt thanh thao tác trên cùng, tiếp đến là chuyển đổi và cấu hình Word/LibreOffice.
 - `OptimizerView` — Dọn hệ thống và quản lý dịch vụ.
-- `ReviewView` — Xem thống kê sử dụng.
-- `UtilitiesView` — Chạy các tiện ích tự động hóa.
-- [Media/](Media/README.md) — Hàng đợi và xử lý ảnh, video.
+- `ReviewView` — Tải thống kê bất đồng bộ khi mở Profile và tái sử dụng dòng nhật ký khi cuộn.
+- `UtilitiesView` — Nhấp và gửi chữ dùng chung chế độ nền, đếm ngược chọn đích và nút chạy/dừng riêng.
+- [Media/](Media/README.md) — Studio ảnh & video, mở trực tiếp từ thanh bên.
 
 ---
 

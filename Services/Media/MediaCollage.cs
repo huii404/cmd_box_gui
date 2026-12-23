@@ -14,7 +14,7 @@ public readonly record struct CollageCellTransform(double Zoom = 1.0, double Pan
 public sealed record CollageOptions(
     int Columns = 0,
     int Rows = 0,
-    int GapPx = 16,
+    int GapPx = 8,
     Color BackgroundColor = default,
     IReadOnlyList<CollageCellTransform>? CellTransforms = null)
 {
@@ -49,6 +49,12 @@ public partial class MediaService
         }
     }
 
+    internal static int CollageImageSide(int cols, int rows, int gap)
+    {
+        int n = Math.Max(cols, rows);
+        return Math.Clamp((3840 - gap * (n + 1)) / n, 320, 1200);
+    }
+
     public Task<bool> CreateImageCollageAsync(
         IReadOnlyList<string> inputPaths,
         string outputPath,
@@ -58,8 +64,7 @@ public partial class MediaService
         if (inputPaths.Count == 0)
             return Task.FromResult(false);
 
-        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = new Thread(() =>
+        return StaRunner.RunAsync(() =>
         {
             var tempFiles = new List<string>();
             try
@@ -71,8 +76,8 @@ public partial class MediaService
 
                 Logger.Info($"[Ghép ảnh] Đang ghép {usedCount} ảnh vào lưới {cols}×{rows} ({maxSlots} khung)...");
 
-                int maxCanvasSide = 3840;
-                int cellSide = Math.Clamp(1200, 320, Math.Max(320, (maxCanvasSide - options.GapPx * (Math.Max(cols, rows) + 1)) / Math.Max(cols, rows)));
+                int cellSide = CollageImageSide(cols, rows, options.GapPx);
+
                 var sources = new List<BitmapSource?>(usedCount);
 
                 for (int i = 0; i < usedCount; i++)
@@ -96,22 +101,22 @@ public partial class MediaService
                 Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
                 var encoder = new PngBitmapEncoder();
                 encoder.Frames.Add(BitmapFrame.Create(rendered));
-                using (var fs = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                using (var fs = new FileStream(outputPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
                     encoder.Save(fs);
                 }
 
                 Logger.Success($"[Ghép ảnh] Đã xuất lưới {cols}×{rows} ({rendered.PixelWidth}×{rendered.PixelHeight}): {Path.GetFileName(outputPath)}");
-                tcs.SetResult(true);
+                return true;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                tcs.SetCanceled(cancellationToken);
+                throw;
             }
             catch (Exception ex)
             {
                 Logger.Error($"[Ghép ảnh] Lỗi ghép ảnh: {ex.Message}");
-                tcs.SetResult(false);
+                return false;
             }
             finally
             {
@@ -121,12 +126,7 @@ public partial class MediaService
                     catch (Exception error) { Logger.Warning($"[Media] Dọn {tmp}: {error.Message}"); }
                 }
             }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.IsBackground = true;
-        thread.Start();
-        return tcs.Task;
+        }, cancellationToken);
     }
 
     internal BitmapSource? LoadImageForPreview(string path, int decodeWidth)

@@ -44,7 +44,7 @@ public partial class MediaService
         bool join, Func<string, string> outputPath, CancellationToken ct)
     {
         string ffmpeg = FindFFmpegPath();
-        var (duration, _) = await ProbeMediaInfoAsync(input, ffmpeg, ct);
+        var duration = await ProbeDurationAsync(input, ffmpeg, ct);
         if (segments.Count == 0 || segments.Any(s => !double.IsFinite(s.Start) || !double.IsFinite(s.End)
             || s.Start < 0 || s.End <= s.Start || (duration > 0 && s.Start >= duration)))
         {

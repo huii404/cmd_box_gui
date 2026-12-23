@@ -26,55 +26,46 @@ internal static class GhostCleanupService
     // Shell dialogs need an STA thread. Never retry a failed recycle as a permanent delete.
     public static Task<(int Moved, long Bytes)> RecycleAsync(IReadOnlyList<GhostFolderCandidate> selected, CancellationToken ct = default)
     {
-        var completion = new TaskCompletionSource<(int Moved, long Bytes)>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = new Thread(() =>
+        return StaRunner.RunAsync(() =>
         {
             int moved = 0;
             long bytes = 0;
-            try
+            var zones = LocalZones();
+            foreach (var item in selected)
             {
-                var zones = LocalZones();
-                foreach (var item in selected)
+                ct.ThrowIfCancellationRequested();
+                try
                 {
+                    var scanner = new GhostFolderScanner(InstalledAppIndex.BuildFromSystem());
+                    if (!scanner.StillMatches(item, zones, ct))
+                    {
+                        Logger.Warning($"[Ghost] Bỏ qua mục đã thay đổi hoặc không còn phù hợp: {item.Path}");
+                        continue;
+                    }
                     ct.ThrowIfCancellationRequested();
-                    try
-                    {
-                        var scanner = new GhostFolderScanner(InstalledAppIndex.BuildFromSystem());
-                        if (!scanner.StillMatches(item, zones, ct))
-                        {
-                            Logger.Warning($"[Ghost] Bỏ qua mục đã thay đổi hoặc không còn phù hợp: {item.Path}");
-                            continue;
-                        }
-                        ct.ThrowIfCancellationRequested();
-                        FileSystem.DeleteDirectory(item.Path, UIOption.AllDialogs,
-                            RecycleOption.SendToRecycleBin, UICancelOption.ThrowException);
-                        moved++;
-                        // StillMatches verified the byte count before the folder was moved.
-                        bytes += item.SizeBytes;
-                        string size = item.Kind == GhostFolderKind.EmptyFolder
-                            ? "Rỗng · 0 B"
-                            : SystemCore.FormatBytes(item.SizeBytes);
-                        Logger.Success($"[Ghost] Đã dọn [{size}] {item.Path}");
-                    }
-                    catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-                    catch (OperationCanceledException)
-                    {
-                        Logger.Info("[Ghost] Người dùng đã dừng dọn.");
-                        break;
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.Warning($"[Ghost] Bỏ qua {item.Path}: {ex.Message}");
-                    }
+                    FileSystem.DeleteDirectory(item.Path, UIOption.AllDialogs,
+                        RecycleOption.SendToRecycleBin, UICancelOption.ThrowException);
+                    moved++;
+                    // StillMatches verified the byte count before the folder was moved.
+                    bytes += item.SizeBytes;
+                    string size = item.Kind == GhostFolderKind.EmptyFolder
+                        ? "Rỗng · 0 B"
+                        : SystemCore.FormatBytes(item.SizeBytes);
+                    Logger.Success($"[Ghost] Đã dọn [{size}] {item.Path}");
                 }
-                Logger.Info($"[Ghost] Đã chuyển vào Thùng rác {moved}/{selected.Count} thư mục · {SystemCore.FormatBytes(bytes)}.");
-                completion.SetResult((moved, bytes));
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (OperationCanceledException)
+                {
+                    Logger.Info("[Ghost] Người dùng đã dừng dọn.");
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warning($"[Ghost] Bỏ qua {item.Path}: {ex.Message}");
+                }
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested) { completion.TrySetCanceled(ct); }
-            catch (Exception ex) { completion.SetException(ex); }
-        }) { IsBackground = true };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        return completion.Task;
+            Logger.Info($"[Ghost] Đã chuyển vào Thùng rác {moved}/{selected.Count} thư mục · {SystemCore.FormatBytes(bytes)}.");
+            return (moved, bytes);
+        }, ct);
     }
 }

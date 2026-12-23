@@ -23,8 +23,8 @@ namespace CMD_BOX_GUI
     {
         private readonly OptimizerView _optimizerView = new();
         private UtilitiesView _utilitiesView => field ??= new();
-        private InternetView _internetView => field ??= new();
-        private FileProcessingView _fileProcessingView => field ??= new();
+        private MediaView _studioView => field ??= new();
+        private FileToolsView _fileToolsView => field ??= new();
         private ReviewView _reviewView => field ??= new();
 
         private readonly ObservableCollection<WorkspaceTabItem> _openTabs = new();
@@ -106,16 +106,11 @@ namespace CMD_BOX_GUI
             MainContentHost.Content = moduleId switch
             {
                 "Utilities" => _utilitiesView,
-                "Internet" => _internetView,
-                "FileProcessing" => _fileProcessingView,
+                "Studio" => _studioView,
+                "Files" => _fileToolsView,
                 "Review" => _reviewView,
                 _ => _optimizerView
             };
-
-            if (string.Equals(moduleId, "Review", StringComparison.OrdinalIgnoreCase))
-            {
-                _reviewView.RefreshData();
-            }
 
             MainContentHost.Visibility = Visibility.Visible;
 
@@ -148,9 +143,10 @@ namespace CMD_BOX_GUI
                 fullPath,
                 onSendToMedia: path =>
                 {
-                    SwitchToModule("FileProcessing");
-                    _fileProcessingView.ImportMedia(path);
-                    Logger.Success($"🎬 Đã chuyển tệp [{Path.GetFileName(path)}] sang tab Media.");
+                    SwitchToModule("Studio");
+                    _studioView.ImportExternalFiles([path]);
+                    _studioView.ScrollToTop();
+                    Logger.Success($"🎬 Đã chuyển tệp [{Path.GetFileName(path)}] sang Studio.");
                 });
 
             var tabRef = new WorkspaceTabItem
@@ -231,8 +227,8 @@ namespace CMD_BOX_GUI
         {
             if (NavOptimizer != null) NavOptimizer.IsChecked = string.Equals(activeId, "Optimizer", StringComparison.OrdinalIgnoreCase);
             if (NavUtilities != null) NavUtilities.IsChecked = string.Equals(activeId, "Utilities", StringComparison.OrdinalIgnoreCase);
-            if (NavInternet != null) NavInternet.IsChecked = string.Equals(activeId, "Internet", StringComparison.OrdinalIgnoreCase);
-            if (NavFileProcessing != null) NavFileProcessing.IsChecked = string.Equals(activeId, "FileProcessing", StringComparison.OrdinalIgnoreCase);
+            if (NavStudio != null) NavStudio.IsChecked = string.Equals(activeId, "Studio", StringComparison.OrdinalIgnoreCase);
+            if (NavFiles != null) NavFiles.IsChecked = string.Equals(activeId, "Files", StringComparison.OrdinalIgnoreCase);
             if (NavReview != null) NavReview.IsChecked = string.Equals(activeId, "Review", StringComparison.OrdinalIgnoreCase);
         }
 
@@ -475,10 +471,10 @@ namespace CMD_BOX_GUI
             if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
             if (e.Data.GetData(DataFormats.FileDrop) is not string[] paths) return;
 
-            if (MainContentHost.Content is FileProcessingView { IsFileToolsSelected: true } fileView &&
+            if (MainContentHost.Content is FileToolsView fileView &&
                 paths.Any(p => DocumentService.IsSupportedDocument(p) || Directory.Exists(p)))
             {
-                fileView.DocumentTools.ImportExternalFiles(paths);
+                fileView.ImportExternalFiles(paths);
                 e.Handled = true;
                 return;
             }

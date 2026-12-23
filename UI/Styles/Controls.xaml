@@ -1,6 +1,114 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
+    <!-- Keep the full rail clickable even where the visible thumb is inset. -->
+    <Style x:Key="ScrollRailButton" TargetType="RepeatButton">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RepeatButton">
+                    <Border Background="Transparent">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="ScrollArrow" TargetType="RepeatButton" BasedOn="{StaticResource ScrollRailButton}">
+        <Setter Property="Width" Value="14"/>
+        <Setter Property="Height" Value="14"/>
+        <Setter Property="Opacity" Value="0.52"/>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Opacity" Value="1"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="ScrollGrip" TargetType="Thumb">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Thumb">
+                    <Border Background="Transparent">
+                        <Border x:Name="Grip" Margin="3,1" CornerRadius="4"
+                                Background="{DynamicResource TextSecondary}" Opacity="0.42"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Orientation, RelativeSource={RelativeSource AncestorType=ScrollBar}}" Value="Horizontal">
+                            <Setter TargetName="Grip" Property="Margin" Value="1,3"/>
+                        </DataTrigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Grip" Property="Opacity" Value="0.72"/>
+                        </Trigger>
+                        <Trigger Property="IsDragging" Value="True">
+                            <Setter TargetName="Grip" Property="Opacity" Value="1"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="ScrollBar">
+        <Setter Property="MinWidth" Value="0"/>
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="Height" Value="Auto"/>
+        <Setter Property="Width" Value="14"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ScrollBar">
+                    <DockPanel Background="Transparent">
+                        <RepeatButton x:Name="Start" DockPanel.Dock="Top" Style="{StaticResource ScrollArrow}"
+                                      Command="{x:Static ScrollBar.LineUpCommand}">
+                            <Path x:Name="StartIcon" Fill="{DynamicResource TextSecondary}" Data="M0,4 L4,0 8,4 Z"/>
+                        </RepeatButton>
+                        <RepeatButton x:Name="End" DockPanel.Dock="Bottom" Style="{StaticResource ScrollArrow}"
+                                      Command="{x:Static ScrollBar.LineDownCommand}">
+                            <Path x:Name="EndIcon" Fill="{DynamicResource TextSecondary}" Data="M0,0 L4,4 8,0 Z"/>
+                        </RepeatButton>
+                        <Track x:Name="PART_Track" Orientation="{TemplateBinding Orientation}" IsDirectionReversed="True">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton x:Name="Before" Style="{StaticResource ScrollRailButton}"
+                                              Command="{x:Static ScrollBar.PageUpCommand}"/>
+                            </Track.DecreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb Style="{StaticResource ScrollGrip}"/>
+                            </Track.Thumb>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton x:Name="After" Style="{StaticResource ScrollRailButton}"
+                                              Command="{x:Static ScrollBar.PageDownCommand}"/>
+                            </Track.IncreaseRepeatButton>
+                        </Track>
+                    </DockPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Orientation" Value="Horizontal">
+                            <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/>
+                            <Setter TargetName="Start" Property="DockPanel.Dock" Value="Left"/>
+                            <Setter TargetName="End" Property="DockPanel.Dock" Value="Right"/>
+                            <Setter TargetName="StartIcon" Property="Data" Value="M4,0 L0,4 4,8 Z"/>
+                            <Setter TargetName="EndIcon" Property="Data" Value="M0,0 L4,4 0,8 Z"/>
+                            <Setter TargetName="Start" Property="Command" Value="{x:Static ScrollBar.LineLeftCommand}"/>
+                            <Setter TargetName="End" Property="Command" Value="{x:Static ScrollBar.LineRightCommand}"/>
+                            <Setter TargetName="Before" Property="Command" Value="{x:Static ScrollBar.PageLeftCommand}"/>
+                            <Setter TargetName="After" Property="Command" Value="{x:Static ScrollBar.PageRightCommand}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="Width" Value="Auto"/>
+                <Setter Property="Height" Value="14"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.35"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
     <!-- VS Code Style Card Panel -->
     <Style x:Key="CardPanel" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource BgCard}"/>
@@ -581,4 +689,50 @@
         <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
+
+    <Style x:Key="PillToggleSwitch" TargetType="CheckBox">
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="CheckBox">
+                    <Grid Width="36" Height="20" Background="Transparent">
+                        <Border x:Name="Track"
+                                CornerRadius="10"
+                                Background="{DynamicResource BgInput}"
+                                BorderBrush="{DynamicResource BorderSubtle}"
+                                BorderThickness="1"/>
+                        <Ellipse x:Name="Thumb"
+                                 Width="14" Height="14"
+                                 Fill="{DynamicResource StatusBarFg}"
+                                 Stroke="{DynamicResource BorderSubtle}"
+                                 StrokeThickness="0.5"
+                                 HorizontalAlignment="Left"
+                                 VerticalAlignment="Center"
+                                 Margin="3,0,0,0"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="{x:Null}">
+                            <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Center"/>
+                            <Setter TargetName="Thumb" Property="Margin" Value="0"/>
+                            <Setter TargetName="Thumb" Property="Fill" Value="{DynamicResource AccentCyan}"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentPrimary}"/>
+                            <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource AccentPrimary}"/>
+                            <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+                            <Setter TargetName="Thumb" Property="Margin" Value="0,0,3,0"/>
+                            <Setter TargetName="Thumb" Property="StrokeThickness" Value="0"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource AccentCyan}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 </ResourceDictionary>

@@ -63,12 +63,12 @@ internal sealed class MediaPipeline(
                         pendingJoin.Add(item, result.JoinCandidates);
                         item.SetStatus("Chờ nối", true);
                     }
-                    else if (result.CollageCandidates.Length > 0)
+                    if (result.CollageCandidates.Length > 0)
                     {
                         pendingCollage.Add(item, result.CollageCandidates);
-                        item.SetStatus("Chờ ghép ảnh", true);
+                        item.SetStatus("Chờ ghép khung", true);
                     }
-                    else item.SetStatus("Hoàn tất", completed: true);
+                    else if (result.JoinCandidates.Length == 0) item.SetStatus("Hoàn tất", completed: true);
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested)
                 {
@@ -101,15 +101,18 @@ internal sealed class MediaPipeline(
             }
 
             ct.ThrowIfCancellationRequested();
-            if (pendingCollage.Count > 0)
+            foreach (var group in pendingCollage.GroupBy(pair => MediaService.IsVideoFile(pair.Value[0])))
             {
-                var candidates = pendingCollage.Values.SelectMany(paths => paths).ToList();
-                foreach (var item in pendingCollage.Keys) item.SetStatus("Đang ghép ảnh", true);
+                var candidates = group.SelectMany(pair => pair.Value).ToList();
+                var incompleteJoins = group.Where(pair => pendingJoin.ContainsKey(pair.Key) && !pair.Key.Completed)
+                    .ToDictionary(pair => pair.Key, pair => pair.Key.Status);
+                foreach (var pair in group) pair.Key.SetStatus("Đang ghép khung", true);
                 var merged = await collage(candidates, ct);
                 ct.ThrowIfCancellationRequested();
-                foreach (var (item, paths) in pendingCollage)
+                foreach (var (item, paths) in group)
                 {
                     if (merged == null) item.SetStatus("Đã hủy ghép");
+                    else if (incompleteJoins.TryGetValue(item, out var status)) item.SetStatus(status);
                     else if (paths.All(merged.Contains)) item.SetStatus("Hoàn tất", completed: true);
                     else item.SetStatus("Ngoài số khung");
                 }

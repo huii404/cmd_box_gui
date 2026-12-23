@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -27,20 +26,17 @@ namespace CMD_BOX_GUI.UI.Views
             get
             {
                 int ready = _queueItems.Count(i => i.AssignedTasks.Count > 0);
-                return ready == 0 ? "▶ Chạy (0)" : $"▶ Chạy ({ready} tệp)";
+                return $"▶ Chạy ({ready})";
             }
         }
 
         public string RunButtonToolTip => "Chạy tuần tự từng bước cho mỗi tệp đã gán tác vụ (xem tiến trình tại Terminal)";
-        public bool IsBusy => _isRunning;
-        public bool IsStopping => _isStopping;
-        public event Action? ActionStateChanged;
-
-        private void UpdateGlobalRunButton() => ActionStateChanged?.Invoke();
+        public bool IsBusy => _cts != null;
+        public bool IsStopping => _cts?.IsCancellationRequested == true;
 
         public async Task RunActiveCardAsync()
         {
-            if (_isRunning) return;
+            if (IsBusy) return;
 
             if (_queueItems.Count == 0)
             {
@@ -58,23 +54,19 @@ namespace CMD_BOX_GUI.UI.Views
             await ExecutePerFilePipelinesAsync(activeItems);
         }
 
-        private int _color;
+        private bool _autoColor;
         private bool _denoise;
 
         private void ConfigureEnhance(object sender, RoutedEventArgs e)
         {
-            var dialog = new EnhanceSettingsWindow(_color, _denoise);
+            var dialog = new EnhanceSettingsWindow(_autoColor, _denoise);
             if (!DialogService.Show(this, dialog)) return;
-            _color = dialog.ColorStrength;
+            _autoColor = dialog.AutoColorEnabled;
             _denoise = dialog.UseDenoise;
-            EnhanceSettings.Content = $"AI 2× · {(_color > 0 ? "Tự động màu" : "Cài đặt")}";
+            EnhanceSettings.Content = $"AI 2× · {(_autoColor ? "Tự động màu" : "Cài đặt")}";
         }
 
-        private sealed record BatchOptions(int Color, bool Denoise, int Style, bool Auto, string Image,
-            string Video, int Quality, int Count, string Frame,
-            bool AudioMute, double AudioPercent, double VideoSpeed);
-
-        private MediaPipeline.Job CreateJob(MediaQueueItem item, BatchOptions options, bool trimOnly)
+        private MediaPipeline.Job CreateJob(MediaQueueItem item, MediaBatchOptions options, bool trimOnly)
         {
             var segments = _trimPlans.GetValueOrDefault(item.FullPath, DefaultTrim).ToArray();
             bool merge = _joinedFiles.Contains(item.FullPath);
@@ -86,7 +78,7 @@ namespace CMD_BOX_GUI.UI.Views
                 {
                     if (key == "trim_video")
                         return await _mediaService.ExportSegmentsAsync(input, segments, merge,
-                            suffix => BuildUniqueOutputPath(target, input, suffix, Path.GetExtension(input)), ct);
+                            suffix => OutputPath.Unique(target, input, Path.GetExtension(input), suffix), ct);
 
                     if (execute == null) throw new InvalidOperationException($"Thiếu xử lý cho {title}.");
                     string? output = await execute(input, target, options, ct);
@@ -103,17 +95,16 @@ namespace CMD_BOX_GUI.UI.Views
 
         private async Task ExecutePerFilePipelinesAsync(List<MediaQueueItem> items, bool trimOnly = false)
         {
-            if (_isRunning || items.Count == 0) return;
+            if (IsBusy || items.Count == 0) return;
             var (audioMute, audioPercent) = ReadVideoAudioSettings();
             double videoSpeed = ReadVideoSpeedSetting();
-            var options = new BatchOptions(_color, _denoise, CmbExifFrameStyle.SelectedIndex,
+            var options = new MediaBatchOptions(_autoColor, _denoise, CmbExifFrameStyle.SelectedIndex,
                 _isAutoFormatMode, _customImageFormat, _customVideoFormat, _customFormatQuality,
                 Math.Clamp((int)Math.Round(ParseDoubleOrDefault(TxtFrameCount.Text, 5)), 1, 200),
                 (CmbFrameFormat.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? ".png",
                 audioMute, audioPercent, videoSpeed);
             var jobs = items.Select(item => CreateJob(item, options, trimOnly)).ToArray();
 
-            _isRunning = true;
             using var operation = new CancellationTokenSource();
             _cts = operation;
             var ct = operation.Token;
@@ -130,7 +121,7 @@ namespace CMD_BOX_GUI.UI.Views
             try
             {
                 var pipeline = new MediaPipeline(async () => (await _mediaService.GetFFmpegStatusAsync()).isAvailable,
-                    CreateFolder, _record, JoinAsync, CollageAsync);
+                    CreateFolder, _record, JoinAsync, (files, token) => CollageAsync(files, token));
                 int success = await pipeline.RunAsync(jobs, ct);
                 string summary = $"[Media] Hoàn tất {success}/{items.Count} tệp. Chưa hoàn tất: {items.Count - success}.";
                 if (success == items.Count) Logger.Success(summary);
@@ -157,14 +148,13 @@ namespace CMD_BOX_GUI.UI.Views
                     catch (UnauthorizedAccessException ex) { Logger.Warning(ex.Message); }
                 }
                 _cts = null;
-                _isRunning = false;
                 SetControlsEnabled(true);
             }
         }
 
         public void ClearActiveCard()
         {
-            if (_isRunning || _queueItems.Count == 0) return;
+            if (IsBusy || _queueItems.Count == 0) return;
             _pendingImages.Clear();
             _queueItems.Clear();
             SaveQueue();
@@ -173,65 +163,24 @@ namespace CMD_BOX_GUI.UI.Views
             ClearPreview();
             UpdateQueueChrome();
             SyncInspectorFromSelection();
-            UpdateGlobalRunButton();
+            Actions.Refresh();
             Logger.Info("[Media] Đã xóa toàn bộ hàng đợi.");
         }
 
-        public void OpenLastOutput()
-        {
-            string target = !string.IsNullOrWhiteSpace(_lastOutputDirectory) && Directory.Exists(_lastOutputDirectory)
-                ? _lastOutputDirectory
-                : _outputDirectory();
-
-            if (Directory.Exists(target))
-            {
-                Process.Start(new ProcessStartInfo { FileName = target, UseShellExecute = true });
-                return;
-            }
-
-            MessageBox.Show("Chưa tìm thấy thư mục Tải xuống (Downloads).", "Thông Báo", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-
-        private static string GetDefaultOutputDirectory()
-        {
-            string downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-            return Directory.Exists(downloads)
-                ? downloads
-                : Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-        }
-
-        // =========================================================================
-        // 6. HELPERS & CẤU HÌNH ĐỊNH DẠNG
-        // =========================================================================
+        public string OutputDirectory => Directory.Exists(_lastOutputDirectory)
+            ? _lastOutputDirectory
+            : _outputDirectory();
 
         public void StopBatch()
         {
-            if (_cts == null) return;
-            _isStopping = true;
-            _cts.Cancel();
-            ActionStateChanged?.Invoke();
+            _cts?.Cancel();
+            Actions.Refresh();
         }
 
         private void SetControlsEnabled(bool enabled)
         {
             PipelinePane.IsEnabled = enabled;
-            if (enabled) _isStopping = false;
-            ActionStateChanged?.Invoke();
-        }
-
-        private static string BuildUniqueOutputPath(string outDir, string inputPath, string suffix, string targetExt)
-        {
-            string baseName = Path.GetFileNameWithoutExtension(inputPath);
-            string ext = targetExt.StartsWith('.') ? targetExt : "." + targetExt;
-            string candidate = Path.Combine(outDir, $"{baseName}{suffix}{ext}");
-
-            int idx = 1;
-            while (File.Exists(candidate))
-            {
-                candidate = Path.Combine(outDir, $"{baseName}{suffix}_{idx}{ext}");
-                idx++;
-            }
-            return candidate;
+            Actions.Refresh();
         }
 
         private static double ParseDoubleOrDefault(string? raw, double fallback)

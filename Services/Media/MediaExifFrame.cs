@@ -32,17 +32,12 @@ namespace CMD_BOX_GUI.Services
             int frameStyle = 0,
             CancellationToken cancellationToken = default)
         {
-            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var thread = new Thread(() =>
+            return StaRunner.RunAsync(() =>
             {
                 string? tempFallbackPath = null;
                 try
                 {
-                    if (cancellationToken.IsCancellationRequested)
-                    {
-                        tcs.SetCanceled(cancellationToken);
-                        return;
-                    }
+                    cancellationToken.ThrowIfCancellationRequested();
 
                     string fileName = Path.GetFileName(inputPath);
                     Logger.Info($"[ExifFrame] Đang trích xuất metadata & render khung ảnh [{fileName}]...");
@@ -63,8 +58,7 @@ namespace CMD_BOX_GUI.Services
                         if (!File.Exists(ffmpeg))
                         {
                             Logger.Error($"[ExifFrame] Windows thiếu codec đọc {Path.GetExtension(inputPath).ToUpperInvariant()} và chưa có ffmpeg.exe để giải mã thay thế.");
-                            tcs.SetResult(false);
-                            return;
+                            return false;
                         }
 
                         Logger.Info($"[ExifFrame] Dùng FFmpeg giải mã định dạng {Path.GetExtension(inputPath).ToUpperInvariant()}...");
@@ -75,8 +69,7 @@ namespace CMD_BOX_GUI.Services
                         if (ffCode != 0 || !File.Exists(tempFallbackPath))
                         {
                             Logger.Error($"[ExifFrame] FFmpeg không thể giải mã tệp {fileName}.");
-                            tcs.SetResult(false);
-                            return;
+                            return false;
                         }
 
                         decodePath = tempFallbackPath;
@@ -86,8 +79,7 @@ namespace CMD_BOX_GUI.Services
                     if (rawFrame == null)
                     {
                         Logger.Error($"[ExifFrame] Không đọc được frame ảnh: {fileName}");
-                        tcs.SetResult(false);
-                        return;
+                        return false;
                     }
 
                         var metadata = rawFrame.Metadata as BitmapMetadata;
@@ -208,22 +200,22 @@ namespace CMD_BOX_GUI.Services
                     encoder.Frames.Add(BitmapFrame.Create(rtb));
 
                     cancellationToken.ThrowIfCancellationRequested();
-                    using (var outFs = new FileStream(outputPath, FileMode.Create, FileAccess.Write))
+                    using (var outFs = new FileStream(outputPath, FileMode.CreateNew, FileAccess.Write))
                     {
                         encoder.Save(outFs);
                     }
 
                     Logger.Success($"[ExifFrame] Đã tạo khung EXIF: {Path.GetFileName(outputPath)} ({canvasW}×{canvasH})");
-                    tcs.SetResult(true);
+                    return true;
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    tcs.SetCanceled(cancellationToken);
+                    throw;
                 }
                 catch (Exception ex)
                 {
                     Logger.Error($"[ExifFrame] Lỗi tạo khung EXIF: {ex.Message}");
-                    tcs.SetResult(false);
+                    return false;
                 }
                 finally
                 {
@@ -232,11 +224,7 @@ namespace CMD_BOX_GUI.Services
                         try { File.Delete(tempFallbackPath); } catch (Exception error) { Logger.Warning($"[Media] Dọn {tempFallbackPath}: {error.Message}"); }
                     }
                 }
-            });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.IsBackground = true;
-            thread.Start();
-            return tcs.Task;
+            }, cancellationToken);
         }
 
         private static void DrawGlassExifFrame(

@@ -4,7 +4,6 @@ using Microsoft.Win32;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 
 namespace CMD_BOX_GUI.UI.Dialogs;
 
@@ -14,8 +13,6 @@ public partial class JoinVideoWindow : Window
     private readonly string _filter;
     internal List<string> Files { get; }
     private CancellationTokenSource? _preview;
-    private Point _origin;
-    private ListBoxItem? _dragged;
 
     internal JoinVideoWindow(MediaService media, IEnumerable<string> files, string filter)
     {
@@ -23,6 +20,7 @@ public partial class JoinVideoWindow : Window
         _media = media;
         _filter = filter;
         Files = [.. files];
+        FileListOrder.Attach(Queue, Files, Up, Down, Remove, RefreshList);
         Closed += (_, _) => _preview?.Cancel();
         Loaded += (_, _) => RefreshList(0);
     }
@@ -82,47 +80,6 @@ public partial class JoinVideoWindow : Window
         int start = Files.Count;
         Files.AddRange(picker.FileNames.Where(MediaService.IsVideoFile).Except(Files, StringComparer.OrdinalIgnoreCase));
         if (Files.Count > start) RefreshList(start);
-    }
-
-    private void ChangeOrder(int from, int to)
-    {
-        if (from < 0 || to < 0 || to >= Files.Count || from == to) return;
-        string file = Files[from];
-        Files.RemoveAt(from);
-        Files.Insert(to, file);
-        RefreshList(to);
-    }
-
-    private void MoveUp(object sender, RoutedEventArgs e) => ChangeOrder(Queue.SelectedIndex, Queue.SelectedIndex - 1);
-    private void MoveDown(object sender, RoutedEventArgs e) => ChangeOrder(Queue.SelectedIndex, Queue.SelectedIndex + 1);
-    private void RemoveFile(object sender, RoutedEventArgs e)
-    {
-        int i = Queue.SelectedIndex;
-        if (i < 0) return;
-        Files.RemoveAt(i);
-        RefreshList(i);
-    }
-
-    private void BeginDrag(object sender, MouseButtonEventArgs e)
-    {
-        _origin = e.GetPosition(Queue);
-        _dragged = ItemsControl.ContainerFromElement(Queue, e.OriginalSource as DependencyObject) as ListBoxItem;
-    }
-
-    private void DragFile(object sender, MouseEventArgs e)
-    {
-        if (_dragged == null || e.LeftButton != MouseButtonState.Pressed ||
-            Math.Abs(e.GetPosition(Queue).Y - _origin.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-        var item = _dragged;
-        _dragged = null;
-        DragDrop.DoDragDrop(Queue, item, DragDropEffects.Move);
-    }
-
-    private void DropFile(object sender, DragEventArgs e)
-    {
-        if (e.Data.GetData(typeof(ListBoxItem)) is not ListBoxItem item) return;
-        var target = ItemsControl.ContainerFromElement(Queue, e.OriginalSource as DependencyObject);
-        ChangeOrder(Queue.Items.IndexOf(item), target == null ? Files.Count - 1 : Queue.Items.IndexOf(target));
     }
 
     private void Confirm(object sender, RoutedEventArgs e) => DialogResult = true;

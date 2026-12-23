@@ -66,14 +66,16 @@ namespace CMD_BOX_GUI.Core
             return $"{size:0.##} {suffixes[order]}";
         }
 
-        public static void SimulateLeftClick()
+        public static void SimulateLeftClick(int x, int y)
         {
+            if (!NativeMethods.SetCursorPos(x, y))
+                throw new InvalidOperationException("Không đặt được vị trí chuột.");
             var inputs = new NativeMethods.INPUT[]
             {
                 new() { type = NativeMethods.INPUT_MOUSE, mi = new() { dwFlags = NativeMethods.MOUSEEVENTF_LEFTDOWN } },
                 new() { type = NativeMethods.INPUT_MOUSE, mi = new() { dwFlags = NativeMethods.MOUSEEVENTF_LEFTUP } }
             };
-            NativeMethods.SendInput((uint)inputs.Length, inputs, MarshalSize());
+            Send(inputs);
         }
 
         public static void SimulateCtrlV()
@@ -85,7 +87,7 @@ namespace CMD_BOX_GUI.Core
                 new() { type = NativeMethods.INPUT_KEYBOARD, ki = new() { wVk = NativeMethods.VK_V, dwFlags = NativeMethods.KEYEVENTF_KEYUP } },
                 new() { type = NativeMethods.INPUT_KEYBOARD, ki = new() { wVk = NativeMethods.VK_CONTROL, dwFlags = NativeMethods.KEYEVENTF_KEYUP } }
             };
-            NativeMethods.SendInput((uint)inputs.Length, inputs, MarshalSize());
+            Send(inputs);
         }
 
         public static void SimulateEnter()
@@ -95,9 +97,14 @@ namespace CMD_BOX_GUI.Core
                 new() { type = NativeMethods.INPUT_KEYBOARD, ki = new() { wVk = NativeMethods.VK_RETURN, dwFlags = NativeMethods.KEYEVENTF_KEYDOWN } },
                 new() { type = NativeMethods.INPUT_KEYBOARD, ki = new() { wVk = NativeMethods.VK_RETURN, dwFlags = NativeMethods.KEYEVENTF_KEYUP } }
             };
-            NativeMethods.SendInput((uint)inputs.Length, inputs, MarshalSize());
+            Send(inputs);
         }
 
-        private static int MarshalSize() => Marshal.SizeOf<NativeMethods.INPUT>();
+        private static void Send(NativeMethods.INPUT[] inputs)
+        {
+            uint sent = NativeMethods.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<NativeMethods.INPUT>());
+            if (sent != inputs.Length)
+                throw new InvalidOperationException($"Windows chỉ nhận {sent}/{inputs.Length} thao tác nhập.");
+        }
     }
 }

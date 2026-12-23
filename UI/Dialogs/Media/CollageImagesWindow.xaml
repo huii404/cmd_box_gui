@@ -7,7 +7,7 @@
     <DockPanel Margin="18">
         <!-- Header -->
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-            <Button DockPanel.Dock="Right" Content="+ Thêm ảnh" Click="AddFiles" Style="{StaticResource SecondaryButton}"/>
+            <Button DockPanel.Dock="Right" Content="+ Thêm" Click="AddFiles" Style="{StaticResource SecondaryButton}"/>
             <TextBlock x:Name="Summary" VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold"/>
         </DockPanel>
 
@@ -21,23 +21,22 @@
         <!-- Main 2-column content -->
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="0.9*"/>
-                <ColumnDefinition Width="1.25*"/>
+                <ColumnDefinition Width="2*"/>
+                <ColumnDefinition Width="8*"/>
             </Grid.ColumnDefinitions>
 
             <!-- Left: Image Order Queue -->
             <Border Style="{StaticResource CardPanel}" Margin="0,0,12,0" Padding="10">
                 <DockPanel>
                     <UniformGrid Columns="3" DockPanel.Dock="Bottom" Margin="0,10,0,0">
-                        <Button x:Name="Up" Content="↑ Lên" Style="{StaticResource SecondaryButton}" Click="MoveUp" Padding="6,5"/>
-                        <Button x:Name="Down" Content="↓ Xuống" Style="{StaticResource SecondaryButton}" Click="MoveDown" Margin="5,0" Padding="6,5"/>
-                        <Button x:Name="Remove" Content="Bỏ tệp" Style="{StaticResource SecondaryButton}" Click="RemoveFile" Padding="6,5"/>
+                        <Button x:Name="Up" Content="↑" Style="{StaticResource SecondaryButton}" Padding="6,5"/>
+                        <Button x:Name="Down" Content="↓" Style="{StaticResource SecondaryButton}" Margin="5,0" Padding="6,5"/>
+                        <Button x:Name="Remove" Content="Bỏ" Style="{StaticResource SecondaryButton}" Padding="6,5"/>
                     </UniformGrid>
-                    <TextBlock Text="Kéo để đổi thứ tự khung" DockPanel.Dock="Top" Foreground="{DynamicResource TextSecondary}" Margin="4,0,0,8"/>
+                    <TextBlock Text="Kéo đổi thứ tự" DockPanel.Dock="Top" Foreground="{DynamicResource TextSecondary}" Margin="4,0,0,8"/>
                     <ListBox x:Name="Queue" Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}"
                              BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="SelectFile"
-                             HorizontalContentAlignment="Stretch" AllowDrop="True"
-                             PreviewMouseLeftButtonDown="BeginDrag" PreviewMouseMove="DragFile" Drop="DropFile"/>
+                             HorizontalContentAlignment="Stretch" AllowDrop="True"/>
                 </DockPanel>
             </Border>
 
@@ -54,7 +53,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="Kiểu khung:" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" Margin="0,0,8,0"/>
                             <ComboBox x:Name="CmbLayout" Grid.Column="1" Height="28" FontSize="11.5" SelectionChanged="SettingsChanged">
-                                <ComboBoxItem Content="Tự động theo số ảnh" Tag="0x0" IsSelected="True"/>
+                                <ComboBoxItem Content="Tự động theo số tệp" Tag="0x0" IsSelected="True"/>
                                 <ComboBoxItem Content="1 khung (1×1)" Tag="1x1"/>
                                 <ComboBoxItem Content="2 khung ngang (2×1)" Tag="2x1"/>
                                 <ComboBoxItem Content="2 khung dọc (1×2)" Tag="1x2"/>
@@ -77,25 +76,7 @@
                             </StackPanel>
                         </Grid>
 
-                        <UniformGrid Columns="2">
-                            <StackPanel Margin="0,0,6,0">
-                                <TextBlock Text="Viền" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,3"/>
-                                <ComboBox x:Name="CmbGap" Height="26" FontSize="11" SelectionChanged="SettingsChanged">
-                                    <ComboBoxItem Content="0 px" Tag="0"/>
-                                    <ComboBoxItem Content="8 px" Tag="8"/>
-                                    <ComboBoxItem Content="16 px" Tag="16" IsSelected="True"/>
-                                    <ComboBoxItem Content="24 px" Tag="24"/>
-                                </ComboBox>
-                            </StackPanel>
-                            <StackPanel Margin="6,0,0,0">
-                                <TextBlock Text="Màu nền" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,3"/>
-                                <ComboBox x:Name="CmbBg" Height="26" FontSize="11" SelectionChanged="SettingsChanged">
-                                    <ComboBoxItem Content="Trắng" Tag="white" IsSelected="True"/>
-                                    <ComboBoxItem Content="Đen" Tag="black"/>
-                                    <ComboBoxItem Content="Xám đậm" Tag="dark"/>
-                                </ComboBox>
-                            </StackPanel>
-                        </UniformGrid>
+
                     </StackPanel>
 
                     <!-- Live Preview Canvas (Wheel = Zoom cell, Drag = Pan cell, DoubleClick = Reset cell) -->
@@ -108,7 +89,7 @@
                                    MouseLeftButtonDown="Preview_MouseDown"
                                    MouseMove="Preview_MouseMove"
                                    MouseLeftButtonUp="Preview_MouseUp"
-                                   ToolTip="Lăn chuột tại từng ảnh để phóng to/thu nhỏ · Kéo để căn vị trí · Nháy đúp đặt lại"/>
+                                   ToolTip="Lăn chuột tại từng ô để phóng to/thu nhỏ · Kéo để căn vị trí · Nháy đúp đặt lại"/>
                             <TextBlock x:Name="Note" VerticalAlignment="Center" HorizontalAlignment="Center"
                                        Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" TextAlignment="Center"
                                        IsHitTestVisible="False"/>

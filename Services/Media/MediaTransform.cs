@@ -1,6 +1,8 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Threading;
 using System.Threading.Tasks;
 using CMD_BOX_GUI.Core;
@@ -82,57 +84,87 @@ namespace CMD_BOX_GUI.Services
             };
         }
 
-        public async Task<bool> EnhanceImageAsync(string inputPath, string outputPath, CancellationToken cancellationToken = default, int color = 0, bool denoise = false)
+        public async Task<bool> EnhanceImageAsync(string inputPath, string outputPath, CancellationToken cancellationToken = default, bool autoColor = false, bool denoise = false)
         {
-            Logger.Info($"[AI ảnh] Phục hồi 2× [{Path.GetFileName(inputPath)}], màu {color}%...");
-            string outExt = Path.GetExtension(outputPath).ToLowerInvariant();
+            if (!IsImageFile(inputPath)) return false;
 
-            if (outExt == ".webp")
+            Logger.Info($"[AI ảnh] Phục hồi 2× [{Path.GetFileName(inputPath)}]{(autoColor ? " · cân bằng màu tự động" : "")}...");
+            bool webp = Path.GetExtension(outputPath).Equals(".webp", StringComparison.OrdinalIgnoreCase);
+            string target = webp
+                ? Path.Combine(Path.GetTempPath(), $"cmd_box_media_{Guid.NewGuid():N}.png")
+                : outputPath;
+            bool ok;
+            try
             {
-                string tempPng = Path.Combine(Path.GetTempPath(), "CmdBox_Enhance_" + Guid.NewGuid().ToString("N") + ".png");
+                string? colorInput = null;
                 try
                 {
-                    bool ok = await NativeImageEnhancer.EnhanceImageAsync(inputPath, tempPng, cancellationToken, color, denoise);
-                    if (ok && File.Exists(tempPng))
+                    string input = inputPath;
+                    if (autoColor)
                     {
-                        string ffmpeg = FindFFmpegPath();
-                        string args = $"-y -threads 0 -i \"{tempPng}\" -map_metadata 0 -c:v libwebp -quality 95 \"{outputPath}\"";
-                        int code = await ProcessRunner.RunProcessAsync(ffmpeg, args, cancellationToken: cancellationToken);
-                        if (code == 0 && new FileInfo(outputPath) is { Exists: true, Length: > 0 })
-                        {
-                            long oldSize = new FileInfo(inputPath).Length;
-                            long newSize = new FileInfo(outputPath).Length;
-                            Logger.Success($"[Ảnh] Xử lý ảnh thành công: {Path.GetFileName(outputPath)} ({SystemCore.FormatBytes(oldSize)} ➔ {SystemCore.FormatBytes(newSize)})");
-                            return true;
-                        }
+                        colorInput = Path.Combine(Path.GetTempPath(), $"cmd_box_media_{Guid.NewGuid():N}.png");
+                        await using var source = new FileStream(inputPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                        var decoder = BitmapDecoder.Create(source, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                        var frame = decoder.Frames[0];
+                        BitmapSource bitmap = frame.Format == PixelFormats.Bgra32
+                            ? frame
+                            : new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
+                        int stride = checked(bitmap.PixelWidth * 4);
+                        var pixels = new byte[checked(stride * bitmap.PixelHeight)];
+                        bitmap.CopyPixels(pixels, stride, 0);
+                        PhotoAI.Color(pixels, bitmap.PixelWidth, bitmap.PixelHeight, 35, cancellationToken);
+                        cancellationToken.ThrowIfCancellationRequested();
+                        var colored = BitmapSource.Create(bitmap.PixelWidth, bitmap.PixelHeight, bitmap.DpiX, bitmap.DpiY,
+                            PixelFormats.Bgra32, null, pixels, stride);
+                        var encoder = new PngBitmapEncoder();
+                        encoder.Frames.Add(BitmapFrame.Create(colored));
+                        await using (var colorStream = new FileStream(colorInput, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                            encoder.Save(colorStream);
+                        input = colorInput;
+                    }
+
+                    ok = await NativeImageEnhancer.EnhanceImageAsync(input, target, cancellationToken, denoise: denoise);
+                    if (webp && ok)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        string args = $"-n -threads 0 -i \"{target}\" -map_metadata 0 -c:v libwebp -quality 95 \"{outputPath}\"";
+                        ok = File.Exists(target) &&
+                            await ProcessRunner.RunProcessAsync(FindFFmpegPath(), args, cancellationToken: cancellationToken) == 0;
                     }
                 }
                 finally
                 {
-                    try { if (File.Exists(tempPng)) File.Delete(tempPng); } catch (Exception error) { Logger.Warning($"[Media] Dọn {tempPng}: {error.Message}"); }
+                    if (colorInput != null)
+                    {
+                        try { File.Delete(colorInput); }
+                        catch (Exception ex) { Logger.Warning($"[Media] Dọn {colorInput}: {ex.Message}"); }
+                    }
+                    if (webp)
+                    {
+                        try { File.Delete(target); }
+                        catch (Exception ex) { Logger.Warning($"[Media] Dọn {target}: {ex.Message}"); }
+                    }
                 }
             }
-            else
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                bool ok = await NativeImageEnhancer.EnhanceImageAsync(inputPath, outputPath, cancellationToken, color, denoise);
-                if (ok && new FileInfo(outputPath) is { Exists: true, Length: > 0 })
-                {
-                    long oldSize = new FileInfo(inputPath).Length;
-                    long newSize = new FileInfo(outputPath).Length;
-                    Logger.Success($"[Ảnh] Xử lý ảnh thành công: {Path.GetFileName(outputPath)} ({SystemCore.FormatBytes(oldSize)} ➔ {SystemCore.FormatBytes(newSize)})");
-                    return true;
-                }
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"[AI ảnh] Xử lý thất bại: {ex.Message}");
+                return false;
             }
 
-            Logger.Error($"[Ảnh] Xử lý ảnh thất bại cho {Path.GetFileName(inputPath)}");
-            return false;
-        }
+            if (!ok || new FileInfo(outputPath) is not { Exists: true, Length: > 0 } output)
+            {
+                Logger.Error($"[Ảnh] Xử lý ảnh thất bại cho {Path.GetFileName(inputPath)}");
+                return false;
+            }
 
-        public Task<bool> EnhanceMediaAsync(string inputPath, string outputPath, CancellationToken cancellationToken = default, int color = 0, bool denoise = false)
-        {
-            return IsImageFile(inputPath)
-                ? EnhanceImageAsync(inputPath, outputPath, cancellationToken, color, denoise)
-                : Task.FromResult(false);
+            long oldSize = new FileInfo(inputPath).Length;
+            Logger.Success($"[Ảnh] Xử lý ảnh thành công: {output.Name} ({SystemCore.FormatBytes(oldSize)} ➔ {SystemCore.FormatBytes(output.Length)})");
+            return true;
         }
 
         public async Task<bool> ExtractAudioAsync(string inputPath, string outputPath, string format = "mp3", CancellationToken cancellationToken = default)
@@ -182,7 +214,7 @@ namespace CMD_BOX_GUI.Services
             string baseName = Path.GetFileNameWithoutExtension(inputPath);
             string ext = formatExt.StartsWith('.') ? formatExt : "." + formatExt;
 
-            var (durationSec, _) = await ProbeMediaInfoAsync(inputPath, ffmpeg, cancellationToken);
+            var durationSec = await ProbeDurationAsync(inputPath, ffmpeg, cancellationToken);
             Logger.Info($"[FFmpeg] Cắt đều {frameCount} ảnh từ [{fileName}] (Thời lượng: {durationSec:0.#}s)...");
 
             string framesDir = CreateExportFolder(outDir, $"{baseName}_frames");

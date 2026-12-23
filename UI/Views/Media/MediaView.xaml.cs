@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -21,7 +20,7 @@ using Microsoft.Win32;
 
 namespace CMD_BOX_GUI.UI.Views
 {
-    public partial class MediaView : UserControl, IFileProcessingTab
+    public partial class MediaView : UserControl, IProcessingActions
     {
         private sealed class MediaTaskConfig
         {
@@ -35,7 +34,7 @@ namespace CMD_BOX_GUI.UI.Views
             public Border? StepBar { get; init; }
             public TextBlock? StepText { get; init; }
             public Border? SettingsPanel { get; init; }
-            public Func<string, string, BatchOptions, CancellationToken, Task<string?>>? ExecuteStepAsync { get; init; }
+            public Func<string, string, MediaBatchOptions, CancellationToken, Task<string?>>? ExecuteStepAsync { get; init; }
         }
 
         internal sealed class MediaQueueItem : INotifyPropertyChanged
@@ -96,7 +95,33 @@ namespace CMD_BOX_GUI.UI.Views
         }
 
         private readonly MediaService _mediaService = new();
-        internal MediaService Service => _mediaService;
+        private async void FfmpegSettings_Expanded(object sender, RoutedEventArgs e) =>
+            await RefreshFfmpegStatusAsync(false);
+
+        private async void BtnRefreshFfmpeg_Click(object sender, RoutedEventArgs e) => await RefreshFfmpegStatusAsync(true);
+
+        private async void BtnBrowseFfmpeg_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new OpenFileDialog
+            {
+                Title = "Chọn tệp ffmpeg.exe",
+                Filter = "FFmpeg Executable (ffmpeg.exe)|ffmpeg.exe|All Files (*.*)|*.*"
+            };
+
+            if (dlg.ShowDialog() == true && File.Exists(dlg.FileName))
+            {
+                _mediaService.SetManualFfmpegPath(dlg.FileName);
+                await RefreshFfmpegStatusAsync(true);
+            }
+        }
+
+        private async Task RefreshFfmpegStatusAsync(bool force)
+        {
+            var status = await _mediaService.GetFFmpegStatusAsync(force);
+            TxtFfmpegPathInfo.Text = status.isAvailable
+                ? $"Đang sử dụng: {status.path}"
+                : "Chưa tìm thấy ffmpeg.exe.";
+        }
         private readonly Dictionary<string, MediaTaskConfig> _tasks = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<MediaTaskConfig> _taskOrder = new();
         private readonly ObservableCollection<MediaQueueItem> _queueItems = new();
@@ -107,8 +132,6 @@ namespace CMD_BOX_GUI.UI.Views
         private string _customImageFormat = "auto";
         private string _customVideoFormat = ".mp4";
         private int _customFormatQuality = 0;
-        private bool _isRunning;
-        private bool _isStopping;
         private bool _isSyncingToggles;
         private CancellationTokenSource? _cts;
         private string? _lastOutputDirectory;
@@ -137,7 +160,7 @@ namespace CMD_BOX_GUI.UI.Views
 
         private readonly Func<List<string>, string[]?> _chooseJoinFiles;
 
-        public MediaView() : this(GetDefaultOutputDirectory,
+        public MediaView() : this(OutputPath.DefaultDirectory,
             (key, title, detail) => TelemetryDbService.RecordUsage(key, title, "Media", detail),
             queueStore: new MediaQueueStore(MediaQueueStore.DefaultPath)) { }
 
@@ -149,6 +172,7 @@ namespace CMD_BOX_GUI.UI.Views
             _record = record;
             _chooseJoinFiles = chooseJoinFiles ?? ChooseJoinFiles;
             InitializeComponent();
+            Actions.Attach(this);
             QueueListBox.ItemsSource = _queueItems;
 
             _videoTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
@@ -217,12 +241,7 @@ namespace CMD_BOX_GUI.UI.Views
                 StepBar = StepBar_enhance_media,
                 StepText = TxtStep_enhance_media,
                 SettingsPanel = Settings_enhance_media,
-                ExecuteStepAsync = async (input, outDir, options, ct) =>
-                {
-                    string ext = Path.GetExtension(input);
-                    string outPath = BuildUniqueOutputPath(outDir, input, "", ext);
-                    return await _mediaService.EnhanceMediaAsync(input, outPath, ct, options.Color, options.Denoise) ? outPath : null;
-                }
+                ExecuteStepAsync = _mediaService.EnhanceStepAsync
             });
 
             RegisterTask(new MediaTaskConfig
@@ -237,13 +256,7 @@ namespace CMD_BOX_GUI.UI.Views
                 StepBar = StepBar_exif_frame,
                 StepText = TxtStep_exif_frame,
                 SettingsPanel = Settings_exif_frame,
-                ExecuteStepAsync = async (input, outDir, options, ct) =>
-                {
-                    int style = options.Style;
-                    string ext = Path.GetExtension(input).Equals(".png", StringComparison.OrdinalIgnoreCase) ? ".png" : ".jpg";
-                    string outPath = BuildUniqueOutputPath(outDir, input, "", ext);
-                    return await _mediaService.CreateExifFrameAsync(input, outPath, style, ct) ? outPath : null;
-                }
+                ExecuteStepAsync = _mediaService.ExifStepAsync
             });
 
             RegisterTask(new MediaTaskConfig
@@ -258,13 +271,7 @@ namespace CMD_BOX_GUI.UI.Views
                 StepBar = StepBar_convert_media,
                 StepText = TxtStep_convert_media,
                 SettingsPanel = Settings_convert_media,
-                ExecuteStepAsync = async (input, outDir, options, ct) =>
-                {
-                    string ext = MediaService.ResolveTargetExtension(input, options.Auto, options.Image, options.Video);
-                    int quality = options.Auto ? 0 : options.Quality;
-                    string outPath = BuildUniqueOutputPath(outDir, input, "", ext);
-                    return await _mediaService.ConvertMediaFormatAsync(input, outPath, quality, ct) ? outPath : null;
-                }
+                ExecuteStepAsync = _mediaService.ConvertStepAsync
             });
 
             RegisterTask(new MediaTaskConfig
@@ -278,13 +285,7 @@ namespace CMD_BOX_GUI.UI.Views
                 CardBorder = Card_compress_media,
                 StepBar = StepBar_compress_media,
                 StepText = TxtStep_compress_media,
-                ExecuteStepAsync = async (input, outDir, options, ct) =>
-                {
-                    const int standardLevel = 1;
-                    string ext = MediaService.IsVideoFile(input) ? ".mp4" : Path.GetExtension(input);
-                    string outPath = BuildUniqueOutputPath(outDir, input, "", ext);
-                    return await _mediaService.CompressMediaAsync(input, outPath, standardLevel, ct) ? outPath : null;
-                }
+                ExecuteStepAsync = _mediaService.CompressStepAsync
             });
 
             RegisterTask(new MediaTaskConfig
@@ -298,14 +299,7 @@ namespace CMD_BOX_GUI.UI.Views
                 CardBorder = Card_strip_metadata,
                 StepBar = StepBar_strip_metadata,
                 StepText = TxtStep_strip_metadata,
-                ExecuteStepAsync = async (input, outDir, options, ct) =>
-                {
-                    string ext = MediaService.IsImageFile(input)
-                        ? MediaService.GetDefaultTargetExtension(input)
-                        : Path.GetExtension(input);
-                    string outPath = BuildUniqueOutputPath(outDir, input, "", ext);
-                    return await _mediaService.StripMetadataAsync(input, outPath, ct) ? outPath : null;
-                }
+                ExecuteStepAsync = _mediaService.StripMetadataStepAsync
             });
 
             RegisterTask(new MediaTaskConfig
@@ -317,11 +311,7 @@ namespace CMD_BOX_GUI.UI.Views
                 FileFilter = MediaService.IsVideoFile,
                 Toggle = Tgl_extract_audio,
                 CardBorder = Card_extract_audio,
-                ExecuteStepAsync = async (input, outDir, options, ct) =>
-                {
-                    string outPath = BuildUniqueOutputPath(outDir, input, "", ".mp3");
-                    return await _mediaService.ExtractAudioAsync(input, outPath, "mp3", ct) ? outPath : null;
-                }
+                ExecuteStepAsync = _mediaService.ExtractAudioStepAsync
             });
 
             RegisterTask(new MediaTaskConfig
@@ -334,12 +324,7 @@ namespace CMD_BOX_GUI.UI.Views
                 Toggle = Tgl_extract_frame,
                 CardBorder = Card_extract_frame,
                 SettingsPanel = Settings_extract_frame,
-                ExecuteStepAsync = async (input, outDir, options, ct) =>
-                {
-                    int count = options.Count;
-                    string fmt = options.Frame;
-                    return await _mediaService.ExtractMultipleFramesAsync(input, outDir, count, fmt, ct) ? outDir : null;
-                }
+                ExecuteStepAsync = _mediaService.ExtractFramesStepAsync
             });
 
             RegisterTask(new MediaTaskConfig
@@ -366,13 +351,7 @@ namespace CMD_BOX_GUI.UI.Views
                 StepBar = StepBar_video_audio,
                 StepText = TxtStep_video_audio,
                 SettingsPanel = Settings_video_audio,
-                ExecuteStepAsync = async (input, outDir, options, ct) =>
-                {
-                    string ext = Path.GetExtension(input);
-                    string suffix = options.AudioMute ? "_mute" : $"_vol{(int)Math.Round(options.AudioPercent)}";
-                    string outPath = BuildUniqueOutputPath(outDir, input, suffix, ext);
-                    return await _mediaService.AdjustVideoAudioAsync(input, outPath, options.AudioMute, options.AudioPercent, ct) ? outPath : null;
-                }
+                ExecuteStepAsync = _mediaService.AudioLevelStepAsync
             });
 
             RegisterTask(new MediaTaskConfig
@@ -387,21 +366,16 @@ namespace CMD_BOX_GUI.UI.Views
                 StepBar = StepBar_video_speed,
                 StepText = TxtStep_video_speed,
                 SettingsPanel = Settings_video_speed,
-                ExecuteStepAsync = async (input, outDir, options, ct) =>
-                {
-                    string speedTag = options.VideoSpeed.ToString("0.##", CultureInfo.InvariantCulture).Replace('.', '_');
-                    string outPath = BuildUniqueOutputPath(outDir, input, $"_{speedTag}x", ".mp4");
-                    return await _mediaService.ChangeVideoSpeedAsync(input, outPath, options.VideoSpeed, keepAudio: true, ct) ? outPath : null;
-                }
+                ExecuteStepAsync = _mediaService.SpeedStepAsync
             });
 
             RegisterTask(new MediaTaskConfig
             {
                 Key = "collage_images",
-                Title = "Ghép Khung Ảnh",
-                ShortLabel = "Ghép ảnh",
+                Title = "Ghép khung ảnh / video",
+                ShortLabel = "Ghép khung",
                 IsChainable = false,
-                FileFilter = MediaService.IsImageFile,
+                FileFilter = p => MediaService.IsImageFile(p) || MediaService.IsVideoFile(p),
                 Toggle = Tgl_collage_images,
                 CardBorder = Card_collage_images,
                 SettingsPanel = Settings_collage_images

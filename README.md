@@ -2,11 +2,11 @@
 
 Ứng dụng desktop WPF cho Windows (`.NET 10`, `net10.0-windows10.0.19041.0`) tích hợp dọn hệ thống, quản lý dịch vụ, tự động hóa và xử lý media/tài liệu.
 
-**Phiên bản hiện tại:** `v1.9.2` — [Ghi chú phát hành](https://github.com/huii404/cmd_box_gui/releases/tag/GUI_V1.9.2) · [Hướng dẫn phát triển](docs/DEVELOPMENT.md)
+**Phiên bản hiện tại:** `v1.9.3` — [Ghi chú phát hành](https://github.com/huii404/cmd_box_gui/releases/tag/GUI_V1.9.3) · [Hướng dẫn phát triển](docs/DEVELOPMENT.md)
 
 ## Bản đồ mã nguồn
 
-- `App.xaml(.cs)` khởi động WPF. `AssemblyInfo.cs` xác định nơi tìm tài nguyên theme.
+- `App.xaml(.cs)` khởi động WPF và chờ ghi xong thống kê khi thoát. `AssemblyInfo.cs` xác định nơi tìm tài nguyên theme.
 - `MainWindow.xaml(.cs)` quản lý tab, điều hướng và Terminal. `MainWindow.Search.cs` xử lý Ctrl+K.
 - `CMD_BOX_GUI.slnx` nhóm dự án. `CMD_BOX_GUI.csproj` cấu hình build và phiên bản. `app.manifest` khai báo quyền chạy.
 - [UI](UI/README.md) → [Services](Services/README.md) → [Core](Core/README.md) · [Models](Models/README.md) · [Assets](Assets/README.md) · [Đóng gói](build_release/README.md)
@@ -20,8 +20,8 @@
 | Nhóm | Mô tả |
 | :--- | :--- |
 | **Hệ thống & Dịch vụ** | Dọn nhanh/sâu, `Windows.old`, cache dev/trình duyệt, DNS, quét dung lượng, thư mục ma (chuyển vào Thùng rác), đổi chế độ khởi động dịch vụ. |
-| **Media & Ảnh** | Hàng đợi + xem trước ảnh/video, chạy pipeline FFmpeg (JPG, WEBP, PNG, HEIC, AVIF, MP4, MP3), cắt/nối video, xóa/tạo khung EXIF, AI làm nét 2× (tự chọn CPU/iGPU/GPU rời). |
-| **Tài liệu & Internet** | Chuyển đổi `DOC/DOCX/RTF/ODT ⇄ PDF` (Word / LibreOffice); tải HTTP/HTTPS đa kết nối (1/2/4/8). |
+| **Studio ảnh & video** | Khôi phục tác vụ và mốc cắt theo tệp, xem trước, cấu hình và chạy FFmpeg (JPG, WEBP, PNG, HEIC, AVIF, MP4, MP3), cắt/nối video, xóa/tạo khung EXIF, AI làm nét 2× (tự chọn CPU/iGPU/GPU rời). |
+| **Xử lý file** | Cấu hình Word/LibreOffice và chuyển đổi `DOC/DOCX/RTF/ODT ⇄ PDF`. |
 | **Tiện ích & Shell** | Auto click, gửi lặp, báo cáo pin HTML, tìm nhanh `Ctrl+K`, kéo thả, Terminal 500 dòng, tự kiểm tra cập nhật GitHub Releases. |
 
 ## Yêu cầu & Biên dịch

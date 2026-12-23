@@ -8,8 +8,7 @@ namespace CMD_BOX_GUI.Services
 {
     public static class SettingsService
     {
-        private static readonly string ConfigFilePath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CMD_BOX_GUI", "config.json");
+        private static readonly string ConfigFilePath = Path.Combine(AppPaths.DataDirectory, "config.json");
         private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
         private static readonly object _lock = new();
 

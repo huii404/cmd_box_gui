@@ -1,3 +1,4 @@
+using CMD_BOX_GUI.Core;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -24,11 +25,11 @@ namespace CMD_BOX_GUI.Services
 
     public static class TelemetryDbService
     {
-        private static readonly object _sync = new();
-        private static readonly string DbPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "CMD_BOX_GUI",
-            "usage_stats.db");
+        private static readonly TaskFactory Queue = new(
+            new ConcurrentExclusiveSchedulerPair(TaskScheduler.Default, 1).ExclusiveScheduler);
+
+        internal static Task FlushAsync() => Queue.StartNew(() => { });
+        private static readonly string DbPath = Path.Combine(AppPaths.DataDirectory, "usage_stats.db");
 
         private static readonly string ConnectionString = new SqliteConnectionStringBuilder { DataSource = DbPath }.ToString();
         private static bool _initialized;
@@ -69,12 +70,12 @@ namespace CMD_BOX_GUI.Services
 
         public static void RecordUsage(string featureKey, string featureName, string moduleName, string detail = "", long bytesFreed = 0)
         {
-            try
+            string now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+            _ = Queue.StartNew(() =>
             {
-                lock (_sync)
+                try
                 {
                     EnsureInitialized();
-                    string now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
 
                     using var conn = new SqliteConnection(ConnectionString);
                     conn.Open();
@@ -106,8 +107,8 @@ namespace CMD_BOX_GUI.Services
                         logCmd.CommandText = @"
                             INSERT INTO activity_logs (module_name, action_name, detail, created_at)
                             VALUES ($module, $action, $detail, $now);
-                            DELETE FROM activity_logs WHERE id NOT IN (
-                                SELECT id FROM activity_logs ORDER BY id DESC LIMIT 200
+                            DELETE FROM activity_logs WHERE id < (
+                                SELECT id FROM activity_logs ORDER BY id DESC LIMIT 1 OFFSET 199
                             );";
                         logCmd.Parameters.AddWithValue("$module", moduleName);
                         logCmd.Parameters.AddWithValue("$action", featureName);
@@ -117,13 +118,12 @@ namespace CMD_BOX_GUI.Services
                     }
                     transaction.Commit();
                 }
-            }
-            catch (Exception ex) { Core.Logger.Warning($"[SQLite] Không thể ghi thống kê: {ex.Message}"); }
+                catch (Exception ex) { Core.Logger.Warning($"[SQLite] Không thể ghi thống kê: {ex.Message}"); }
+            });
         }
 
-        public static ReviewDashboardData GetDashboardData()
-        {
-            lock (_sync)
+        public static Task<ReviewDashboardData> GetDashboardDataAsync() =>
+            Queue.StartNew(() =>
             {
                 EnsureInitialized();
 
@@ -186,12 +186,10 @@ namespace CMD_BOX_GUI.Services
                     TotalBytesFreed = totalBytesFreed,
                     RecentLogs = logs
                 };
-            }
-        }
+            });
 
-        public static void ClearAllStats()
-        {
-            lock (_sync)
+        public static Task ClearAllStatsAsync() =>
+            Queue.StartNew(() =>
             {
                 EnsureInitialized();
                 using var conn = new SqliteConnection(ConnectionString);
@@ -202,7 +200,6 @@ namespace CMD_BOX_GUI.Services
                 cmd.CommandText = "DELETE FROM feature_usage; DELETE FROM activity_logs;";
                 cmd.ExecuteNonQuery();
                 transaction.Commit();
-            }
-        }
+            });
     }
 }

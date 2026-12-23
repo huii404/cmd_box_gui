@@ -5,13 +5,13 @@ namespace CMD_BOX_GUI.UI.Dialogs;
 public partial class EnhanceSettingsWindow : Window
 {
     public bool UseDenoise => Denoise.IsChecked == true;
-    public int ColorStrength => AutoColor.IsChecked == true ? 60 : 0;
+    public bool AutoColorEnabled => AutoColor.IsChecked == true;
 
-    public EnhanceSettingsWindow(int color, bool denoise = false)
+    public EnhanceSettingsWindow(bool autoColor, bool denoise = false)
     {
         InitializeComponent();
         Denoise.IsChecked = denoise;
-        AutoColor.IsChecked = color > 0;
+        AutoColor.IsChecked = autoColor;
     }
 
     private void Apply(object sender, RoutedEventArgs e) => DialogResult = true;

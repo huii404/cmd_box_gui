@@ -321,9 +321,7 @@ namespace CMD_BOX_GUI.Services
             Action<object, string> wordExportAction,
             CancellationToken cancellationToken)
         {
-            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-            var thread = new Thread(() =>
+            return StaRunner.RunAsync(() =>
             {
                 object? wordApp = null;
                 object? documents = null;
@@ -349,14 +347,14 @@ namespace CMD_BOX_GUI.Services
                     if (wordType == null)
                     {
                         Logger.Error("[File] Không thể khởi tạo Microsoft Word COM.");
-                        return;
+                        return false;
                     }
 
                     wordApp = Activator.CreateInstance(wordType);
                     if (wordApp == null)
                     {
                         Logger.Error("[File] Khởi tạo Word.Application thất bại.");
-                        return;
+                        return false;
                     }
 
                     wordType.InvokeMember("Visible", BindingFlags.SetProperty, null, wordApp, new object[] { false });
@@ -366,7 +364,7 @@ namespace CMD_BOX_GUI.Services
                     documents = wordType.InvokeMember("Documents", BindingFlags.GetProperty, null, wordApp, null);
                     if (documents == null)
                     {
-                        return;
+                        return false;
                     }
 
                     cancellationToken.ThrowIfCancellationRequested();
@@ -387,7 +385,7 @@ namespace CMD_BOX_GUI.Services
                     if (doc == null)
                     {
                         Logger.Error($"[File] Word không thể mở tệp: {Path.GetFileName(inputPath)}");
-                        return;
+                        return false;
                     }
 
                     cancellationToken.ThrowIfCancellationRequested();
@@ -399,9 +397,7 @@ namespace CMD_BOX_GUI.Services
                     if (!converted)
                         Logger.Error($"[File] [Word] Xuất {targetLabel} thất bại: {Path.GetFileName(inputPath)}");
                 }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
                 catch (Exception ex)
                 {
                     Exception inner = ex is TargetInvocationException tie && tie.InnerException != null ? tie.InnerException : ex;
@@ -412,18 +408,10 @@ namespace CMD_BOX_GUI.Services
                     SafeCloseWord(doc, wordApp, documents);
                     registration.Dispose();
                     if (enabled) CoDisableCallCancellation(IntPtr.Zero);
-                    if (cancellationToken.IsCancellationRequested)
-                        tcs.TrySetCanceled(cancellationToken);
-                    else
-                        tcs.TrySetResult(converted);
                 }
-            });
-
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.IsBackground = true;
-            thread.Start();
-
-            return tcs.Task;
+                cancellationToken.ThrowIfCancellationRequested();
+                return converted;
+            }, cancellationToken);
         }
 
         private static void SafeCloseWord(object? doc, object? wordApp, object? documents)
@@ -454,7 +442,7 @@ namespace CMD_BOX_GUI.Services
                 {
                     Marshal.FinalReleaseComObject(obj);
                 }
-                catch { }
+                catch (Exception ex) { Logger.Warning($"[Word] Giải phóng COM: {ex.Message}"); }
             }
         }
 
@@ -525,7 +513,7 @@ namespace CMD_BOX_GUI.Services
                     if (Directory.Exists(tempRoot))
                         Directory.Delete(tempRoot, recursive: true);
                 }
-                catch { }
+                catch (Exception ex) { Logger.Warning($"[LibreOffice] Dọn thư mục tạm: {ex.Message}"); }
             }
         }
     }

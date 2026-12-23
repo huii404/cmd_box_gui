@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -13,7 +12,7 @@ using Microsoft.Win32;
 
 namespace CMD_BOX_GUI.UI.Views
 {
-    public partial class FileToolsView : UserControl, IFileProcessingTab
+    public partial class FileToolsView : UserControl, IProcessingActions
     {
         private sealed class FileCardConfig
         {
@@ -28,10 +27,38 @@ namespace CMD_BOX_GUI.UI.Views
         }
 
         private readonly DocumentService _documentService = new();
-        internal DocumentService Service => _documentService;
+        private async void BtnRefreshEngine_Click(object sender, RoutedEventArgs e) => await RefreshDocumentEngineStatusAsync(true);
+
+        private async void BtnBrowseLibreOffice_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new OpenFileDialog
+            {
+                Title = "Chọn tệp soffice.exe (LibreOffice)",
+                Filter = "LibreOffice (soffice.exe)|soffice.exe|All Files (*.*)|*.*"
+            };
+
+            if (dlg.ShowDialog() == true && File.Exists(dlg.FileName))
+            {
+                _documentService.SetManualLibreOfficePath(dlg.FileName);
+                await RefreshDocumentEngineStatusAsync(true);
+            }
+        }
+
+        private async Task RefreshDocumentEngineStatusAsync(bool force)
+        {
+            var status = await _documentService.GetEngineStatusAsync(force);
+            TxtWordEngineInfo.Text = status.IsWordAvailable
+                ? "Microsoft Word (COM): Sẵn sàng ✓"
+                : "Microsoft Word (COM): Chưa cài đặt";
+
+            TxtLibreOfficePathInfo.Text = status.IsLibreOfficeAvailable
+                ? $"LibreOffice (soffice.exe): Sẵn sàng ✓ ({status.LibreOfficePath})"
+                : "LibreOffice (soffice.exe): Không tìm thấy trong PATH hoặc Program Files.";
+        }
+
+        private bool _engineChecked;
         private readonly Dictionary<string, FileCardConfig> _cards = new(StringComparer.OrdinalIgnoreCase);
         private string _activeCardKey = "word_to_pdf";
-        private bool _isRunning;
         private CancellationTokenSource? _cts;
         private string? _lastOutputDirectory;
 
@@ -41,6 +68,13 @@ namespace CMD_BOX_GUI.UI.Views
         public FileToolsView()
         {
             InitializeComponent();
+            Actions.Attach(this);
+            Loaded += async (_, _) =>
+            {
+                if (_engineChecked) return;
+                _engineChecked = true;
+                await RefreshDocumentEngineStatusAsync(false);
+            };
             InitializeCardRegistry();
             SetActiveCard("word_to_pdf");
         }
@@ -61,7 +95,7 @@ namespace CMD_BOX_GUI.UI.Views
                 CardBorder = Card_word_to_pdf,
                 ProcessFileAsync = (input, outDir, ct) =>
                 {
-                    string outPath = BuildUniqueOutputPath(outDir, input, ".pdf");
+                    string outPath = OutputPath.Unique(outDir, input, ".pdf");
                     return _documentService.ConvertWordToPdfAsync(input, outPath, ct);
                 }
             });
@@ -76,7 +110,7 @@ namespace CMD_BOX_GUI.UI.Views
                 CardBorder = Card_pdf_to_word,
                 ProcessFileAsync = (input, outDir, ct) =>
                 {
-                    string outPath = BuildUniqueOutputPath(outDir, input, ".docx");
+                    string outPath = OutputPath.Unique(outDir, input, ".docx");
                     return _documentService.ConvertPdfToWordAsync(input, outPath, ct);
                 }
             });
@@ -111,7 +145,7 @@ namespace CMD_BOX_GUI.UI.Views
                 card.CardBorder.BorderThickness = new Thickness(isSelected ? 1.5 : 1);
             }
 
-            UpdateGlobalRunButton();
+            Actions.Refresh();
         }
 
         private void CardPickFiles_Click(object sender, RoutedEventArgs e)
@@ -210,21 +244,16 @@ namespace CMD_BOX_GUI.UI.Views
             card.CountLabel.Text = count == 0 ? "0 tệp" : $"📂 {count} tệp";
             card.CountLabel.SetResourceReference(TextBlock.ForegroundProperty, count > 0 ? "AccentSuccess" : "TextSecondary");
 
-            UpdateGlobalRunButton();
+            Actions.Refresh();
         }
-
-        private bool _isStopping;
 
         public string RunButtonText => _cards.TryGetValue(_activeCardKey, out var card)
                 ? $"▶ Chạy: {card.Title} ({card.Files.Count})"
                 : "▶ Chạy (0)";
 
         public string RunButtonToolTip => "Thực thi tác vụ của Card đang chọn";
-        public bool IsBusy => _isRunning;
-        public bool IsStopping => _isStopping;
-        public event Action? ActionStateChanged;
-
-        private void UpdateGlobalRunButton() => ActionStateChanged?.Invoke();
+        public bool IsBusy => _cts != null;
+        public bool IsStopping => _cts?.IsCancellationRequested == true;
 
         // =========================================================================
         // 3. THỰC THI CHUYỂN ĐỔI HÀNG LOẠT
@@ -256,14 +285,14 @@ namespace CMD_BOX_GUI.UI.Views
 
         private async Task ExecuteCardsAsync(IReadOnlyList<FileCardConfig> cardsToRun)
         {
-            if (_isRunning) return;
+            if (IsBusy) return;
 
             int totalFiles = cardsToRun.Sum(c => c.Files.Count);
             if (totalFiles == 0) return;
 
-            _isRunning = true;
-            _cts = new CancellationTokenSource();
-            SetControlsEnabled(false);
+            using var operation = new CancellationTokenSource();
+            _cts = operation;
+            Actions.Refresh();
 
 
             int processed = 0;
@@ -273,12 +302,12 @@ namespace CMD_BOX_GUI.UI.Views
             try
             {
                 var engineStatus = await _documentService.GetEngineStatusAsync();
-                _cts.Token.ThrowIfCancellationRequested();
+                operation.Token.ThrowIfCancellationRequested();
 
                 if (!engineStatus.HasAnyEngine)
                 {
                     MessageBox.Show(
-                        "Chưa tìm thấy Microsoft Word hoặc LibreOffice. Mở tab Cấu hình trong Xử lý file để chọn soffice.exe nếu đã cài LibreOffice.",
+                        "Chưa tìm thấy Microsoft Word hoặc LibreOffice. Mở cấu hình bên dưới để chọn soffice.exe nếu đã cài LibreOffice.",
                         "Thiếu Engine Chuyển Đổi",
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning);
@@ -289,18 +318,18 @@ namespace CMD_BOX_GUI.UI.Views
                 {
                     foreach (var inputPath in card.Files.ToList())
                     {
-                        _cts.Token.ThrowIfCancellationRequested();
+                        operation.Token.ThrowIfCancellationRequested();
 
                         processed++;
                         string fileName = Path.GetFileName(inputPath);
 
                         try
                         {
-                            string outDir = GetDefaultOutputDirectory();
+                            string outDir = OutputPath.DefaultDirectory();
                             Directory.CreateDirectory(outDir);
                             _lastOutputDirectory = outDir;
 
-                            bool ok = await card.ProcessFileAsync(inputPath, outDir, _cts.Token);
+                            bool ok = await card.ProcessFileAsync(inputPath, outDir, operation.Token);
                             if (ok)
                             {
                                 successCount++;
@@ -311,7 +340,7 @@ namespace CMD_BOX_GUI.UI.Views
                                 failCount++;
                             }
                         }
-                        catch (Exception ex) when (ex is not OperationCanceledException || !_cts.IsCancellationRequested)
+                        catch (Exception ex) when (ex is not OperationCanceledException || !operation.IsCancellationRequested)
                         {
                             failCount++;
                             Logger.Error($"[File] [{card.Title}] Lỗi xử lý {fileName}: {ex.Message}");
@@ -322,16 +351,14 @@ namespace CMD_BOX_GUI.UI.Views
 
                 Logger.Success($"[File] Hoàn tất xử lý {processed} tệp (Thành công: {successCount}, Lỗi: {failCount}).");
             }
-            catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+            catch (OperationCanceledException) when (operation.IsCancellationRequested)
             {
                 Logger.Warning("[File] Đã dừng tác vụ theo yêu cầu người dùng.");
             }
             finally
             {
-                _cts?.Dispose();
                 _cts = null;
-                _isRunning = false;
-                SetControlsEnabled(true);
+                Actions.Refresh();
             }
         }
 
@@ -342,59 +369,14 @@ namespace CMD_BOX_GUI.UI.Views
             UpdateCardCountDisplay(activeCard);
         }
 
-        public void OpenLastOutput()
-        {
-            string target = !string.IsNullOrWhiteSpace(_lastOutputDirectory) && Directory.Exists(_lastOutputDirectory)
-                ? _lastOutputDirectory
-                : GetDefaultOutputDirectory();
-
-            if (Directory.Exists(target))
-            {
-                Process.Start(new ProcessStartInfo { FileName = target, UseShellExecute = true });
-                return;
-            }
-
-            MessageBox.Show("Chưa tìm thấy thư mục Tải xuống (Downloads).", "Thông Báo", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-
-        private static string GetDefaultOutputDirectory()
-        {
-            string downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-            return Directory.Exists(downloads)
-                ? downloads
-                : Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-        }
-
-        // =========================================================================
-        // 4. TRẠNG THÁI ENGINE & HELPERS
-        // =========================================================================
+        public string OutputDirectory => Directory.Exists(_lastOutputDirectory)
+            ? _lastOutputDirectory
+            : OutputPath.DefaultDirectory();
 
         public void StopBatch()
         {
             _cts?.Cancel();
-            _isStopping = true;
-            ActionStateChanged?.Invoke();
-        }
-
-        private void SetControlsEnabled(bool enabled)
-        {
-            if (enabled) _isStopping = false;
-            ActionStateChanged?.Invoke();
-        }
-
-        private static string BuildUniqueOutputPath(string outDir, string inputPath, string targetExt)
-        {
-            string baseName = Path.GetFileNameWithoutExtension(inputPath);
-            string ext = targetExt.StartsWith('.') ? targetExt : "." + targetExt;
-            string candidate = Path.Combine(outDir, $"{baseName}{ext}");
-
-            int idx = 1;
-            while (File.Exists(candidate))
-            {
-                candidate = Path.Combine(outDir, $"{baseName}_{idx}{ext}");
-                idx++;
-            }
-            return candidate;
+            Actions.Refresh();
         }
     }
 }
