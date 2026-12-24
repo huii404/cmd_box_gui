@@ -90,7 +90,6 @@ public partial class MainWindow
             case Feature.Studio:
                 SwitchToModule("Studio");
                 view = _studioView;
-                if (feature.Target == "TxtFfmpegPathInfo") _studioView.FfmpegSettings.IsExpanded = true;
                 break;
             case Feature.Files:
                 SwitchToModule("Files");
@@ -99,8 +98,19 @@ public partial class MainWindow
                     _fileToolsView.SetActiveCard(feature.Target[5..]);
                 break;
             case "Profile":
-                SwitchToModule("Review");
+                SwitchToModule("Settings");
+                _settingsView.SelectTab("profile");
                 view = _reviewView;
+                break;
+            case "Cài đặt":
+                SwitchToModule("Settings");
+                _settingsView.SelectTab(feature.Target switch
+                {
+                    "Card_hotkeys" => "hotkeys",
+                    "Card_ffmpeg" or "Card_document_engine" => "tools",
+                    _ => "appearance"
+                });
+                view = _settingsView;
                 break;
             case "Thanh trạng thái":
                 view = this;

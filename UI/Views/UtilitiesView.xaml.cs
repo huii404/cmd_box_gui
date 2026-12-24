@@ -35,6 +35,8 @@ public partial class UtilitiesView : UserControl
 
     private void RunClick(object sender, RoutedEventArgs e) => Run(true);
     private void RunText(object sender, RoutedEventArgs e) => Run(false);
+    internal void ToggleAutoClick() => Run(true);
+    internal void ToggleSpamText() => Run(false);
 
     private async void Run(bool click)
     {

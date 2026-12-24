@@ -14,6 +14,9 @@ namespace CMD_BOX_GUI.UI.Views
 {
     public partial class FileToolsView : UserControl, IProcessingActions
     {
+        private const string BulkRenameKey = "bulk_rename";
+        private const string DefaultRenameHint = "{type}_{datetime}_{fp6} • Fast Fingerprint chống trùng • Nhấn hoặc kéo thả thư mục";
+
         private sealed class FileCardConfig
         {
             public string Key { get; init; } = string.Empty;
@@ -27,40 +30,15 @@ namespace CMD_BOX_GUI.UI.Views
         }
 
         private readonly DocumentService _documentService = new();
-        private async void BtnRefreshEngine_Click(object sender, RoutedEventArgs e) => await RefreshDocumentEngineStatusAsync(true);
+        internal DocumentService DocumentService => _documentService;
 
-        private async void BtnBrowseLibreOffice_Click(object sender, RoutedEventArgs e)
-        {
-            var dlg = new OpenFileDialog
-            {
-                Title = "Chọn tệp soffice.exe (LibreOffice)",
-                Filter = "LibreOffice (soffice.exe)|soffice.exe|All Files (*.*)|*.*"
-            };
-
-            if (dlg.ShowDialog() == true && File.Exists(dlg.FileName))
-            {
-                _documentService.SetManualLibreOfficePath(dlg.FileName);
-                await RefreshDocumentEngineStatusAsync(true);
-            }
-        }
-
-        private async Task RefreshDocumentEngineStatusAsync(bool force)
-        {
-            var status = await _documentService.GetEngineStatusAsync(force);
-            TxtWordEngineInfo.Text = status.IsWordAvailable
-                ? "Microsoft Word (COM): Sẵn sàng ✓"
-                : "Microsoft Word (COM): Chưa cài đặt";
-
-            TxtLibreOfficePathInfo.Text = status.IsLibreOfficeAvailable
-                ? $"LibreOffice (soffice.exe): Sẵn sàng ✓ ({status.LibreOfficePath})"
-                : "LibreOffice (soffice.exe): Không tìm thấy trong PATH hoặc Program Files.";
-        }
-
-        private bool _engineChecked;
         private readonly Dictionary<string, FileCardConfig> _cards = new(StringComparer.OrdinalIgnoreCase);
         private string _activeCardKey = "word_to_pdf";
         private CancellationTokenSource? _cts;
         private string? _lastOutputDirectory;
+
+        private string? _renameFolder;
+        private List<BulkRenamePreviewItem> _renamePreview = new();
 
         private const string WordFilter = "Tài liệu Word|*.docx;*.doc;*.rtf;*.odt|All Files (*.*)|*.*";
         private const string PdfFilter = "Tài liệu PDF|*.pdf|All Files (*.*)|*.*";
@@ -69,19 +47,9 @@ namespace CMD_BOX_GUI.UI.Views
         {
             InitializeComponent();
             Actions.Attach(this);
-            Loaded += async (_, _) =>
-            {
-                if (_engineChecked) return;
-                _engineChecked = true;
-                await RefreshDocumentEngineStatusAsync(false);
-            };
             InitializeCardRegistry();
             SetActiveCard("word_to_pdf");
         }
-
-        // =========================================================================
-        // 1. ĐĂNG KÝ CARD CHỨC NĂNG FILE
-        // =========================================================================
 
         private void InitializeCardRegistry()
         {
@@ -116,34 +84,30 @@ namespace CMD_BOX_GUI.UI.Views
             });
         }
 
-        private void RegisterCard(FileCardConfig card)
-        {
-            _cards[card.Key] = card;
-        }
-
-        // =========================================================================
-        // 2. CHỌN CARD & NẠP TỆP
-        // =========================================================================
+        private void RegisterCard(FileCardConfig card) => _cards[card.Key] = card;
 
         private void Card_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
             if (sender is FrameworkElement fe && fe.Tag is string key)
-            {
                 SetActiveCard(key);
-            }
         }
 
         internal void SetActiveCard(string key)
         {
-            if (!_cards.ContainsKey(key)) return;
-            _activeCardKey = key;
+            bool isBulkRename = string.Equals(key, BulkRenameKey, StringComparison.OrdinalIgnoreCase);
+            if (!isBulkRename && !_cards.ContainsKey(key)) return;
+
+            _activeCardKey = isBulkRename ? BulkRenameKey : key;
 
             foreach (var card in _cards.Values)
             {
-                bool isSelected = string.Equals(card.Key, key, StringComparison.OrdinalIgnoreCase);
+                bool isSelected = !isBulkRename && string.Equals(card.Key, key, StringComparison.OrdinalIgnoreCase);
                 card.CardBorder.SetResourceReference(Border.BorderBrushProperty, isSelected ? "AccentCyan" : "BorderSubtle");
                 card.CardBorder.BorderThickness = new Thickness(isSelected ? 1.5 : 1);
             }
+
+            Card_bulk_rename.SetResourceReference(Border.BorderBrushProperty, isBulkRename ? "AccentCyan" : "BorderSubtle");
+            Card_bulk_rename.BorderThickness = new Thickness(isBulkRename ? 1.5 : 1);
 
             Actions.Refresh();
         }
@@ -163,9 +127,7 @@ namespace CMD_BOX_GUI.UI.Views
             };
 
             if (dlg.ShowDialog() == true && dlg.FileNames.Length > 0)
-            {
                 AddFilesToCard(card, dlg.FileNames);
-            }
         }
 
         private void Card_Drop(object sender, DragEventArgs e)
@@ -178,18 +140,51 @@ namespace CMD_BOX_GUI.UI.Views
             SetActiveCard(key);
             var valid = SystemCore.ExpandAndFilterPaths(dropped, card.FileFilter).ToArray();
             if (valid.Length > 0)
-            {
                 AddFilesToCard(card, valid);
-            }
             e.Handled = true;
         }
 
-        /// <summary>
-        /// Tiếp nhận tệp từ bên ngoài (MainWindow kéo thả hoặc mở nhanh)
-        /// </summary>
+        private async void BulkRenameCard_Click(object sender, RoutedEventArgs e)
+        {
+            SetActiveCard(BulkRenameKey);
+            if (IsBusy) return;
+
+            var dlg = new OpenFolderDialog
+            {
+                Title = "Chọn thư mục chứa tệp cần đổi tên"
+            };
+            if (!string.IsNullOrWhiteSpace(_renameFolder) && Directory.Exists(_renameFolder))
+                dlg.InitialDirectory = _renameFolder;
+
+            if (dlg.ShowDialog(Window.GetWindow(this)) == true && !string.IsNullOrWhiteSpace(dlg.FolderName))
+                await LoadRenameFolderAsync(dlg.FolderName);
+        }
+
+        private async void BulkRename_Drop(object sender, DragEventArgs e)
+        {
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+            if (e.Data.GetData(DataFormats.FileDrop) is not string[] dropped || dropped.Length == 0) return;
+
+            SetActiveCard(BulkRenameKey);
+            if (IsBusy) return;
+
+            string? folder = dropped.FirstOrDefault(Directory.Exists) ?? Path.GetDirectoryName(dropped[0]);
+            if (!string.IsNullOrWhiteSpace(folder))
+                await LoadRenameFolderAsync(folder);
+            e.Handled = true;
+        }
+
         public void ImportExternalFiles(string[] files)
         {
             if (files == null || files.Length == 0) return;
+
+            if (string.Equals(_activeCardKey, BulkRenameKey, StringComparison.OrdinalIgnoreCase))
+            {
+                string? folder = files.FirstOrDefault(Directory.Exists) ?? Path.GetDirectoryName(files[0]);
+                if (!string.IsNullOrWhiteSpace(folder))
+                    _ = LoadRenameFolderAsync(folder);
+                return;
+            }
 
             var docs = SystemCore.ExpandAndFilterPaths(files, DocumentService.IsWordDocument).ToArray();
             var pdfs = SystemCore.ExpandAndFilterPaths(files, DocumentService.IsPdfDocument).ToArray();
@@ -227,15 +222,8 @@ namespace CMD_BOX_GUI.UI.Views
             }
 
             UpdateCardCountDisplay(card);
-            if (added > 0)
-            {
-                Logger.Info($"[File] [{card.Title}] Đã nạp {added} tệp.");
-            }
-
-            if (rejected > 0)
-            {
-                Logger.Warning($"[{card.Title}] Bỏ qua {rejected} tệp không hợp lệ.");
-            }
+            if (added > 0) Logger.Info($"[File] [{card.Title}] Đã nạp {added} tệp.");
+            if (rejected > 0) Logger.Warning($"[{card.Title}] Bỏ qua {rejected} tệp không hợp lệ.");
         }
 
         private void UpdateCardCountDisplay(FileCardConfig card)
@@ -243,24 +231,43 @@ namespace CMD_BOX_GUI.UI.Views
             int count = card.Files.Count;
             card.CountLabel.Text = count == 0 ? "0 tệp" : $"📂 {count} tệp";
             card.CountLabel.SetResourceReference(TextBlock.ForegroundProperty, count > 0 ? "AccentSuccess" : "TextSecondary");
-
             Actions.Refresh();
         }
 
-        public string RunButtonText => _cards.TryGetValue(_activeCardKey, out var card)
-                ? $"▶ Chạy: {card.Title} ({card.Files.Count})"
-                : "▶ Chạy (0)";
+        private void UpdateBulkRenameBadge()
+        {
+            int count = _renamePreview.Count;
+            TxtCount_bulk_rename.Text = count == 0 ? "0 tệp" : $"📂 {count:N0} tệp";
+            TxtCount_bulk_rename.SetResourceReference(TextBlock.ForegroundProperty, count > 0 ? "AccentSuccess" : "TextSecondary");
+        }
+
+        public string RunButtonText
+        {
+            get
+            {
+                if (string.Equals(_activeCardKey, BulkRenameKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    int ready = _renamePreview.Count(i => !i.IsUnchanged && !i.HasConflict);
+                    return $"▶ Chạy: Đổi tên ({ready:N0})";
+                }
+                return _cards.TryGetValue(_activeCardKey, out var card)
+                    ? $"▶ Chạy: {card.Title} ({card.Files.Count})"
+                    : "▶ Chạy (0)";
+            }
+        }
 
         public string RunButtonToolTip => "Thực thi tác vụ của Card đang chọn";
         public bool IsBusy => _cts != null;
         public bool IsStopping => _cts?.IsCancellationRequested == true;
 
-        // =========================================================================
-        // 3. THỰC THI CHUYỂN ĐỔI HÀNG LOẠT
-        // =========================================================================
-
         public async Task RunActiveCardAsync()
         {
+            if (string.Equals(_activeCardKey, BulkRenameKey, StringComparison.OrdinalIgnoreCase))
+            {
+                await RunBulkRenameAsync();
+                return;
+            }
+
             if (!_cards.TryGetValue(_activeCardKey, out var activeCard)) return;
 
             if (activeCard.Files.Count == 0)
@@ -273,14 +280,107 @@ namespace CMD_BOX_GUI.UI.Views
                 };
 
                 if (dlg.ShowDialog() == true && dlg.FileNames.Length > 0)
-                {
                     AddFilesToCard(activeCard, dlg.FileNames);
-                }
 
                 if (activeCard.Files.Count == 0) return;
             }
 
             await ExecuteCardsAsync(new[] { activeCard });
+        }
+
+        private async Task LoadRenameFolderAsync(string rawFolder, CancellationToken token = default)
+        {
+            string folder = BulkRenameService.NormalizeFolderPath(rawFolder);
+            if (!Directory.Exists(folder))
+            {
+                Logger.Warning($"[Đổi tên] Không tìm thấy thư mục: {folder}");
+                return;
+            }
+
+            _renameFolder = folder;
+            TxtBulkRenameSummary.Text = $"Đang quét: {folder}";
+
+            try
+            {
+                var result = await BulkRenameService.BuildPreviewAsync(new BulkRenameOptions
+                {
+                    FolderPath = folder,
+                    IncludeSubfolders = false,
+                    Template = "{type}_{datetime}_{fp6}",
+                    StripDiacritics = true,
+                    ReplaceSpaces = true,
+                    ResolveCollisions = true,
+                    UseLastWriteTime = true
+                }, token);
+
+                _renamePreview = result.Items;
+                UpdateBulkRenameBadge();
+                TxtBulkRenameSummary.Text =
+                    $"{folder} • {result.ReadyCount:N0} tệp đổi • Tránh trùng: {result.AutoResolvedCount:N0} • Trùng FP: {result.DuplicateFingerprintCount:N0}";
+                Logger.Info($"[Đổi tên] Đã quét {_renamePreview.Count:N0} tệp trong {result.ElapsedMs} ms (đổi: {result.ReadyCount:N0}, tự tránh trùng: {result.AutoResolvedCount:N0}, trùng tên: {result.ConflictCount:N0}, trùng FP: {result.DuplicateFingerprintCount:N0}).");
+                Actions.Refresh();
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                Logger.Warning("[Đổi tên] Đã dừng quét thư mục.");
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Đổi tên] {ex.Message}");
+                TxtBulkRenameSummary.Text = DefaultRenameHint;
+            }
+        }
+
+        private async Task RunBulkRenameAsync()
+        {
+            if (IsBusy) return;
+
+            if (string.IsNullOrWhiteSpace(_renameFolder) || !Directory.Exists(_renameFolder))
+            {
+                var dlg = new OpenFolderDialog { Title = "Chọn thư mục chứa tệp cần đổi tên" };
+                if (dlg.ShowDialog(Window.GetWindow(this)) != true || string.IsNullOrWhiteSpace(dlg.FolderName))
+                    return;
+                _renameFolder = BulkRenameService.NormalizeFolderPath(dlg.FolderName);
+            }
+
+            using var operation = new CancellationTokenSource();
+            _cts = operation;
+            Actions.Refresh();
+
+            try
+            {
+                if (_renamePreview.Count == 0)
+                    await LoadRenameFolderAsync(_renameFolder, operation.Token);
+
+                int ready = _renamePreview.Count(i => !i.IsUnchanged && !i.HasConflict);
+                if (ready == 0)
+                {
+                    Logger.Info("[Đổi tên] Không có tệp nào cần đổi tên.");
+                    return;
+                }
+
+                var result = await BulkRenameService.ExecuteAsync(_renamePreview, operation.Token);
+                Logger.Success($"[Đổi tên] Hoàn tất: Đã đổi {result.Renamed:N0}, bỏ qua {result.Skipped:N0}, lỗi {result.Failed:N0}.");
+                TelemetryDbService.RecordUsage("file_bulk_rename", "Đổi tên hàng loạt", "Xử Lý File", $"{result.Renamed:N0} tệp");
+
+                _renamePreview.Clear();
+                UpdateBulkRenameBadge();
+                TxtBulkRenameSummary.Text = $"Đã đổi {result.Renamed:N0} tệp • Bỏ qua: {result.Skipped:N0} • Lỗi: {result.Failed:N0}";
+            }
+            catch (OperationCanceledException) when (operation.IsCancellationRequested)
+            {
+                Logger.Warning("[Đổi tên] Đã dừng tác vụ theo yêu cầu người dùng.");
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Đổi tên] {ex.Message}");
+            }
+            finally
+            {
+                _cts = null;
+                Actions.Refresh();
+            }
         }
 
         private async Task ExecuteCardsAsync(IReadOnlyList<FileCardConfig> cardsToRun)
@@ -294,7 +394,6 @@ namespace CMD_BOX_GUI.UI.Views
             _cts = operation;
             Actions.Refresh();
 
-
             int processed = 0;
             int successCount = 0;
             int failCount = 0;
@@ -307,7 +406,7 @@ namespace CMD_BOX_GUI.UI.Views
                 if (!engineStatus.HasAnyEngine)
                 {
                     MessageBox.Show(
-                        "Chưa tìm thấy Microsoft Word hoặc LibreOffice. Mở cấu hình bên dưới để chọn soffice.exe nếu đã cài LibreOffice.",
+                        "Chưa tìm thấy Microsoft Word hoặc LibreOffice. Mở Profile & Cài đặt → Công cụ & Dữ liệu để chọn soffice.exe nếu đã cài LibreOffice.",
                         "Thiếu Engine Chuyển Đổi",
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning);
@@ -345,7 +444,6 @@ namespace CMD_BOX_GUI.UI.Views
                             failCount++;
                             Logger.Error($"[File] [{card.Title}] Lỗi xử lý {fileName}: {ex.Message}");
                         }
-
                     }
                 }
 
@@ -364,14 +462,34 @@ namespace CMD_BOX_GUI.UI.Views
 
         public void ClearActiveCard()
         {
+            if (string.Equals(_activeCardKey, BulkRenameKey, StringComparison.OrdinalIgnoreCase))
+            {
+                _renameFolder = null;
+                _renamePreview.Clear();
+                UpdateBulkRenameBadge();
+                TxtBulkRenameSummary.Text = DefaultRenameHint;
+                Actions.Refresh();
+                return;
+            }
+
             if (!_cards.TryGetValue(_activeCardKey, out var activeCard)) return;
             activeCard.Files.Clear();
             UpdateCardCountDisplay(activeCard);
         }
 
-        public string OutputDirectory => Directory.Exists(_lastOutputDirectory)
-            ? _lastOutputDirectory
-            : OutputPath.DefaultDirectory();
+        public string OutputDirectory
+        {
+            get
+            {
+                if (string.Equals(_activeCardKey, BulkRenameKey, StringComparison.OrdinalIgnoreCase) &&
+                    !string.IsNullOrWhiteSpace(_renameFolder) && Directory.Exists(_renameFolder))
+                    return _renameFolder;
+
+                return Directory.Exists(_lastOutputDirectory)
+                    ? _lastOutputDirectory
+                    : OutputPath.DefaultDirectory();
+            }
+        }
 
         public void StopBatch()
         {

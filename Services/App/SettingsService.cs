@@ -82,6 +82,45 @@ namespace CMD_BOX_GUI.Services
             lock (_lock)
             {
                 Current.IsDarkMode = isDark;
+                Current.SkinId = isDark ? "dark" : "light";
+                SaveSettings();
+            }
+        }
+
+        public static void UpdateSkin(string skinId, bool isDark)
+        {
+            lock (_lock)
+            {
+                Current.SkinId = skinId;
+                Current.IsDarkMode = isDark;
+                SaveSettings();
+            }
+        }
+
+        public static void UpdateTerminalFontSize(double size)
+        {
+            lock (_lock)
+            {
+                Current.TerminalFontSize = Math.Clamp(size, 10, 20);
+                SaveSettings();
+            }
+        }
+
+        public static void UpdateHotkey(string actionId, string gesture)
+        {
+            lock (_lock)
+            {
+                Current.Hotkeys ??= CMD_BOX_GUI.Models.AppSettings.CreateDefaultHotkeys();
+                Current.Hotkeys[actionId] = gesture;
+                SaveSettings();
+            }
+        }
+
+        public static void ResetHotkeys()
+        {
+            lock (_lock)
+            {
+                Current.Hotkeys = CMD_BOX_GUI.Models.AppSettings.CreateDefaultHotkeys();
                 SaveSettings();
             }
         }

@@ -24,10 +24,9 @@ internal sealed record Feature(string Title, string Section, string Target, stri
         new("Âm thanh video", Studio, "Card_video_audio", "tat am thanh mute tang giam am luong volume"),
         new("Tốc độ video", Studio, "Card_video_speed", "toc do cham nhanh slow motion timelapse speed"),
         new("Ghép khung ảnh", Studio, "Card_collage_images", "ghep anh nhieu khung luoi collage grid"),
-        new("Cấu hình FFmpeg", Studio, "TxtFfmpegPathInfo", "duong dan"),
         new("Word sang PDF", Files, "Card_word_to_pdf", "chuyen doc docx libreoffice"),
         new("PDF sang Word", Files, "Card_pdf_to_word", "chuyen pdf docx word libreoffice"),
-        new("Cấu hình LibreOffice", Files, "TxtLibreOfficePathInfo", "soffice"),
+        new("Đổi tên hàng loạt", Files, "Card_bulk_rename", "rename bulk doi ten file explorer fingerprint"),
         new("Quick Clean", "Dọn rác", "BtnCleanQuick", "don nhanh xoa rac temp dns thung rac"),
         new("Deep Clean PRO", "Dọn rác", "BtnCleanPro", "don sau windows cache"),
         new("Dọn Windows.old", "Dọn rác", "BtnCleanWindowsOld", "xoa ban cu"),
@@ -42,7 +41,12 @@ internal sealed record Feature(string Title, string Section, string Target, stri
         new("Báo cáo pin", "Thanh trạng thái", "BtnStatusBattery", "battery laptop"),
         new("Cập nhật ứng dụng", "Profile", "BtnCheck", "github update phien ban"),
         new("Thống kê sử dụng", "Profile", "TxtTotalUses", "ho so dung luong"),
-        new("Nhật ký hoạt động", "Profile", "IcRecentLogs", "lich su log")
+        new("Nhật ký hoạt động", "Profile", "IcRecentLogs", "lich su log"),
+        new("Skin giao diện", "Cài đặt", "Card_skins", "theme mau sac dark light dracula nord catppuccin matrix"),
+        new("Phím tắt tùy chỉnh", "Cài đặt", "Card_hotkeys", "hotkey shortcut phim tat"),
+        new("Cỡ chữ Terminal", "Cài đặt", "Card_app_behavior", "terminal font size"),
+        new("Cấu hình FFmpeg", "Cài đặt", "Card_ffmpeg", "duong dan ffmpeg media"),
+        new("Cấu hình Word & LibreOffice", "Cài đặt", "Card_document_engine", "soffice word libreoffice")
     ];
 
     internal static Feature[] Find(string query)

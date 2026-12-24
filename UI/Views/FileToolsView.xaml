@@ -6,18 +6,14 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              mc:Ignorable="d"
              d:DesignHeight="720" d:DesignWidth="960">
-
     <DockPanel Margin="16">
         <Border DockPanel.Dock="Top" Style="{StaticResource CardPanel}" Padding="6" Margin="0,0,0,10">
             <views:ProcessingActions x:Name="Actions"/>
         </Border>
-        <!-- ================= MAIN CARD WORKSPACE ================= -->
+
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0" Margin="0,0,0,8">
-                    <TextBlock Text="Chuyển đổi tài liệu" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
-                </Border>
-                <!-- Card 1: Chuyển Word -> PDF (Tối giản 1 khối duy nhất vì không có setting phụ) -->
+                <!-- Card 1: Chuyển Word -> PDF -->
                 <Border x:Name="Card_word_to_pdf" Style="{StaticResource DropFeatureCard}" Padding="0" Tag="word_to_pdf" Drop="Card_Drop" MouseLeftButtonDown="Card_MouseLeftButtonDown">
                     <Button Style="{StaticResource SingleCardButton}" Tag="word_to_pdf" Click="CardPickFiles_Click" ToolTip="Nhấn để chọn nhiều tệp Word (.docx, .doc, .rtf, .odt) hoặc kéo thả vào Card">
                         <DockPanel>
@@ -31,6 +27,7 @@
                         </DockPanel>
                     </Button>
                 </Border>
+
                 <!-- Card 2: Chuyển PDF -> Word -->
                 <Border x:Name="Card_pdf_to_word" Style="{StaticResource DropFeatureCard}" Padding="0" Tag="pdf_to_word" Drop="Card_Drop" MouseLeftButtonDown="Card_MouseLeftButtonDown">
                     <Button Style="{StaticResource SingleCardButton}" Tag="pdf_to_word" Click="CardPickFiles_Click" ToolTip="Nhấn để chọn nhiều tệp PDF (.pdf) hoặc kéo thả vào Card">
@@ -45,27 +42,20 @@
                         </DockPanel>
                     </Button>
                 </Border>
-                <Border Style="{StaticResource InfoFeatureCard}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="Cấu hình Word và LibreOffice" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,6"/>
-                            <TextBlock x:Name="TxtWordEngineInfo" Text="Microsoft Word: Đang kiểm tra..." FontSize="11" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,3"/>
-                            <TextBlock x:Name="TxtLibreOfficePathInfo" Text="LibreOffice (soffice.exe): Đang kiểm tra..." FontSize="11" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
-                        </StackPanel>
-                        <Grid Grid.Column="1" Grid.IsSharedSizeScope="True" VerticalAlignment="Center">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" SharedSizeGroup="DocEngineBtn"/>
-                                <ColumnDefinition Width="8"/>
-                                <ColumnDefinition Width="*" SharedSizeGroup="DocEngineBtn"/>
-                            </Grid.ColumnDefinitions>
-                            <Button Grid.Column="0" Content="📂 Chọn soffice.exe..." Style="{StaticResource SecondaryButton}" Height="30" MinWidth="136" Padding="12,0" FontSize="11" Click="BtnBrowseLibreOffice_Click"/>
-                            <Button Grid.Column="2" Content="🔄 Kiểm Tra Lại" Style="{StaticResource SecondaryButton}" Height="30" MinWidth="136" Padding="12,0" FontSize="11" Click="BtnRefreshEngine_Click"/>
-                        </Grid>
-                    </Grid>
+
+                <!-- Card 3: Đổi tên hàng loạt (Card cứng đồng bộ như card dọn rác) -->
+                <Border x:Name="Card_bulk_rename" Style="{StaticResource DropFeatureCard}" Padding="0" Tag="bulk_rename" Drop="BulkRename_Drop" MouseLeftButtonDown="Card_MouseLeftButtonDown">
+                    <Button Style="{StaticResource SingleCardButton}" Click="BulkRenameCard_Click" ToolTip="Nhấn để chọn thư mục hoặc kéo thả thư mục vào Card, rồi bấm Chạy">
+                        <DockPanel>
+                            <Border Style="{StaticResource FileCountBadge}" DockPanel.Dock="Right" Margin="12,0,0,0">
+                                <TextBlock x:Name="TxtCount_bulk_rename" Text="0 tệp"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="🏷️ Đổi tên hàng loạt" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                <TextBlock x:Name="TxtBulkRenameSummary" Text="{}{type}_{datetime}_{fp6} • Fast Fingerprint chống trùng • Nhấn hoặc kéo thả thư mục" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
                 </Border>
             </StackPanel>
         </ScrollViewer>

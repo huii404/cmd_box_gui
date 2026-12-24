@@ -26,6 +26,8 @@ namespace CMD_BOX_GUI
         private MediaView _studioView => field ??= new();
         private FileToolsView _fileToolsView => field ??= new();
         private ReviewView _reviewView => field ??= new();
+        private SettingsView _settingsView => field ??= CreateSettingsView();
+        private readonly HotkeyService _hotkeyService = new();
 
         private readonly ObservableCollection<WorkspaceTabItem> _openTabs = new();
         private string _currentModule = "Optimizer";
@@ -58,6 +60,8 @@ namespace CMD_BOX_GUI
             TabStripItems.ItemsSource = _openTabs;
 
             TxtAppVersion.Text = GetAppVersionLabel();
+            TxtTerminal.FontSize = Math.Clamp(SettingsService.Current.TerminalFontSize, 10, 20);
+            ThemeService.SkinChanged += OnSkinChanged;
             UpdateThemeUIState();
 
             // Hiển thị module chính mặc định (System Optimizer) trực tiếp, không tạo thẻ tab
@@ -108,7 +112,7 @@ namespace CMD_BOX_GUI
                 "Utilities" => _utilitiesView,
                 "Studio" => _studioView,
                 "Files" => _fileToolsView,
-                "Review" => _reviewView,
+                "Review" or "Settings" => _settingsView,
                 _ => _optimizerView
             };
 
@@ -229,7 +233,9 @@ namespace CMD_BOX_GUI
             if (NavUtilities != null) NavUtilities.IsChecked = string.Equals(activeId, "Utilities", StringComparison.OrdinalIgnoreCase);
             if (NavStudio != null) NavStudio.IsChecked = string.Equals(activeId, "Studio", StringComparison.OrdinalIgnoreCase);
             if (NavFiles != null) NavFiles.IsChecked = string.Equals(activeId, "Files", StringComparison.OrdinalIgnoreCase);
-            if (NavReview != null) NavReview.IsChecked = string.Equals(activeId, "Review", StringComparison.OrdinalIgnoreCase);
+            if (NavSettings != null) NavSettings.IsChecked =
+                string.Equals(activeId, "Settings", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(activeId, "Review", StringComparison.OrdinalIgnoreCase);
         }
 
         // ================= SỰ KIỆN TAB BAR & SIDEBAR =================
@@ -507,23 +513,28 @@ namespace CMD_BOX_GUI
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
             if (HandleSearchKey(e)) { e.Handled = true; return; }
-            if (Keyboard.Modifiers == ModifierKeys.Control)
+            if (HotkeyService.Matches(e, "toggle_sidebar"))
             {
-                switch (e.Key)
-                {
-                    case Key.B:
-                        BtnToggleSidebar_Click(this, new RoutedEventArgs());
-                        e.Handled = true;
-                        break;
-                    case Key.W:
-                        if (_activeTab != null) CloseTab(_activeTab);
-                        e.Handled = true;
-                        break;
-                    case Key.J:
-                        ToggleTerminalVisibility();
-                        e.Handled = true;
-                        break;
-                }
+                BtnToggleSidebar_Click(this, new RoutedEventArgs());
+                e.Handled = true;
+                return;
+            }
+            if (HotkeyService.Matches(e, "toggle_terminal"))
+            {
+                ToggleTerminalVisibility();
+                e.Handled = true;
+                return;
+            }
+            if (HotkeyService.Matches(e, "toggle_theme"))
+            {
+                BtnToggleTheme_Click(this, new RoutedEventArgs());
+                e.Handled = true;
+                return;
+            }
+            if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.W)
+            {
+                if (_activeTab != null) CloseTab(_activeTab);
+                e.Handled = true;
             }
         }
 
@@ -641,6 +652,37 @@ namespace CMD_BOX_GUI
         {
             base.OnSourceInitialized(e);
             UpdateWindowTitleBarTheme();
+            _hotkeyService.Attach(this, OnGlobalHotkeyTriggered);
+        }
+
+        private SettingsView CreateSettingsView()
+        {
+            var view = new SettingsView(_reviewView, () => _studioView.MediaService, () => _fileToolsView.DocumentService);
+            view.HotkeysChanged += () => _hotkeyService.ReloadGlobalHotkeys();
+            view.TerminalFontSizeChanged += size => TxtTerminal.FontSize = size;
+            return view;
+        }
+
+        private void OnGlobalHotkeyTriggered(string actionId)
+        {
+            Dispatcher.InvokeAsync(() =>
+            {
+                switch (actionId)
+                {
+                    case "toggle_autoclick":
+                        _utilitiesView.ToggleAutoClick();
+                        break;
+                    case "toggle_spamtext":
+                        _utilitiesView.ToggleSpamText();
+                        break;
+                }
+            });
+        }
+
+        private void OnSkinChanged(ThemeSkin skin)
+        {
+            UpdateThemeUIState();
+            UpdateWindowTitleBarTheme();
         }
 
         private void BtnToggleTheme_Click(object sender, RoutedEventArgs e)
@@ -668,8 +710,9 @@ namespace CMD_BOX_GUI
                 NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, ref useDark, sizeof(int));
             }
 
-            // Đồng bộ màu nền thanh tiêu đề Windows 11 với BgSecondary (#252526 / #E9ECEF, định dạng COLORREF 0x00BBGGRR)
-            int captionColor = ThemeService.IsDarkMode ? 0x00262525 : 0x00EFECE9;
+            // Đồng bộ màu nền thanh tiêu đề Windows 11 với BgSecondary của Skin hiện tại (định dạng COLORREF 0x00BBGGRR)
+            var bg = ThemeService.CurrentSkin.Palette["BgSecondary"];
+            int captionColor = (bg.B << 16) | (bg.G << 8) | bg.R;
             NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_CAPTION_COLOR, ref captionColor, sizeof(int));
         }
 
@@ -695,6 +738,8 @@ namespace CMD_BOX_GUI
 
         protected override void OnClosed(EventArgs e)
         {
+            ThemeService.SkinChanged -= OnSkinChanged;
+            _hotkeyService.Dispose();
             _batteryTimer.Stop();
             _logBatchTimer.Stop();
             base.OnClosed(e);

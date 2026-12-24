@@ -1,128 +1,164 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 
 namespace CMD_BOX_GUI.Services
 {
+    public sealed record ThemeSkin(
+        string Id,
+        string Name,
+        string Description,
+        bool IsDark,
+        Dictionary<string, Color> Palette)
+    {
+        public Color PreviewBg => Palette["BgPrimary"];
+        public Color PreviewCard => Palette["BgCard"];
+        public Color PreviewAccent => Palette["AccentCyan"];
+        public Brush PreviewBgBrush => new SolidColorBrush(PreviewBg);
+        public Brush PreviewCardBrush => new SolidColorBrush(PreviewCard);
+        public Brush PreviewAccentBrush => new SolidColorBrush(PreviewAccent);
+    }
+
     public static class ThemeService
     {
         public static bool IsDarkMode { get; private set; } = true;
+        public static string CurrentSkinId { get; private set; } = "dark";
+        public static event Action<ThemeSkin>? SkinChanged;
 
-        private static readonly Dictionary<string, Color> DarkPalette = new()
+        private static Color Hex(string value) => (Color)ColorConverter.ConvertFromString(value);
+
+        private static Dictionary<string, Color> MakePalette(
+            string bgPrimary, string bgSecondary, string bgCard, string bgCardHover, string bgInput,
+            string tabBg, string tabBorder, string borderSubtle, string activeBorder,
+            string textPrimary, string textSecondary, string textMuted,
+            string accentPrimary, string accentPrimaryHover, string accentSuccess, string accentDanger, string accentCyan,
+            string statusBg, string statusFg, string terminalBg, string terminalText) => new()
         {
-            { "BgPrimary", (Color)ColorConverter.ConvertFromString("#1E1E1E") },
-            { "BgSecondary", (Color)ColorConverter.ConvertFromString("#252526") },
-            { "ActivityBarActiveBorder", (Color)ColorConverter.ConvertFromString("#007ACC") },
+            ["BgPrimary"] = Hex(bgPrimary),
+            ["BgSecondary"] = Hex(bgSecondary),
+            ["ActivityBarActiveBorder"] = Hex(activeBorder),
 
-            { "EditorTabBg", (Color)ColorConverter.ConvertFromString("#2D2D2D") },
-            { "EditorTabActiveBg", (Color)ColorConverter.ConvertFromString("#1E1E1E") },
-            { "EditorTabBorder", (Color)ColorConverter.ConvertFromString("#252526") },
+            ["EditorTabBg"] = Hex(tabBg),
+            ["EditorTabActiveBg"] = Hex(bgPrimary),
+            ["EditorTabBorder"] = Hex(tabBorder),
 
-            { "StatusBarBg", (Color)ColorConverter.ConvertFromString("#007ACC") },
-            { "StatusBarFg", (Color)ColorConverter.ConvertFromString("#FFFFFF") },
+            ["StatusBarBg"] = Hex(statusBg),
+            ["StatusBarFg"] = Hex(statusFg),
 
-            { "BgCard", (Color)ColorConverter.ConvertFromString("#252526") },
-            { "BgCardHover", (Color)ColorConverter.ConvertFromString("#2A2D2E") },
-            { "BgInput", (Color)ColorConverter.ConvertFromString("#3C3C3C") },
+            ["BgCard"] = Hex(bgCard),
+            ["BgCardHover"] = Hex(bgCardHover),
+            ["BgInput"] = Hex(bgInput),
 
-            { "BorderSubtle", (Color)ColorConverter.ConvertFromString("#3C3C3C") },
-            { "BorderActive", (Color)ColorConverter.ConvertFromString("#007ACC") },
+            ["BorderSubtle"] = Hex(borderSubtle),
+            ["BorderActive"] = Hex(activeBorder),
 
-            { "TextPrimary", (Color)ColorConverter.ConvertFromString("#CCCCCC") },
-            { "TextSecondary", (Color)ColorConverter.ConvertFromString("#969696") },
-            { "TextMuted", (Color)ColorConverter.ConvertFromString("#6A737D") },
+            ["TextPrimary"] = Hex(textPrimary),
+            ["TextSecondary"] = Hex(textSecondary),
+            ["TextMuted"] = Hex(textMuted),
 
-            { "AccentPrimary", (Color)ColorConverter.ConvertFromString("#0E639C") },
-            { "AccentPrimaryHover", (Color)ColorConverter.ConvertFromString("#1177BB") },
-            { "AccentSuccess", (Color)ColorConverter.ConvertFromString("#89D185") },
-            { "AccentDanger", (Color)ColorConverter.ConvertFromString("#F14C4C") },
-            { "AccentCyan", (Color)ColorConverter.ConvertFromString("#4FC1FF") },
+            ["AccentPrimary"] = Hex(accentPrimary),
+            ["AccentPrimaryHover"] = Hex(accentPrimaryHover),
+            ["AccentSuccess"] = Hex(accentSuccess),
+            ["AccentDanger"] = Hex(accentDanger),
+            ["AccentCyan"] = Hex(accentCyan),
 
-            { "TerminalBg", (Color)ColorConverter.ConvertFromString("#181818") },
-            { "TerminalText", (Color)ColorConverter.ConvertFromString("#4EC9B0") }
+            ["TerminalBg"] = Hex(terminalBg),
+            ["TerminalText"] = Hex(terminalText)
         };
 
-        private static readonly Dictionary<string, Color> LightPalette = new()
-        {
-            // Màu nền chính: Xám sáng dịu mắt #EAECEF (giảm chói, êm mắt)
-            { "BgPrimary", (Color)ColorConverter.ConvertFromString("#EAECEF") },
-            // Sidebar và Header: Xám bạc nhẹ #E1E4E8
-            { "BgSecondary", (Color)ColorConverter.ConvertFromString("#E1E4E8") },
-            { "ActivityBarActiveBorder", (Color)ColorConverter.ConvertFromString("#0969DA") },
+        public static IReadOnlyList<ThemeSkin> Skins { get; } =
+        [
+            new("dark", "VS Code Dark", "Tối cổ điển, tương phản cân bằng", true, MakePalette(
+                "#1E1E1E", "#252526", "#252526", "#2A2D2E", "#3C3C3C",
+                "#2D2D2D", "#252526", "#3C3C3C", "#007ACC",
+                "#CCCCCC", "#969696", "#6A737D",
+                "#0E639C", "#1177BB", "#89D185", "#F14C4C", "#4FC1FF",
+                "#007ACC", "#FFFFFF", "#181818", "#4EC9B0")),
 
-            { "EditorTabBg", (Color)ColorConverter.ConvertFromString("#D7DBE0") },
-            { "EditorTabActiveBg", (Color)ColorConverter.ConvertFromString("#F3F4F6") },
-            { "EditorTabBorder", (Color)ColorConverter.ConvertFromString("#C9CFD6") },
+            new("light", "Light Classic", "Sáng dịu mắt, dễ nhìn ban ngày", false, MakePalette(
+                "#EAECEF", "#E1E4E8", "#F2F4F7", "#E6E9EE", "#E4E7EC",
+                "#D7DBE0", "#C9CFD6", "#CFD5DC", "#0969DA",
+                "#1F2328", "#57606A", "#6E7781",
+                "#0969DA", "#0858B8", "#1A7F37", "#CF222E", "#0969DA",
+                "#0969DA", "#FFFFFF", "#E3E6EA", "#1F2328")),
 
-            { "StatusBarBg", (Color)ColorConverter.ConvertFromString("#0969DA") },
-            { "StatusBarFg", (Color)ColorConverter.ConvertFromString("#FFFFFF") },
+            new("catppuccin", "Catppuccin Mocha", "Tím trầm pastel ấm áp, dịu mắt", true, MakePalette(
+                "#1E1E2E", "#181825", "#24273A", "#313244", "#363A4F",
+                "#181825", "#313244", "#45475A", "#CBA6F7",
+                "#CDD6F4", "#A6ADC8", "#7F849C",
+                "#8839EF", "#9B5CF6", "#A6E3A1", "#F38BA8", "#CBA6F7",
+                "#313244", "#CDD6F4", "#11111B", "#A6E3A1")),
 
-            // Khối Cards & Panels: Trắng dịu #F2F4F7 nổi nhẹ trên nền xám với viền mềm #CFD5DC
-            { "BgCard", (Color)ColorConverter.ConvertFromString("#F2F4F7") },
-            { "BgCardHover", (Color)ColorConverter.ConvertFromString("#E6E9EE") },
-            { "BgInput", (Color)ColorConverter.ConvertFromString("#E4E7EC") },
+            new("nord", "Nord Frost", "Xanh băng Bắc Âu, tối giản", true, MakePalette(
+                "#2E3440", "#272C36", "#3B4252", "#434C5E", "#434C5E",
+                "#272C36", "#3B4252", "#4C566A", "#88C0D0",
+                "#ECEFF4", "#D8DEE9", "#8E99AD",
+                "#5E81AC", "#6F94C2", "#A3BE8C", "#BF616A", "#88C0D0",
+                "#3B4252", "#ECEFF4", "#242933", "#88C0D0")),
 
-            { "BorderSubtle", (Color)ColorConverter.ConvertFromString("#CFD5DC") },
-            { "BorderActive", (Color)ColorConverter.ConvertFromString("#0969DA") },
+            new("dracula", "Dracula", "Tím đêm cá tính, điểm nhấn hồng", true, MakePalette(
+                "#282A36", "#21222C", "#2F3241", "#383A4C", "#44475A",
+                "#21222C", "#343746", "#44475A", "#BD93F9",
+                "#F8F8F2", "#BFBFBF", "#7C82A0",
+                "#6272A4", "#7686BC", "#50FA7B", "#FF5555", "#FF79C6",
+                "#44475A", "#F8F8F2", "#1E1F29", "#50FA7B")),
 
-            // Chữ: Đen than chì tự nhiên #1F2328 dễ đọc, không gây mỏi mắt
-            { "TextPrimary", (Color)ColorConverter.ConvertFromString("#1F2328") },
-            { "TextSecondary", (Color)ColorConverter.ConvertFromString("#57606A") },
-            { "TextMuted", (Color)ColorConverter.ConvertFromString("#6E7781") },
+            new("tokyo-night", "Tokyo Night", "Xanh đêm đô thị, hiện đại", true, MakePalette(
+                "#1A1B26", "#16161E", "#24283B", "#292E42", "#2F3549",
+                "#16161E", "#292E42", "#3B4261", "#7AA2F7",
+                "#C0CAF5", "#9AA5CE", "#6A7296",
+                "#3D59A1", "#4B6BBF", "#9ECE6A", "#F7768E", "#7DCFFF",
+                "#24283B", "#C0CAF5", "#13141C", "#7DCFFF")),
 
-            { "AccentPrimary", (Color)ColorConverter.ConvertFromString("#0969DA") },
-            { "AccentPrimaryHover", (Color)ColorConverter.ConvertFromString("#0858B8") },
-            { "AccentSuccess", (Color)ColorConverter.ConvertFromString("#1A7F37") },
-            { "AccentDanger", (Color)ColorConverter.ConvertFromString("#CF222E") },
-            { "AccentCyan", (Color)ColorConverter.ConvertFromString("#0969DA") },
+            new("matrix", "Terminal Matrix", "Đen sâu & xanh lục kiểu hacker", true, MakePalette(
+                "#0D110E", "#090D0A", "#121A14", "#18241B", "#1C291F",
+                "#090D0A", "#1E3022", "#203825", "#00E676",
+                "#D8F5DD", "#7FB58A", "#4A7553",
+                "#1B5E20", "#2E7D32", "#00E676", "#FF5252", "#00E676",
+                "#0F2914", "#B9F6CA", "#060906", "#00E676"))
+        ];
 
-            { "TerminalBg", (Color)ColorConverter.ConvertFromString("#E3E6EA") },
-            { "TerminalText", (Color)ColorConverter.ConvertFromString("#1F2328") }
-        };
+        public static ThemeSkin CurrentSkin =>
+            Skins.FirstOrDefault(s => s.Id.Equals(CurrentSkinId, StringComparison.OrdinalIgnoreCase)) ?? Skins[0];
 
-        /// <summary>
-        /// Khởi tạo đảm bảo các SolidColorBrush trong Application.Current.Resources không bị Freeze
-        /// </summary>
         public static void Initialize()
         {
-            // Đọc cài đặt đã lưu từ file config.json
-            bool savedTheme = SettingsService.Current.IsDarkMode;
-            SetTheme(savedTheme, saveSetting: false);
+            string savedSkin = SettingsService.Current.SkinId;
+            if (string.IsNullOrWhiteSpace(savedSkin) || !Skins.Any(s => s.Id.Equals(savedSkin, StringComparison.OrdinalIgnoreCase)))
+                savedSkin = SettingsService.Current.IsDarkMode ? "dark" : "light";
+
+            ApplySkin(savedSkin, saveSetting: false);
         }
 
-        /// <summary>
-        /// Chuyển đổi giữa chế độ Sáng và Tối, tự động cập nhật bảng màu trên toàn bộ ứng dụng
-        /// </summary>
-        public static void SetTheme(bool darkMode, bool saveSetting = true)
+        public static void ApplySkin(string skinId, bool saveSetting = true)
         {
-            IsDarkMode = darkMode;
+            var skin = Skins.FirstOrDefault(s => s.Id.Equals(skinId, StringComparison.OrdinalIgnoreCase)) ?? Skins[0];
+            CurrentSkinId = skin.Id;
+            IsDarkMode = skin.IsDark;
+
             if (saveSetting)
+                SettingsService.UpdateSkin(skin.Id, skin.IsDark);
+
+            if (Application.Current?.Resources != null)
             {
-                SettingsService.UpdateTheme(darkMode);
-            }
-
-            var palette = darkMode ? DarkPalette : LightPalette;
-
-            if (Application.Current?.Resources == null) return;
-
-            foreach (var kvp in palette)
-            {
-                if (Application.Current.Resources[kvp.Key] is SolidColorBrush brush && !brush.IsFrozen)
+                foreach (var kvp in skin.Palette)
                 {
-                    brush.Color = kvp.Value;
-                }
-                else
-                {
-                    // Nếu brush chưa tồn tại hoặc bị frozen, gán brush mới có thể chỉnh sửa
-                    Application.Current.Resources[kvp.Key] = new SolidColorBrush(kvp.Value);
+                    if (Application.Current.Resources[kvp.Key] is SolidColorBrush brush && !brush.IsFrozen)
+                        brush.Color = kvp.Value;
+                    else
+                        Application.Current.Resources[kvp.Key] = new SolidColorBrush(kvp.Value);
                 }
             }
+
+            SkinChanged?.Invoke(skin);
         }
+
+        public static void SetTheme(bool darkMode, bool saveSetting = true)
+            => ApplySkin(darkMode ? "dark" : "light", saveSetting);
 
         public static void ToggleTheme()
-        {
-            SetTheme(!IsDarkMode, saveSetting: true);
-        }
+            => SetTheme(!IsDarkMode, saveSetting: true);
     }
 }

@@ -8,7 +8,19 @@ namespace CMD_BOX_GUI.Models
     public class AppSettings
     {
         public bool IsDarkMode { get; set; } = true;
+        public string SkinId { get; set; } = "dark";
+        public double TerminalFontSize { get; set; } = 12;
+        public Dictionary<string, string> Hotkeys { get; set; } = CreateDefaultHotkeys();
         public DateTime LastSavedTime { get; set; } = DateTime.Now;
+
+        public static Dictionary<string, string> CreateDefaultHotkeys() => new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["toggle_autoclick"] = "F6",
+            ["toggle_spamtext"] = "F7",
+            ["toggle_theme"] = "Ctrl+Shift+T",
+            ["toggle_terminal"] = "Ctrl+J",
+            ["toggle_sidebar"] = "Ctrl+B"
+        };
     }
 
     public class WorkspaceTabItem : INotifyPropertyChanged

@@ -95,33 +95,7 @@ namespace CMD_BOX_GUI.UI.Views
         }
 
         private readonly MediaService _mediaService = new();
-        private async void FfmpegSettings_Expanded(object sender, RoutedEventArgs e) =>
-            await RefreshFfmpegStatusAsync(false);
-
-        private async void BtnRefreshFfmpeg_Click(object sender, RoutedEventArgs e) => await RefreshFfmpegStatusAsync(true);
-
-        private async void BtnBrowseFfmpeg_Click(object sender, RoutedEventArgs e)
-        {
-            var dlg = new OpenFileDialog
-            {
-                Title = "Chọn tệp ffmpeg.exe",
-                Filter = "FFmpeg Executable (ffmpeg.exe)|ffmpeg.exe|All Files (*.*)|*.*"
-            };
-
-            if (dlg.ShowDialog() == true && File.Exists(dlg.FileName))
-            {
-                _mediaService.SetManualFfmpegPath(dlg.FileName);
-                await RefreshFfmpegStatusAsync(true);
-            }
-        }
-
-        private async Task RefreshFfmpegStatusAsync(bool force)
-        {
-            var status = await _mediaService.GetFFmpegStatusAsync(force);
-            TxtFfmpegPathInfo.Text = status.isAvailable
-                ? $"Đang sử dụng: {status.path}"
-                : "Chưa tìm thấy ffmpeg.exe.";
-        }
+        internal MediaService MediaService => _mediaService;
         private readonly Dictionary<string, MediaTaskConfig> _tasks = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<MediaTaskConfig> _taskOrder = new();
         private readonly ObservableCollection<MediaQueueItem> _queueItems = new();

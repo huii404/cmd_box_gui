@@ -287,23 +287,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
-                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <Expander x:Name="FfmpegSettings" Grid.Row="2" Header="Cấu hình media · FFmpeg"
-                          Foreground="{DynamicResource TextPrimary}" FontSize="12" Margin="0,8,0,0"
-                          Expanded="FfmpegSettings_Expanded">
-                    <StackPanel Margin="2,6,2,0">
-                        <TextBlock x:Name="TxtFfmpegPathInfo" Text="Đang kiểm tra…" TextTrimming="CharacterEllipsis"
-                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
-                                   Foreground="{DynamicResource TextSecondary}" FontSize="11"/>
-                        <UniformGrid Columns="2" Margin="0,6,0,0">
-                            <Button Content="Chọn FFmpeg" Style="{StaticResource SecondaryButton}" Click="BtnBrowseFfmpeg_Click"
-                                    Padding="5,0" Height="28" FontSize="11" Margin="0,0,3,0"/>
-                            <Button Content="Kiểm tra lại" Style="{StaticResource SecondaryButton}" Click="BtnRefreshFfmpeg_Click"
-                                    Padding="5,0" Height="28" FontSize="11" Margin="3,0,0,0"/>
-                        </UniformGrid>
-                    </StackPanel>
-                </Expander>
 
                 <!-- Header (fixed spacing) -->
                 <DockPanel Grid.Row="0" Margin="0,0,0,9">

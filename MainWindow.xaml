@@ -227,11 +227,11 @@
                                     <TextBlock Text="Xử lý file" Style="{StaticResource ModuleLabel}"/>
                                 </StackPanel>
                             </RadioButton>
-                            <RadioButton x:Name="NavReview" Style="{StaticResource SidebarNavButton}"
-                                         ToolTip="Profile" Tag="Review" Click="SidebarModule_Click">
+                            <RadioButton x:Name="NavSettings" Style="{StaticResource SidebarNavButton}"
+                                         ToolTip="Profile &amp; Cài đặt" Tag="Settings" Click="SidebarModule_Click">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="📊" Style="{StaticResource ModuleIcon}"/>
-                                    <TextBlock Text="Profile" Style="{StaticResource ModuleLabel}"/>
+                                    <TextBlock Text="⚙️" Style="{StaticResource ModuleIcon}"/>
+                                    <TextBlock Text="Profile &amp; Cài đặt" Style="{StaticResource ModuleLabel}"/>
                                 </StackPanel>
                             </RadioButton>
                         </StackPanel>
