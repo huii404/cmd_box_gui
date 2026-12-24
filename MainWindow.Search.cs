@@ -100,7 +100,7 @@ public partial class MainWindow
             case "Profile":
                 SwitchToModule("Settings");
                 _settingsView.SelectTab("profile");
-                view = _reviewView;
+                view = _settingsView.Profile;
                 break;
             case "Cài đặt":
                 SwitchToModule("Settings");

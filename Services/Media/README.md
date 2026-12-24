@@ -1,7 +1,7 @@
 # Xử lý media
 
 - `MediaSteps.cs` — Chọn định dạng, đặt tên và thực thi từng bước từ cấu hình Studio.
-- `MediaPipeline.cs` — Chạy từng lô, nối các bước và dọn tệp tạm.
+- `MediaPipeline.cs` — Chạy từng lô, sắp thứ tự nối/ghép theo tệp gốc trước khi gom các đoạn đã xử lý, nối các bước và dọn tệp tạm.
 - `MediaService.cs` — Tìm FFmpeg, đọc thời lượng và thông số nén.
 - `MediaFormats.cs` — Nhận diện ảnh và video theo đuôi tệp.
 - `MediaTrim.cs` — Cắt đoạn video và đọc khung xem trước.

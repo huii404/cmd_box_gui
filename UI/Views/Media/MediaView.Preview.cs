@@ -13,7 +13,6 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using CMD_BOX_GUI.Core;
 using CMD_BOX_GUI.Services;
-using CMD_BOX_GUI.UI.Dialogs;
 using Microsoft.Win32;
 
 namespace CMD_BOX_GUI.UI.Views
@@ -228,16 +227,5 @@ namespace CMD_BOX_GUI.UI.Views
 
         internal static string FormatDuration(TimeSpan ts) =>
             ts.TotalHours >= 1 ? $"{(int)ts.TotalHours:00}:{ts.Minutes:00}:{ts.Seconds:00}" : ts.ToString(@"mm\:ss");
-
-        private static string FormatFileSize(long bytes)
-        {
-            if (bytes < 1024) return $"{bytes} B";
-            double kb = bytes / 1024.0;
-            if (kb < 1024) return $"{kb:0.#} KB";
-            double mb = kb / 1024.0;
-            if (mb < 1024) return $"{mb:0.#} MB";
-            return $"{mb / 1024.0:0.##} GB";
-        }
-
     }
 }

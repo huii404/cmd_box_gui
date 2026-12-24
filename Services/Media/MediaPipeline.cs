@@ -8,7 +8,8 @@ internal sealed class MediaPipeline(
     Func<string> createFolder,
     Action<string, string, string> recordUsage,
     Func<List<string>, CancellationToken, Task<HashSet<string>?>> join,
-    Func<List<string>, CancellationToken, Task<HashSet<string>?>> collage)
+    Func<List<string>, CancellationToken, Task<HashSet<string>?>> collage,
+    string[] joinOrder, string[] imageOrder, string[] videoOrder)
 {
     internal sealed record Step(string Key, string Title, string ShortLabel, bool IsChainable,
         Func<string, bool> FileFilter, Func<string, string, CancellationToken, Task<string[]>> RunAsync);
@@ -27,6 +28,15 @@ internal sealed class MediaPipeline(
             (Status, Busy, Completed) = (status, busy, completed);
             report(status, busy);
         }
+    }
+
+    // Keep outputs from each source together, including multiple trim segments.
+    private static List<string> OrderedOutputs(IEnumerable<KeyValuePair<Job, string[]>> group, string[] order)
+    {
+        var ranks = order.Select((path, index) => (path, index))
+            .ToDictionary(x => x.path, x => x.index, StringComparer.OrdinalIgnoreCase);
+        return group.OrderBy(pair => ranks.GetValueOrDefault(pair.Key.FullPath, int.MaxValue))
+            .SelectMany(pair => pair.Value).ToList();
     }
 
     public async Task<int> RunAsync(IReadOnlyList<Job> jobs, CancellationToken ct)
@@ -80,7 +90,7 @@ internal sealed class MediaPipeline(
             ct.ThrowIfCancellationRequested();
             if (pendingJoin.Count > 0)
             {
-                var candidates = pendingJoin.Values.SelectMany(paths => paths).ToList();
+                var candidates = OrderedOutputs(pendingJoin, joinOrder);
                 if (candidates.Count < 2)
                 {
                     Logger.Warning("[Nối video] Cần ít nhất 2 video.");
@@ -103,7 +113,7 @@ internal sealed class MediaPipeline(
             ct.ThrowIfCancellationRequested();
             foreach (var group in pendingCollage.GroupBy(pair => MediaService.IsVideoFile(pair.Value[0])))
             {
-                var candidates = group.SelectMany(pair => pair.Value).ToList();
+                var candidates = OrderedOutputs(group, group.Key ? videoOrder : imageOrder);
                 var incompleteJoins = group.Where(pair => pendingJoin.ContainsKey(pair.Key) && !pair.Key.Completed)
                     .ToDictionary(pair => pair.Key, pair => pair.Key.Status);
                 foreach (var pair in group) pair.Key.SetStatus("Đang ghép khung", true);

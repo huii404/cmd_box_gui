@@ -1,11 +1,11 @@
-<UserControl x:Class="CMD_BOX_GUI.UI.Views.ReviewView"
+<UserControl x:Class="CMD_BOX_GUI.UI.Views.ProfileView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              mc:Ignorable="d"
              d:DesignHeight="720" d:DesignWidth="920"
-             Loaded="ReviewView_Loaded">
+             Loaded="ProfileView_Loaded">
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -51,7 +51,7 @@
                         <Border Width="72" Height="72" CornerRadius="36"
                                 Background="{DynamicResource BgInput}"
                                 BorderBrush="{DynamicResource BgCard}" BorderThickness="4">
-                            <TextBlock x:Name="TxtAvatarEmoji" Text="🧑‍💻" FontSize="32" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <TextBlock Text="🧑‍💻" FontSize="32" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <Border Width="16" Height="16" CornerRadius="8"
                                 Background="{DynamicResource AccentSuccess}"

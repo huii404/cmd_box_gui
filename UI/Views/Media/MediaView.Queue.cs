@@ -13,7 +13,6 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using CMD_BOX_GUI.Core;
 using CMD_BOX_GUI.Services;
-using CMD_BOX_GUI.UI.Dialogs;
 using Microsoft.Win32;
 
 namespace CMD_BOX_GUI.UI.Views
@@ -69,6 +68,10 @@ namespace CMD_BOX_GUI.UI.Views
             SaveQueue();
             _trimPlans.Remove(path);
             _joinedFiles.Remove(path);
+            _joinFiles.Remove(item.FullPath);
+            _imageOrder.Remove(item.FullPath);
+            _videoOrder.Remove(item.FullPath);
+            SyncActiveDockFromQueue();
 
             UpdateQueueChrome();
             if (_queueItems.Count == 0) ClearPreview();
@@ -96,6 +99,7 @@ namespace CMD_BOX_GUI.UI.Views
             }
 
             UpdateQueueChrome();
+            SyncActiveDockFromQueue();
         }
 
         private void Workspace_Drop(object sender, DragEventArgs e) => HandleDrop(e);
@@ -186,6 +190,7 @@ namespace CMD_BOX_GUI.UI.Views
             SyncInspectorFromSelection();
             Actions.Refresh();
 
+            if (added > 0) SyncActiveDockFromQueue();
             if (added > 0)
                 Logger.Info($"[Media] Đã nạp {added} tệp vào hàng đợi (Tổng: {_queueItems.Count} tệp).");
             if (rejected > 0)
@@ -236,7 +241,7 @@ namespace CMD_BOX_GUI.UI.Views
             try
             {
                 var info = new FileInfo(path);
-                if (info.Exists) sizeText = FormatFileSize(info.Length);
+                if (info.Exists) sizeText = SystemCore.FormatBytes(info.Length);
             }
             catch (Exception error) { Logger.Warning($"[Media] Đọc kích thước {path}: {error.Message}"); }
 
@@ -342,6 +347,7 @@ namespace CMD_BOX_GUI.UI.Views
             if (selected.Count > 0) SaveQueue();
             SyncInspectorFromSelection();
             Actions.Refresh();
+            OnTaskToggledForDock(key, isOn);
         }
 
         private void BtnStepUp_Click(object sender, RoutedEventArgs e)
@@ -411,6 +417,7 @@ namespace CMD_BOX_GUI.UI.Views
             Logger.Info($"[Media] Áp dụng cho {applied} tệp, giữ nguyên {_queueItems.Count - applied} tệp không tương thích.");
             SyncInspectorFromSelection();
             Actions.Refresh();
+            SyncActiveDockFromQueue();
         }
 
         private void SyncInspectorFromSelection()

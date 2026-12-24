@@ -88,7 +88,7 @@ namespace CMD_BOX_GUI.Services
             }
         }
 
-        private void UnregisterAll()
+        internal void UnregisterAll()
         {
             if (_hwnd != IntPtr.Zero)
             {

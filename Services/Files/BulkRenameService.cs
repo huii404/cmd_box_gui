@@ -61,14 +61,14 @@ namespace CMD_BOX_GUI.Services
         private static readonly Regex InvalidCharsRegex = new(@"[\\/:*?""<>|]", RegexOptions.Compiled);
         private static readonly Regex MultiUnderscoreRegex = new(@"_{2,}", RegexOptions.Compiled);
 
-        private static readonly HashSet<string> ImageExts = new(StringComparer.OrdinalIgnoreCase)
-            { ".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".avif", ".bmp", ".gif", ".tif", ".tiff", ".raw", ".dng", ".cr2", ".nef", ".arw" };
-        private static readonly HashSet<string> VideoExts = new(StringComparer.OrdinalIgnoreCase)
-            { ".mp4", ".mov", ".mkv", ".avi", ".wmv", ".webm", ".flv", ".m4v", ".3gp", ".mts", ".m2ts", ".ts" };
+        private static readonly HashSet<string> ExtraImageExts = new(StringComparer.OrdinalIgnoreCase)
+            { ".raw", ".dng", ".cr2", ".nef", ".arw" };
+        private static readonly HashSet<string> ExtraVideoExts = new(StringComparer.OrdinalIgnoreCase)
+            { ".mts", ".m2ts" };
         private static readonly HashSet<string> AudioExts = new(StringComparer.OrdinalIgnoreCase)
             { ".mp3", ".wav", ".flac", ".aac", ".m4a", ".ogg", ".opus", ".wma" };
         private static readonly HashSet<string> DocExts = new(StringComparer.OrdinalIgnoreCase)
-            { ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".rtf", ".odt", ".txt", ".md", ".csv" };
+            { ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".md", ".csv" };
         private static readonly HashSet<string> ArchiveExts = new(StringComparer.OrdinalIgnoreCase)
             { ".zip", ".rar", ".7z", ".tar", ".gz", ".bz2" };
 
@@ -450,10 +450,11 @@ namespace CMD_BOX_GUI.Services
 
         private static string GetTypeTag(string ext)
         {
-            if (ImageExts.Contains(ext)) return "IMG";
-            if (VideoExts.Contains(ext)) return "VID";
+            string probe = "f" + ext;
+            if (MediaService.IsImageFile(probe) || ExtraImageExts.Contains(ext)) return "IMG";
+            if (MediaService.IsVideoFile(probe) || ExtraVideoExts.Contains(ext)) return "VID";
             if (AudioExts.Contains(ext)) return "AUD";
-            if (DocExts.Contains(ext)) return "DOC";
+            if (DocumentService.IsSupportedDocument(probe) || DocExts.Contains(ext)) return "DOC";
             if (ArchiveExts.Contains(ext)) return "ARC";
             return "FILE";
         }
@@ -513,15 +514,7 @@ namespace CMD_BOX_GUI.Services
         {
             string text = value.Trim();
             if (stripDiacritics)
-            {
-                var sb = new StringBuilder(text.Length);
-                foreach (char c in text.Normalize(NormalizationForm.FormD))
-                {
-                    if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
-                        sb.Append(c == 'đ' ? 'd' : c == 'Đ' ? 'D' : c);
-                }
-                text = sb.ToString();
-            }
+                text = SystemCore.RemoveDiacritics(text);
 
             text = InvalidCharsRegex.Replace(text, "_");
             if (replaceSpaces)

@@ -8,9 +8,9 @@ using Microsoft.Data.Sqlite;
 
 namespace CMD_BOX_GUI.UI.Views
 {
-    public partial class ReviewView : UserControl
+    public partial class ProfileView : UserControl
     {
-        public ReviewView()
+        public ProfileView()
         {
             InitializeComponent();
             Unloaded += (_, _) =>
@@ -26,7 +26,7 @@ namespace CMD_BOX_GUI.UI.Views
         private CancellationTokenSource? _check;
         private bool _installed;
 
-        private async void ReviewView_Loaded(object sender, RoutedEventArgs e)
+        private async void ProfileView_Loaded(object sender, RoutedEventArgs e)
         {
             var refresh = RefreshDataAsync();
             TxtVersion.Text = $"v{AppUpdateService.Current}";

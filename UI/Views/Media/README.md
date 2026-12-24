@@ -1,11 +1,11 @@
 # Studio ảnh & video
 
-- `MediaView.xaml` — Ba cột. Cột phải gồm khung thao tác phía trên và khung tác vụ kèm cấu hình FFmpeg phía dưới.
+- `MediaView.xaml` — Ba cột Hybrid NLE. Cột giữa chia dọc gồm khung Xem trước phía trên và **Inline Tool Dock chiều cao cố định** phía dưới (chỉ giữ nút chính, tối đa 3–4 nút/tab; không popup, không nút chạy lặp).
 - `MediaView.xaml.cs` — Gắn điều khiển với các bước trong [MediaSteps.cs](../../../Services/Media/MediaSteps.cs).
 - `MediaView.Queue.cs` — Lưu và khôi phục tệp, thứ tự tác vụ, mốc cắt và tùy chọn gộp đoạn.
 - `MediaView.Preview.cs` — Hiển thị ảnh và điều khiển phát video.
-- `MediaView.Dialogs.cs` — Mở hộp thoại cắt, nối và ghép ảnh. Lưu mốc cắt sau khi xác nhận.
-- `MediaView.Pipeline.cs` — Chạy hàng đợi và ghi nhớ thư mục xuất gần nhất.
+- `MediaView.Dock.cs` — Quản lý Inline Tool Dock (Cắt video, Nối video, Ghép khung, Định dạng, AI làm nét) trực tiếp ở nửa dưới cột giữa.
+- `MediaView.Pipeline.cs` — Chạy hàng đợi và ghi nhớ thư mục xuất gần nhất. Gỡ khỏi Dock chỉ bỏ tác vụ tương ứng. Thứ tự nối, ghép ảnh và ghép video được giữ riêng trong phiên. Tùy chọn dùng chung cả lô trừ mốc cắt và gộp đoạn.
 
 ---
 

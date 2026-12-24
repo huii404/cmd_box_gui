@@ -25,8 +25,8 @@ namespace CMD_BOX_GUI
         private UtilitiesView _utilitiesView => field ??= new();
         private MediaView _studioView => field ??= new();
         private FileToolsView _fileToolsView => field ??= new();
-        private ReviewView _reviewView => field ??= new();
-        private SettingsView _settingsView => field ??= CreateSettingsView();
+        private SettingsView? _settingsInstance;
+        private SettingsView _settingsView => _settingsInstance ??= CreateSettingsView();
         private readonly HotkeyService _hotkeyService = new();
 
         private readonly ObservableCollection<WorkspaceTabItem> _openTabs = new();
@@ -294,15 +294,13 @@ namespace CMD_BOX_GUI
 
         private void MenuOpenDownloads_Click(object sender, RoutedEventArgs e)
         {
-            string downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-            OpenFolderInExplorer(downloads, "thư mục Tải xuống");
+            OpenFolderInExplorer(OutputPath.DefaultDirectory(), "thư mục Tải xuống");
         }
 
         private void MenuOpenDataFolder_Click(object sender, RoutedEventArgs e)
         {
-            string dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CMD_BOX_GUI");
-            Directory.CreateDirectory(dataDir);
-            OpenFolderInExplorer(dataDir, "thư mục dữ liệu SQLite");
+            Directory.CreateDirectory(AppPaths.DataDirectory);
+            OpenFolderInExplorer(AppPaths.DataDirectory, "thư mục dữ liệu SQLite");
         }
 
         private static void OpenFolderInExplorer(string path, string label)
@@ -512,6 +510,7 @@ namespace CMD_BOX_GUI
 
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (_settingsInstance?.IsRecordingHotkey == true) return;
             if (HandleSearchKey(e)) { e.Handled = true; return; }
             if (HotkeyService.Matches(e, "toggle_sidebar"))
             {
@@ -657,8 +656,9 @@ namespace CMD_BOX_GUI
 
         private SettingsView CreateSettingsView()
         {
-            var view = new SettingsView(_reviewView, () => _studioView.MediaService, () => _fileToolsView.DocumentService);
-            view.HotkeysChanged += () => _hotkeyService.ReloadGlobalHotkeys();
+            var view = new SettingsView(() => _studioView.MediaService, () => _fileToolsView.DocumentService);
+            view.RecordingStarted += _hotkeyService.UnregisterAll;
+            view.HotkeysChanged += _hotkeyService.ReloadGlobalHotkeys;
             view.TerminalFontSizeChanged += size => TxtTerminal.FontSize = size;
             return view;
         }

@@ -9,7 +9,6 @@ using System.Windows;
 using System.Windows.Controls;
 using CMD_BOX_GUI.Core;
 using CMD_BOX_GUI.Services;
-using CMD_BOX_GUI.UI.Dialogs;
 
 namespace CMD_BOX_GUI.UI.Views
 {
@@ -57,16 +56,7 @@ namespace CMD_BOX_GUI.UI.Views
         private bool _autoColor;
         private bool _denoise;
 
-        private void ConfigureEnhance(object sender, RoutedEventArgs e)
-        {
-            var dialog = new EnhanceSettingsWindow(_autoColor, _denoise);
-            if (!DialogService.Show(this, dialog)) return;
-            _autoColor = dialog.AutoColorEnabled;
-            _denoise = dialog.UseDenoise;
-            EnhanceSettings.Content = $"AI 2× · {(_autoColor ? "Tự động màu" : "Cài đặt")}";
-        }
-
-        private MediaPipeline.Job CreateJob(MediaQueueItem item, MediaBatchOptions options, bool trimOnly)
+        private MediaPipeline.Job CreateJob(MediaQueueItem item, MediaBatchOptions options)
         {
             var segments = _trimPlans.GetValueOrDefault(item.FullPath, DefaultTrim).ToArray();
             bool merge = _joinedFiles.Contains(item.FullPath);
@@ -88,12 +78,11 @@ namespace CMD_BOX_GUI.UI.Views
                 return new(key, title, task.ShortLabel, task.IsChainable, task.FileFilter, Run);
             }
 
-            MediaPipeline.Step[] steps = trimOnly ? [Bind(_tasks["trim_video"])]
-                : item.AssignedTasks.Select(key => Bind(_tasks[key])).ToArray();
+            MediaPipeline.Step[] steps = item.AssignedTasks.Select(key => Bind(_tasks[key])).ToArray();
             return new(item.FullPath, steps, (status, busy) => Dispatcher.Invoke(() => item.SetStatus(status, busy)));
         }
 
-        private async Task ExecutePerFilePipelinesAsync(List<MediaQueueItem> items, bool trimOnly = false)
+        private async Task ExecutePerFilePipelinesAsync(List<MediaQueueItem> items)
         {
             if (IsBusy || items.Count == 0) return;
             var (audioMute, audioPercent) = ReadVideoAudioSettings();
@@ -103,7 +92,7 @@ namespace CMD_BOX_GUI.UI.Views
                 Math.Clamp((int)Math.Round(ParseDoubleOrDefault(TxtFrameCount.Text, 5)), 1, 200),
                 (CmbFrameFormat.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? ".png",
                 audioMute, audioPercent, videoSpeed);
-            var jobs = items.Select(item => CreateJob(item, options, trimOnly)).ToArray();
+            var jobs = items.Select(item => CreateJob(item, options)).ToArray();
 
             using var operation = new CancellationTokenSource();
             _cts = operation;
@@ -121,7 +110,8 @@ namespace CMD_BOX_GUI.UI.Views
             try
             {
                 var pipeline = new MediaPipeline(async () => (await _mediaService.GetFFmpegStatusAsync()).isAvailable,
-                    CreateFolder, _record, JoinAsync, (files, token) => CollageAsync(files, token));
+                    CreateFolder, _record, JoinAsync, CollageAsync,
+                    _joinFiles.ToArray(), _imageOrder.ToArray(), _videoOrder.ToArray());
                 int success = await pipeline.RunAsync(jobs, ct);
                 string summary = $"[Media] Hoàn tất {success}/{items.Count} tệp. Chưa hoàn tất: {items.Count - success}.";
                 if (success == items.Count) Logger.Success(summary);
@@ -160,6 +150,11 @@ namespace CMD_BOX_GUI.UI.Views
             SaveQueue();
             _trimPlans.Clear();
             _joinedFiles.Clear();
+            _joinFiles.Clear();
+            _imageOrder.Clear();
+            _videoOrder.Clear();
+            _collageThumbCache.Clear();
+            CloseDock();
             ClearPreview();
             UpdateQueueChrome();
             SyncInspectorFromSelection();
@@ -180,6 +175,7 @@ namespace CMD_BOX_GUI.UI.Views
         private void SetControlsEnabled(bool enabled)
         {
             PipelinePane.IsEnabled = enabled;
+            InlineDock.IsEnabled = enabled;
             Actions.Refresh();
         }
 
@@ -189,15 +185,6 @@ namespace CMD_BOX_GUI.UI.Views
             return double.TryParse(raw.Trim().Replace(',', '.'), NumberStyles.Any, CultureInfo.InvariantCulture, out double val)
                 ? val
                 : fallback;
-        }
-
-        private void BtnOpenFormatModal_Click(object sender, RoutedEventArgs e)
-        {
-            e.Handled = true;
-            var win = new FormatSettingsWindow(_isAutoFormatMode, _customImageFormat, _customVideoFormat, _customFormatQuality);
-            if (!DialogService.Show(this, win)) return;
-
-            SetFormat(win.IsAutoMode, win.ImageFormat, win.VideoFormat, win.QualityIndex);
         }
 
         internal void SetFormat(bool auto, string image, string video, int quality)
@@ -214,14 +201,12 @@ namespace CMD_BOX_GUI.UI.Views
             if (_isAutoFormatMode)
             {
                 TxtConvertModeSummary.Text = "Tự động: HEIC ➔ JPG • Video ➔ MP4";
-                BtnOpenFormatModal.Content = "Tùy chỉnh định dạng";
             }
             else
             {
                 string imgLabel = _customImageFormat == "auto" ? "Tự động" : _customImageFormat.ToUpperInvariant();
                 string vidLabel = _customVideoFormat == "keep" ? "Giữ gốc" : _customVideoFormat.ToUpperInvariant();
                 TxtConvertModeSummary.Text = $"Tùy chỉnh: Ảnh ➔ {imgLabel} • Video ➔ {vidLabel}";
-                BtnOpenFormatModal.Content = $"{imgLabel} / {vidLabel}";
             }
         }
 

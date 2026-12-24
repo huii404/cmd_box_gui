@@ -102,20 +102,22 @@ namespace CMD_BOX_GUI.UI.Views
         private readonly Func<DocumentService> _getDocumentService;
         private HotkeyRow? _recordingRow;
         private bool _initializing = true;
-        private bool _toolsChecked;
+        private int _ffmpegVersion;
+        private int _docVersion;
+        internal bool IsRecordingHotkey => _recordingRow != null;
+        internal event Action? RecordingStarted;
+        internal ProfileView Profile => field ??= new();
 
         public event Action? HotkeysChanged;
         public event Action<double>? TerminalFontSizeChanged;
 
         internal SettingsView(
-            ReviewView reviewView,
             Func<MediaService> getMediaService,
             Func<DocumentService> getDocumentService)
         {
             InitializeComponent();
             _getMediaService = getMediaService;
             _getDocumentService = getDocumentService;
-            ProfileHost.Content = reviewView;
 
             foreach (var skin in ThemeService.Skins)
             {
@@ -135,8 +137,19 @@ namespace CMD_BOX_GUI.UI.Views
             TxtTerminalFontSize.Text = $"{fontSize:0} px";
             UpdateActiveSkinText();
 
-            ThemeService.SkinChanged += OnExternalSkinChanged;
-            Unloaded += (_, _) => StopRecording();
+            Loaded += (_, _) =>
+            {
+                ThemeService.SkinChanged += OnExternalSkinChanged;
+                OnExternalSkinChanged(ThemeService.CurrentSkin);
+                SyncTabs();
+            };
+            Unloaded += (_, _) =>
+            {
+                ThemeService.SkinChanged -= OnExternalSkinChanged;
+                StopRecording();
+                _ffmpegVersion++;
+                _docVersion++;
+            };
             _initializing = false;
         }
 
@@ -170,9 +183,10 @@ namespace CMD_BOX_GUI.UI.Views
             PanelHotkeys.Visibility = TabHotkeys.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             PanelTools.Visibility = TabTools.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
 
-            if (TabTools.IsChecked == true && !_toolsChecked)
+            if (!IsLoaded) return;
+            ProfileHost.Content = TabProfile.IsChecked == true ? Profile : null;
+            if (TabTools.IsChecked == true)
             {
-                _toolsChecked = true;
                 _ = RefreshFfmpegStatusAsync(false);
                 _ = RefreshDocEngineStatusAsync(false);
             }
@@ -237,6 +251,7 @@ namespace CMD_BOX_GUI.UI.Views
             _recordingRow = row;
             row.IsRecording = true;
             btn.Focus();
+            RecordingStarted?.Invoke();
         }
 
         private void HotkeyButton_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -259,7 +274,6 @@ namespace CMD_BOX_GUI.UI.Views
                 SettingsService.UpdateHotkey(_recordingRow.Id, string.Empty);
                 Logger.Info($"[Phím tắt] Đã xóa phím tắt của '{_recordingRow.Label}'.");
                 StopRecording();
-                HotkeysChanged?.Invoke();
                 return;
             }
 
@@ -280,7 +294,6 @@ namespace CMD_BOX_GUI.UI.Views
             SettingsService.UpdateHotkey(_recordingRow.Id, gesture);
             Logger.Success($"[Phím tắt] '{_recordingRow.Label}' → {gesture}");
             StopRecording();
-            HotkeysChanged?.Invoke();
         }
 
         private void HotkeyButton_LostFocus(object sender, RoutedEventArgs e) => StopRecording();
@@ -291,6 +304,7 @@ namespace CMD_BOX_GUI.UI.Views
             {
                 _recordingRow.IsRecording = false;
                 _recordingRow = null;
+                HotkeysChanged?.Invoke();
             }
         }
 
@@ -325,10 +339,21 @@ namespace CMD_BOX_GUI.UI.Views
 
         private async Task RefreshFfmpegStatusAsync(bool force)
         {
-            var status = await _getMediaService().GetFFmpegStatusAsync(force);
-            TxtFfmpegPathInfo.Text = status.isAvailable
-                ? $"Sẵn sàng ✓ ({status.path})"
-                : "Chưa tìm thấy ffmpeg.exe trong PATH hoặc thư mục ứng dụng.";
+            int version = ++_ffmpegVersion;
+            try
+            {
+                var status = await _getMediaService().GetFFmpegStatusAsync(force);
+                if (version != _ffmpegVersion) return;
+                TxtFfmpegPathInfo.Text = status.isAvailable
+                    ? $"Sẵn sàng ✓ ({status.path})"
+                    : "Chưa tìm thấy ffmpeg.exe trong PATH hoặc thư mục ứng dụng.";
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Settings] Ffmpeg: {ex.Message}");
+                if (version != _ffmpegVersion) return;
+                TxtFfmpegPathInfo.Text = "Không kiểm tra được. Hãy thử lại.";
+            }
         }
 
         private async void BtnRefreshDocEngine_Click(object sender, RoutedEventArgs e)
@@ -351,13 +376,25 @@ namespace CMD_BOX_GUI.UI.Views
 
         private async Task RefreshDocEngineStatusAsync(bool force)
         {
-            var status = await _getDocumentService().GetEngineStatusAsync(force);
-            TxtWordEngineInfo.Text = status.IsWordAvailable
-                ? "Microsoft Word (COM): Sẵn sàng ✓"
-                : "Microsoft Word (COM): Chưa cài đặt";
-            TxtLibreOfficePathInfo.Text = status.IsLibreOfficeAvailable
-                ? $"LibreOffice (soffice.exe): Sẵn sàng ✓ ({status.LibreOfficePath})"
-                : "LibreOffice (soffice.exe): Không tìm thấy trong PATH hoặc Program Files.";
+            int version = ++_docVersion;
+            try
+            {
+                var status = await _getDocumentService().GetEngineStatusAsync(force);
+                if (version != _docVersion) return;
+                TxtWordEngineInfo.Text = status.IsWordAvailable
+                    ? "Microsoft Word (COM): Sẵn sàng ✓"
+                    : "Microsoft Word (COM): Chưa cài đặt";
+                TxtLibreOfficePathInfo.Text = status.IsLibreOfficeAvailable
+                    ? $"LibreOffice (soffice.exe): Sẵn sàng ✓ ({status.LibreOfficePath})"
+                    : "LibreOffice (soffice.exe): Không tìm thấy trong PATH hoặc Program Files.";
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Settings] DocEngine: {ex.Message}");
+                if (version != _docVersion) return;
+                TxtWordEngineInfo.Text = "Không kiểm tra được. Hãy thử lại.";
+                TxtLibreOfficePathInfo.Text = string.Empty;
+            }
         }
 
         private void BtnOpenDataDir_Click(object sender, RoutedEventArgs e)

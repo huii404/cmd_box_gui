@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -64,6 +66,18 @@ namespace CMD_BOX_GUI.Core
                 size /= 1024;
             }
             return $"{size:0.##} {suffixes[order]}";
+        }
+
+        public static string RemoveDiacritics(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return string.Empty;
+            var sb = new StringBuilder(value.Length);
+            foreach (char c in value.Normalize(NormalizationForm.FormD))
+            {
+                if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
+                    sb.Append(c == 'đ' ? 'd' : c == 'Đ' ? 'D' : c);
+            }
+            return sb.ToString();
         }
 
         public static void SimulateLeftClick(int x, int y)

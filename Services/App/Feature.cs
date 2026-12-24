@@ -1,5 +1,4 @@
-using System.Globalization;
-using System.Text;
+using CMD_BOX_GUI.Core;
 
 namespace CMD_BOX_GUI.Services;
 
@@ -59,12 +58,6 @@ internal sealed record Feature(string Title, string Section, string Target, stri
             .ThenByDescending(f => f._title.Contains(text, StringComparison.Ordinal)).ToArray();
     }
 
-    private static string Normalize(string value)
-    {
-        var result = new StringBuilder(value.Length);
-        foreach (char c in value.ToLowerInvariant().Normalize(NormalizationForm.FormD))
-            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
-                result.Append(c == 'đ' ? 'd' : c);
-        return result.ToString();
-    }
+    private static string Normalize(string value) =>
+        SystemCore.RemoveDiacritics(value.ToLowerInvariant());
 }

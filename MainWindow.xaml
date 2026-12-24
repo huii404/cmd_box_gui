@@ -330,8 +330,8 @@
                                 </StackPanel>
 
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                    <Button x:Name="BtnCopyLog" Content="📋 Copy" Style="{StaticResource SecondaryButton}" Padding="8,2" FontSize="10.5" Margin="0,0,5,0" Click="BtnCopyLog_Click" ToolTip="Sao chép toàn bộ log"/>
-                                    <Button x:Name="BtnClearLog" Content="🗑️ Xóa" Style="{StaticResource SecondaryButton}" Padding="8,2" FontSize="10.5" Margin="0,0,5,0" Click="BtnClearLog_Click" ToolTip="Xóa log"/>
+                                    <Button Content="📋 Copy" Style="{StaticResource SecondaryButton}" Padding="8,2" FontSize="10.5" Margin="0,0,5,0" Click="BtnCopyLog_Click" ToolTip="Sao chép toàn bộ log"/>
+                                    <Button Content="🗑️ Xóa" Style="{StaticResource SecondaryButton}" Padding="8,2" FontSize="10.5" Margin="0,0,5,0" Click="BtnClearLog_Click" ToolTip="Xóa log"/>
                                     <Button x:Name="BtnToggleTerminalHeight" Content="🗖" Style="{StaticResource SecondaryButton}" Padding="7,2" FontSize="10.5" Margin="0,0,5,0" Click="BtnToggleTerminalHeight_Click" ToolTip="Phóng to / Thu nhỏ Terminal"/>
                                     <Button Content="✕" Style="{StaticResource IconToolButton}" Padding="6,2" FontSize="10.5" Click="MenuToggleTerminal_Click" ToolTip="Ẩn khung Terminal (Ctrl+J)"/>
                                 </StackPanel>

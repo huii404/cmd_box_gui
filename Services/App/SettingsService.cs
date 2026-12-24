@@ -77,16 +77,6 @@ namespace CMD_BOX_GUI.Services
             }
         }
 
-        public static void UpdateTheme(bool isDark)
-        {
-            lock (_lock)
-            {
-                Current.IsDarkMode = isDark;
-                Current.SkinId = isDark ? "dark" : "light";
-                SaveSettings();
-            }
-        }
-
         public static void UpdateSkin(string skinId, bool isDark)
         {
             lock (_lock)

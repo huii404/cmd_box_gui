@@ -15,7 +15,6 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using CMD_BOX_GUI.Core;
 using CMD_BOX_GUI.Services;
-using CMD_BOX_GUI.UI.Dialogs;
 using Microsoft.Win32;
 
 namespace CMD_BOX_GUI.UI.Views
@@ -124,7 +123,6 @@ namespace CMD_BOX_GUI.UI.Views
         private const string MediaFilter = "Video & Ảnh|*.mp4;*.mkv;*.avi;*.mov;*.wmv;*.webm;*.flv;*.m4v;*.ts;*.3gp;*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.ico;*.tiff;*.tif;*.gif;*.heic;*.heif;*.avif;*.jfif|Video Files|*.mp4;*.mkv;*.avi;*.mov;*.wmv;*.webm;*.flv;*.m4v;*.ts;*.3gp|Image Files|*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.ico;*.tiff;*.tif;*.gif;*.heic;*.heif;*.avif;*.jfif|All Files (*.*)|*.*";
         private const string VideoFilter = "Video Files|*.mp4;*.mkv;*.avi;*.mov;*.wmv;*.webm;*.flv;*.m4v;*.ts;*.3gp|All Files (*.*)|*.*";
         private const string ImageFilter = "Image Files|*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.ico;*.tiff;*.tif;*.gif;*.heic;*.heif;*.avif;*.jfif|All Files (*.*)|*.*";
-        private CollageOptions _lastCollageOptions = new();
         private double _lastNonZeroAudioPercent = 150;
 
         private readonly MediaQueueStore? _queueStore;
@@ -132,19 +130,17 @@ namespace CMD_BOX_GUI.UI.Views
         private readonly Func<string> _outputDirectory;
         private readonly Action<string, string, string> _record;
 
-        private readonly Func<List<string>, string[]?> _chooseJoinFiles;
 
         public MediaView() : this(OutputPath.DefaultDirectory,
             (key, title, detail) => TelemetryDbService.RecordUsage(key, title, "Media", detail),
             queueStore: new MediaQueueStore(MediaQueueStore.DefaultPath)) { }
 
         internal MediaView(Func<string> outputDirectory, Action<string, string, string> record,
-            Func<List<string>, string[]?>? chooseJoinFiles = null, MediaQueueStore? queueStore = null)
+            MediaQueueStore? queueStore = null)
         {
             _queueStore = queueStore;
             _outputDirectory = outputDirectory;
             _record = record;
-            _chooseJoinFiles = chooseJoinFiles ?? ChooseJoinFiles;
             InitializeComponent();
             Actions.Attach(this);
             QueueListBox.ItemsSource = _queueItems;
@@ -199,8 +195,7 @@ namespace CMD_BOX_GUI.UI.Views
                 Toggle = Tgl_trim_video,
                 CardBorder = Card_trim_video,
                 StepBar = StepBar_trim_video,
-                StepText = TxtStep_trim_video,
-                SettingsPanel = Settings_trim_video
+                StepText = TxtStep_trim_video
             });
 
             RegisterTask(new MediaTaskConfig
@@ -214,7 +209,6 @@ namespace CMD_BOX_GUI.UI.Views
                 CardBorder = Card_enhance_media,
                 StepBar = StepBar_enhance_media,
                 StepText = TxtStep_enhance_media,
-                SettingsPanel = Settings_enhance_media,
                 ExecuteStepAsync = _mediaService.EnhanceStepAsync
             });
 
@@ -244,7 +238,6 @@ namespace CMD_BOX_GUI.UI.Views
                 CardBorder = Card_convert_media,
                 StepBar = StepBar_convert_media,
                 StepText = TxtStep_convert_media,
-                SettingsPanel = Settings_convert_media,
                 ExecuteStepAsync = _mediaService.ConvertStepAsync
             });
 
@@ -309,8 +302,7 @@ namespace CMD_BOX_GUI.UI.Views
                 IsChainable = false,
                 FileFilter = MediaService.IsVideoFile,
                 Toggle = Tgl_join_video,
-                CardBorder = Card_join_video,
-                SettingsPanel = Settings_join_video
+                CardBorder = Card_join_video
             });
 
             RegisterTask(new MediaTaskConfig
@@ -351,8 +343,7 @@ namespace CMD_BOX_GUI.UI.Views
                 IsChainable = false,
                 FileFilter = p => MediaService.IsImageFile(p) || MediaService.IsVideoFile(p),
                 Toggle = Tgl_collage_images,
-                CardBorder = Card_collage_images,
-                SettingsPanel = Settings_collage_images
+                CardBorder = Card_collage_images
             });
         }
 

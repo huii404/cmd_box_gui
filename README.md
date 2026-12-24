@@ -7,7 +7,7 @@
 ## Bản đồ mã nguồn
 
 - `App.xaml(.cs)` khởi động WPF và chờ ghi xong thống kê khi thoát. `AssemblyInfo.cs` xác định nơi tìm tài nguyên theme.
-- `MainWindow.xaml(.cs)` quản lý tab, điều hướng và Terminal. `MainWindow.Search.cs` xử lý Ctrl+K.
+- `MainWindow.xaml(.cs)` quản lý tab, điều hướng và Terminal. `MainWindow.Search.cs` xử lý Ctrl+K. Khi ghi phím tắt, ứng dụng tạm ngừng các phím tắt đã đăng ký.
 - `CMD_BOX_GUI.slnx` nhóm dự án. `CMD_BOX_GUI.csproj` cấu hình build và phiên bản. `app.manifest` khai báo quyền chạy.
 - [UI](UI/README.md) → [Services](Services/README.md) → [Core](Core/README.md) · [Models](Models/README.md) · [Assets](Assets/README.md) · [Đóng gói](build_release/README.md)
 
@@ -17,12 +17,12 @@
 
 ## Tính năng chính
 
-| Nhóm | Mô tả |
-| :--- | :--- |
-| **Hệ thống & Dịch vụ** | Dọn nhanh/sâu, `Windows.old`, cache dev/trình duyệt, DNS, quét dung lượng, thư mục ma (chuyển vào Thùng rác), đổi chế độ khởi động dịch vụ. |
-| **Studio ảnh & video** | Khôi phục tác vụ và mốc cắt theo tệp, xem trước, cấu hình và chạy FFmpeg (JPG, WEBP, PNG, HEIC, AVIF, MP4, MP3), cắt/nối video, xóa/tạo khung EXIF, AI làm nét 2× (tự chọn CPU/iGPU/GPU rời). |
-| **Xử lý file** | Cấu hình Word/LibreOffice và chuyển đổi `DOC/DOCX/RTF/ODT ⇄ PDF`. |
-| **Tiện ích & Shell** | Auto click, gửi lặp, báo cáo pin HTML, tìm nhanh `Ctrl+K`, kéo thả, Terminal 500 dòng, tự kiểm tra cập nhật GitHub Releases. |
+| Nhóm                            | Mô tả                                                                                                                                                                                                               |
+| :------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Hệ thống & Dịch vụ** | Dọn nhanh/sâu, `Windows.old`, cache dev/trình duyệt, DNS, quét dung lượng, thư mục ma (chuyển vào Thùng rác), đổi chế độ khởi động dịch vụ.                                                  |
+| **Studio ảnh & video**    | Khôi phục tác vụ và mốc cắt theo tệp, xem trước, cấu hình và chạy FFmpeg (JPG, WEBP, PNG, HEIC, AVIF, MP4, MP3), cắt/nối video, xóa/tạo khung EXIF, AI làm nét 2× (tự chọn CPU/iGPU/GPU rời). |
+| **Xử lý file**           | Cấu hình Word/LibreOffice và chuyển đổi `DOC/DOCX/RTF/ODT ⇄ PDF`.                                                                                                                                            |
+| **Tiện ích & Shell**     | Auto click, gửi lặp, báo cáo pin HTML, tìm nhanh `Ctrl+K`, kéo thả, Terminal 500 dòng, tự kiểm tra cập nhật GitHub Releases.                                                                            |
 
 ## Yêu cầu & Biên dịch
 
